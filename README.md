@@ -1,0 +1,76 @@
+# SadakSetu
+
+Pothole reporting and repair tracking for Sangli-Miraj-Kupwad City Municipal Corporation.
+
+| Folder     | Contents                                                 |
+| ---------- | -------------------------------------------------------- |
+| `backend/` | Express API, database access, migrations, tests          |
+| `web/`     | Dashboard for Officers and Admins (not started)          |
+| `mobile/`  | App for Citizens, Contractors and Officers (not started) |
+| `ai/`      | Photo checking service (not started)                     |
+| `docs/`    | Plans, decisions, [API notes](docs/api.md)               |
+
+## Set up the backend
+
+You need Node.js 24 and Oracle XE running on your machine. The commands are for PowerShell.
+
+1. Install the packages and create your settings file:
+
+   ```powershell
+   cd backend
+   npm install
+   Copy-Item .env.example .env
+   notepad .env
+   ```
+
+   Choose a password for `DB_PASSWORD` and another for `DB_TEST_PASSWORD`. Do not use a double quote in them. Leave the other values as they are for a normal XE install.
+
+2. Create the two database users. The first prompt is for your SYSTEM password. After that, enter the same names and passwords as in `.env`.
+
+   ```powershell
+   sqlplus system@//localhost:1521/XEPDB1 '@sql/setup-dev-user.sql'
+   ```
+
+   This is needed only once. If it stops halfway, connect as SYSTEM, remove whichever user was created with `DROP USER SADAKSETU CASCADE;` or `DROP USER SADAKSETU_TEST CASCADE;`, and run it again. Dropping a user deletes all its data.
+
+3. Apply the migrations:
+
+   ```powershell
+   npm run migrate
+   ```
+
+4. Start the API:
+
+   ```powershell
+   npm run dev
+   ```
+
+   Then, in a second window:
+
+   ```powershell
+   Invoke-RestMethod http://localhost:3000/health
+   ```
+
+   It should show `ok` as `True` and `database` as `up`.
+
+## Test
+
+From `backend/`:
+
+```powershell
+npm test
+npm run typecheck
+npm run lint
+```
+
+The tests connect as `DB_TEST_USER` and never use the development data.
+
+## Run a production build
+
+```powershell
+npm run build
+node dist/migrate.js
+npm start
+```
+
+Set `NODE_ENV=production` so that error responses leave out internal details.
