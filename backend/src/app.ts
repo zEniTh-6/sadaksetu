@@ -4,6 +4,7 @@ import { authRoutes } from "./auth/routes";
 import type { Config } from "./config";
 import { errorHandler, notFound } from "./errors";
 import { getHealth } from "./health";
+import { issueRoutes } from "./issues/routes";
 
 export function createApp(config: Omit<Config, "port" | "db">): Express {
   const app = express();
@@ -14,6 +15,7 @@ export function createApp(config: Omit<Config, "port" | "db">): Express {
   app.get("/health", getHealth);
   app.use("/auth", authRoutes(config.auth));
   app.use("/admin", adminRoutes(config.auth));
+  app.use("/issues", issueRoutes(config));
 
   app.use(notFound);
   app.use(errorHandler(config.isProduction));

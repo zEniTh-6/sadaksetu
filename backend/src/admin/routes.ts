@@ -9,7 +9,7 @@ import { withTransaction } from "../db/pool";
 import { revokeUserRefreshTokens } from "../db/refreshTokens";
 import { lockUser, updateUser, type User } from "../db/users";
 import { HttpError } from "../errors";
-import { parseInput } from "../validation";
+import { idField, parseInput } from "../validation";
 
 const accountFields = {
   fullName: nameField,
@@ -35,8 +35,6 @@ const accountChangeBody = z
 
 type AccountChange = z.infer<typeof accountChangeBody>;
 
-const userId = z.coerce.number().int().positive().max(999_999_999_999);
-
 export function adminRoutes(auth: AuthConfig): Router {
   const router = Router();
   router.use(requireAuth(auth), requireRole("ADMIN"));
@@ -52,7 +50,7 @@ const createUser: RequestHandler = async (req, res) => {
 };
 
 const changeUser: RequestHandler = async (req, res) => {
-  const id = parseInput(userId, req.params.id);
+  const id = parseInput(idField, req.params.id);
   const change = parseInput(accountChangeBody, req.body);
   const admin = currentUser(req);
   if (id === admin.id) {
@@ -83,7 +81,8 @@ function changeAccount(
       await insertAuditEntry(connection, {
         actor: admin,
         action: "ROLE_CHANGED",
-        userId: id,
+        entityType: "USER",
+        entityId: id,
         oldValue: before.role,
         newValue: after.role,
       });
@@ -95,7 +94,8 @@ function changeAccount(
       await insertAuditEntry(connection, {
         actor: admin,
         action: after.isActive ? "ACCOUNT_ENABLED" : "ACCOUNT_DISABLED",
-        userId: id,
+        entityType: "USER",
+        entityId: id,
       });
     }
     return after;

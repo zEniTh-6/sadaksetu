@@ -56,12 +56,18 @@ export async function query<Row>(
   sql: string,
   binds: oracledb.BindParameters = {},
 ): Promise<Row[]> {
-  return withConnection(async (connection) => {
-    const result = await connection.execute<Row>(sql, binds, {
-      outFormat: oracledb.OUT_FORMAT_OBJECT,
-    });
-    return result.rows ?? [];
+  return withConnection((connection) => queryOn<Row>(connection, sql, binds));
+}
+
+export async function queryOn<Row>(
+  connection: oracledb.Connection,
+  sql: string,
+  binds: oracledb.BindParameters,
+): Promise<Row[]> {
+  const result = await connection.execute<Row>(sql, binds, {
+    outFormat: oracledb.OUT_FORMAT_OBJECT,
   });
+  return result.rows ?? [];
 }
 
 export async function withTransaction<T>(

@@ -106,7 +106,8 @@ async function recordFailedLoginBurst(
   await withTransaction((connection) =>
     insertAuditEntry(connection, {
       action: "FAILED_LOGIN_BURST",
-      userId: user?.id,
+      entityType: "USER",
+      entityId: user?.id,
       evidenceRefs: `ip:${ip}`,
     }),
   );
@@ -124,7 +125,8 @@ async function startSession(user: User, auth: AuthConfig): Promise<string> {
     await insertAuditEntry(connection, {
       actor: user,
       action: "LOGIN",
-      userId: user.id,
+      entityType: "USER",
+      entityId: user.id,
     });
   });
   return refreshToken;
