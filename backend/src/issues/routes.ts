@@ -4,18 +4,18 @@ import type { AuthConfig, ReportConfig } from "../config";
 import { insertAuditEntry } from "../db/auditLog";
 import { readReportPhoto, readReportThumbnail } from "../db/issuePhotos";
 import {
-  findActiveIssuesInBox,
   findIssue,
   findIssuesByReporter,
+  lockIssue,
   type Issue,
 } from "../db/issues";
 import { insertSupport, isAlreadySupported } from "../db/issueSupports";
 import { withTransaction } from "../db/pool";
 import type { User } from "../db/users";
-import { boxAround, distanceM } from "../domain/geo";
 import { isActive } from "../domain/issueStatus";
 import { HttpError } from "../errors";
 import { idField, parseInput } from "../validation";
+import { findActiveIssuesNear } from "./nearby";
 import { uploadPhoto } from "./photo";
 import { nearbyQuery, reportForm } from "./reportForm";
 import { submitReport } from "./reports";
@@ -66,13 +66,8 @@ function listNearby(config: ReportConfig): RequestHandler {
   return async (req, res) => {
     const { lat, lng } = parseInput(nearbyQuery, req.query);
     const from = { latitude: lat, longitude: lng };
-    const radius = config.duplicateRadiusM;
-    const inBox = await findActiveIssuesInBox(boxAround(from, radius));
-    const issues = inBox
-      .filter((issue) => distanceM(from, issue) <= radius)
-      .sort((a, b) => distanceM(from, a) - distanceM(from, b))
-      .map((issue) => nearbyView(issue, from));
-    res.json({ issues });
+    const issues = await findActiveIssuesNear(from, config.duplicateRadiusM);
+    res.json({ issues: issues.map((issue) => nearbyView(issue, from)) });
   };
 }
 
@@ -118,9 +113,6 @@ const supportIssue: RequestHandler = async (req, res) => {
   if (issue.reporterId === citizen.id) {
     throw new HttpError(409, "You reported this problem yourself.");
   }
-  if (!isActive(issue)) {
-    throw new HttpError(404, "Not found");
-  }
   const isNew = await saveSupport(issue.id, citizen);
   const { supportCount } = await findExistingIssue(issue.id);
   res.status(isNew ? 201 : 200).json({ supportCount });
@@ -129,6 +121,11 @@ const supportIssue: RequestHandler = async (req, res) => {
 async function saveSupport(issueId: number, citizen: User): Promise<boolean> {
   try {
     await withTransaction(async (connection) => {
+      // Locked, so that an Officer cannot close the issue at the same moment.
+      const issue = await lockIssue(connection, issueId);
+      if (!issue || !isActive(issue)) {
+        throw new HttpError(404, "Not found");
+      }
       const supportId = await insertSupport(connection, issueId, citizen.id);
       await insertAuditEntry(connection, {
         actor: citizen,

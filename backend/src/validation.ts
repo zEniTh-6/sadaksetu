@@ -13,3 +13,8 @@ export function parseInput<T>(schema: z.ZodType<T>, input: unknown): T {
   }
   return result.data;
 }
+
+export const pageQuery = z.object({
+  page: z.coerce.number().int().min(1).max(1_000_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});

@@ -1,12 +1,42 @@
 import oracledb, { type Connection } from "oracledb";
-import { query } from "./pool";
+import { idList, query, queryOn } from "./pool";
 
 export type SystemFlag = "VALIDATION_PENDING" | "OUTSIDE_BOUNDARY";
 
 export interface OpenFlag {
+  id: number;
   type: string;
   reason: string;
   raisedAt: Date;
+  confirmation: { reason: string; confirmedAt: Date } | null;
+}
+
+interface FlagRow {
+  ID: number;
+  ISSUE_ID: number;
+  FLAG_TYPE: string;
+  REASON: string;
+  CREATED_AT: Date;
+  CONFIRMED_AT: Date | null;
+  CONFIRM_REASON: string | null;
+}
+
+const SELECT_OPEN_FLAGS = `
+  SELECT id, issue_id, flag_type, reason, created_at, confirmed_at, confirm_reason
+  FROM issue_flags
+  WHERE cleared_at IS NULL`;
+
+function toOpenFlag(row: FlagRow): OpenFlag {
+  return {
+    id: row.ID,
+    type: row.FLAG_TYPE,
+    reason: row.REASON,
+    raisedAt: row.CREATED_AT,
+    confirmation: row.CONFIRMED_AT && {
+      reason: row.CONFIRM_REASON!,
+      confirmedAt: row.CONFIRMED_AT,
+    },
+  };
 }
 
 export async function insertSystemFlag(
@@ -30,19 +60,89 @@ export async function insertSystemFlag(
   return result.outBinds!.id[0];
 }
 
-export async function findOpenFlags(issueId: number): Promise<OpenFlag[]> {
-  const rows = await query<{
-    FLAG_TYPE: string;
-    REASON: string;
-    CREATED_AT: Date;
-  }>(
-    `SELECT flag_type, reason, created_at FROM issue_flags
-     WHERE issue_id = :issue_id AND cleared_at IS NULL ORDER BY id`,
-    { issue_id: issueId },
+// Does nothing when the issue already has an open flag of this type.
+export async function insertUserFlag(
+  connection: Connection,
+  issueId: number,
+  type: "PENDING_REVIEW",
+  reason: string,
+  raisedBy: number,
+): Promise<void> {
+  await connection.execute(
+    `INSERT INTO issue_flags (issue_id, flag_type, raised_source, raised_by,
+                              reason, created_at)
+     SELECT :issue_id, :flag_type, 'USER', :raised_by,
+            :reason, SYSTIMESTAMP AT TIME ZONE 'UTC'
+     FROM dual
+     WHERE NOT EXISTS (SELECT 1 FROM issue_flags
+                       WHERE issue_id = :issue_id AND flag_type = :flag_type
+                         AND cleared_at IS NULL)`,
+    {
+      issue_id: issueId,
+      flag_type: type,
+      raised_by: raisedBy,
+      reason,
+    },
   );
-  return rows.map((row) => ({
-    type: row.FLAG_TYPE,
-    reason: row.REASON,
-    raisedAt: row.CREATED_AT,
-  }));
+}
+
+export async function findOpenFlags(
+  issueIds: number[],
+): Promise<Map<number, OpenFlag[]>> {
+  const flags = new Map<number, OpenFlag[]>(issueIds.map((id) => [id, []]));
+  if (issueIds.length === 0) {
+    return flags;
+  }
+  const ids = idList(issueIds);
+  const rows = await query<FlagRow>(
+    `${SELECT_OPEN_FLAGS} AND issue_id IN (${ids.sql}) ORDER BY id`,
+    ids.binds,
+  );
+  for (const row of rows) {
+    flags.get(row.ISSUE_ID)!.push(toOpenFlag(row));
+  }
+  return flags;
+}
+
+export async function lockOpenFlag(
+  connection: Connection,
+  issueId: number,
+  flagId: number,
+): Promise<OpenFlag | undefined> {
+  const [row] = await queryOn<FlagRow>(
+    connection,
+    `${SELECT_OPEN_FLAGS} AND id = :id AND issue_id = :issue_id FOR UPDATE`,
+    { id: flagId, issue_id: issueId },
+  );
+  return row && toOpenFlag(row);
+}
+
+export async function clearFlag(
+  connection: Connection,
+  flagId: number,
+  userId: number,
+  reason: string,
+): Promise<void> {
+  await connection.execute(
+    `UPDATE issue_flags
+     SET cleared_source = 'USER', cleared_by = :user_id, clear_reason = :reason,
+         cleared_at = SYSTIMESTAMP AT TIME ZONE 'UTC'
+     WHERE id = :id`,
+    { id: flagId, user_id: userId, reason },
+  );
+}
+
+export async function confirmFlag(
+  connection: Connection,
+  flagId: number,
+  userId: number,
+  reason: string,
+): Promise<void> {
+  await connection.execute(
+    `UPDATE issue_flags
+     SET confirmed_by = :user_id, confirm_reason = :reason,
+         confirmed_at = SYSTIMESTAMP AT TIME ZONE 'UTC'
+     WHERE id = :id`,
+    { id: flagId, user_id: userId, reason },
+  );
 }

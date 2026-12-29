@@ -84,3 +84,14 @@ export async function withTransaction<T>(
     }
   });
 }
+
+// Named binds for an IN list. Oracle allows up to 1000 of them.
+export function idList(ids: number[]): {
+  sql: string;
+  binds: Record<string, number>;
+} {
+  return {
+    sql: ids.map((_id, index) => `:id${index}`).join(", "),
+    binds: Object.fromEntries(ids.map((id, index) => [`id${index}`, id])),
+  };
+}
