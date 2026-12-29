@@ -2,9 +2,9 @@ import { createServer, type AddressInfo, type Socket } from "node:net";
 import request from "supertest";
 import { createApp } from "../src/app";
 import { closePool, openPool } from "../src/db/pool";
-import { loadTestDbConfig } from "./testDatabase";
+import { loadTestConfig } from "./testDatabase";
 
-const app = createApp(true);
+const app = createApp(loadTestConfig());
 
 afterEach(async () => {
   await closePool();
@@ -12,7 +12,7 @@ afterEach(async () => {
 });
 
 test("GET /health is ok when the database answers", async () => {
-  await openPool(loadTestDbConfig());
+  await openPool(loadTestConfig().db);
 
   const response = await request(app).get("/health");
 
@@ -22,7 +22,7 @@ test("GET /health is ok when the database answers", async () => {
 
 test("GET /health returns 503 when the database is down", async () => {
   jest.spyOn(console, "error").mockImplementation();
-  await openPool({ ...loadTestDbConfig(), connectString: "127.0.0.1:1/NONE" });
+  await openPool({ ...loadTestConfig().db, connectString: "127.0.0.1:1/NONE" });
 
   const response = await request(app).get("/health");
 
@@ -37,7 +37,7 @@ test("GET /health returns 503 when the database does not reply", async () => {
   await new Promise<void>((done) => silent.listen(0, "127.0.0.1", done));
   const { port } = silent.address() as AddressInfo;
   await openPool({
-    ...loadTestDbConfig(),
+    ...loadTestConfig().db,
     connectString: `127.0.0.1:${port}/NONE`,
   });
 

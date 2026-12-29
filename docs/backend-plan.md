@@ -6,11 +6,11 @@ Read section 7 first if you are short on time. It lists where the rules contradi
 
 ## Build order
 
-| Part | Contents                                                                | Tables added                                                                                                                                                                                |
-| ---- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Accounts, login, reporting, support, background jobs, officer review    | users, contractors, issues, issue_photos, issue_flags, issue_status_history, issue_supports, issue_links, info_requests, site_inspections, notifications, audit_log, jobs, idempotency_keys |
-| 2    | Assignment, deadlines, progress photos, repair submission, verification | assignments, sla_pauses, sla_extensions, progress_updates, repair_submissions                                                                                                               |
-| 3    | Feedback, disputes, reopening, recurrence                               | feedback                                                                                                                                                                                    |
+| Part | Contents                                                                | Tables added                                                                                                                                                                                                |
+| ---- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Accounts, login, reporting, support, background jobs, officer review    | users, contractors, refresh_tokens, issues, issue_photos, issue_flags, issue_status_history, issue_supports, issue_links, info_requests, site_inspections, notifications, audit_log, jobs, idempotency_keys |
+| 2    | Assignment, deadlines, progress photos, repair submission, verification | assignments, sla_pauses, sla_extensions, progress_updates, repair_submissions                                                                                                                               |
+| 3    | Feedback, disputes, reopening, recurrence                               | feedback                                                                                                                                                                                                    |
 
 Each part gets its own migrations. Columns that point to a later table are added in that later part.
 
@@ -46,14 +46,21 @@ users
   password_hash      VARCHAR2(60)
   contractor_id      NUMBER(12) null -> contractors
   is_active          NUMBER(1) : 0, 1
-  token_version      NUMBER(6)
   created_by         NUMBER(12) null -> users
   unique (phone)
   unique (contractor_id)
   check ((role = 'CONTRACTOR' AND contractor_id IS NOT NULL) OR (role <> 'CONTRACTOR' AND contractor_id IS NULL))
+
+refresh_tokens
+  user_id            NUMBER(12) -> users
+  token_hash         VARCHAR2(64)
+  expires_at         TSTZ
+  revoked_at         TSTZ null
+  unique (token_hash)
+  index refresh_tokens_user_ix (user_id)
 ```
 
-`token_version` goes into the JWT. Raising it, or setting `is_active` to 0, ends every existing login for that user. `unique (contractor_id)` gives one account per company.
+A login returns a short access JWT and a refresh token, and only the hash of the refresh token is stored. The account is read again on every request, so disabling a user or changing a role works at once. Disabling a user also revokes their refresh tokens. `unique (contractor_id)` gives one account per company.
 
 ### Issues
 
@@ -255,7 +262,7 @@ audit_log
   action             VARCHAR2(40)
   issue_id           NUMBER(12) null -> issues
   entity_type        VARCHAR2(30)
-  entity_id          NUMBER(12)
+  entity_id          NUMBER(12) null
   old_value          VARCHAR2(200 CHAR) null
   new_value          VARCHAR2(200 CHAR) null
   reason             VARCHAR2(1000 CHAR) null
@@ -287,7 +294,7 @@ idempotency_keys
 ```
 
 - `notifications` stores only an event type. The app shows the text in the user's language and loads the list when it opens and every minute while it is in use. There are no push notifications.
-- `actor_id` is empty and `actor_role` is `SYSTEM` for actions by the worker. `evidence_refs` looks like `photo:12,inspection:3`.
+- `actor_id` is empty and `actor_role` is `SYSTEM` for actions by the worker. `entity_id` is empty for a burst of failed logins on an unknown number. `evidence_refs` looks like `photo:12,inspection:3`, or `ip:203.0.113.7` for failed logins.
 - The idempotency key is inserted in the same transaction as the new record. A retry hits the unique constraint and gets the existing record back. The same key with a different `request_hash` returns 409.
 
 ## 2. Status changes
@@ -327,13 +334,14 @@ These actions leave the status alone but are also audited:
 
 ## 3. Endpoints and permissions
 
-All paths start with `/api`, except `/health`. A wrong role gets 403. A record the user may not see gets 404, so that ids reveal nothing. Everything except `/health`, register and login needs a valid JWT and an active account. C = Citizen, K = Contractor, O = Officer, A = Admin.
+A wrong role gets 403. A record the user may not see gets 404, so that ids reveal nothing. Everything except `/health`, register, login, refresh and logout needs a valid JWT and an active account. C = Citizen, K = Contractor, O = Officer, A = Admin.
 
 | Endpoint                                               | C   | K   | O   | A   | Ownership and notes                                                                  |
 | ------------------------------------------------------ | --- | --- | --- | --- | ------------------------------------------------------------------------------------ |
 | `GET /health`                                          |     |     |     |     | Open to all                                                                          |
 | `POST /auth/register`                                  |     |     |     |     | Open to all, always creates a Citizen. Rate-limited.                                 |
 | `POST /auth/login`                                     |     |     |     |     | Open to all. Rate-limited.                                                           |
+| `POST /auth/refresh`, `POST /auth/logout`              |     |     |     |     | Need the refresh token                                                               |
 | `GET /me`, `POST /me/password`                         | yes | yes | yes | yes | Own account                                                                          |
 | `GET /me/notifications`, `POST /me/notifications/read` | yes | yes | yes | yes | Own notifications                                                                    |
 | `POST /issues`                                         | yes |     |     |     | Multipart with photos. Rate-limited.                                                 |
@@ -368,13 +376,15 @@ All paths start with `/api`, except `/health`. A wrong role gets 403. A record t
 | `POST /issues/:id/reopen`                              |     |     |     | yes | RESOLVED issues                                                                      |
 | `POST /issues/:id/undo-closure`                        |     |     |     | yes | Rejected or duplicate issues                                                         |
 | `GET /audit-log`                                       |     |     |     | yes |                                                                                      |
-| `GET /users`, `POST /users`, `PATCH /users/:id`        |     |     |     | yes | Staff and contractor accounts. Cannot create Citizens.                               |
+| `GET /admin/users`                                     |     |     |     | yes |                                                                                      |
+| `POST /admin/users`                                    |     |     |     | yes | Officer, Contractor and Admin. A contractor is created together with the company.    |
+| `PATCH /admin/users/:id`                               |     |     |     | yes | Disable, enable, or change between Officer and Admin. Not the own account.           |
 | `GET /contractors`                                     |     |     | yes | yes | Officers need the list to assign                                                     |
-| `POST /contractors`, `PATCH /contractors/:id`          |     |     |     | yes |                                                                                      |
+| `PATCH /contractors/:id`                               |     |     |     | yes |                                                                                      |
 
 Every mobile `POST` that creates a record needs a `Client-Request-Id` header with a UUID. Register is the exception: there is no user yet, and the unique phone number already prevents a second account.
 
-Rate limits are counted in the API process's memory. That is enough for one API process, and the counts reset on a restart.
+Rate limits are 10 logins per 15 minutes and 5 registrations per hour for one number, and 100 and 50 for one IP address. The limits per IP are higher because mobile networks put many people behind one address. The counts are kept in the API process's memory. That is enough for one API process, and the counts reset on a restart.
 
 ## 4. Background jobs
 
@@ -386,7 +396,7 @@ A separate worker process (`npm run worker`) polls `jobs` every 5 seconds.
 | `FIND_RELATED`    | New report                      | Looks for nearby issues and stores link suggestions                                     | 5            |
 | `CHECK_DEADLINES` | Worker, hourly                  | Alerts staff about overdue jobs                                                         | 3            |
 | `CHECK_PROGRESS`  | Worker, daily                   | Alerts staff about jobs without a photo that day                                        | 3            |
-| `DELETE_OLD_ROWS` | Worker, daily                   | Deletes finished jobs and idempotency keys older than 30 days                           | 3            |
+| `DELETE_OLD_ROWS` | Worker, daily                   | Deletes finished jobs, idempotency keys and expired refresh tokens older than 30 days   | 3            |
 
 Scheduled jobs use a `dedupe_key` such as `CHECK_DEADLINES:2027-01-04T10`, so each run is created only once.
 
@@ -468,7 +478,8 @@ The rules do not list these, but the code needs a value for them too:
 | When a GPS difference raises a flag    | `LOCATION_MISMATCH_M`        | 100 m beyond the accuracy the phone reports |
 | Photo limits                           | `MAX_PHOTO_MB`, `MAX_PHOTOS` | JPEG only, 5 MB each, 5 per request         |
 | How far outside the city raises a flag | `BOUNDARY_MARGIN_M`          | 500 m                                       |
-| How long a login lasts                 | `JWT_EXPIRY_HOURS`           | 168 hours                                   |
+| How long an access token lasts         | `ACCESS_TOKEN_MINUTES`       | 15 minutes                                  |
+| How long a login lasts                 | `REFRESH_TOKEN_DAYS`         | 30 days                                     |
 
 ## 7. Contradictions and gaps in the rules
 

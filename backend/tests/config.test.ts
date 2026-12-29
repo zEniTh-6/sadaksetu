@@ -1,5 +1,5 @@
 import { loadConfig } from "../src/config";
-import { testDbConfig } from "./testDatabase";
+import { testConfig } from "./testDatabase";
 
 const env = {
   NODE_ENV: "development",
@@ -11,12 +11,19 @@ const env = {
   DB_PASSWORD: "app-password",
   DB_TEST_USER: "SADAKSETU_TEST",
   DB_TEST_PASSWORD: "test-password",
+  JWT_SECRET: "0123456789abcdef0123456789abcdef",
 } as const;
 
 test("reads the settings from the environment", () => {
   expect(loadConfig(env)).toEqual({
     isProduction: false,
     port: 3000,
+    trustProxyHops: 0,
+    auth: {
+      jwtSecret: "0123456789abcdef0123456789abcdef",
+      accessTokenMinutes: 15,
+      refreshTokenDays: 30,
+    },
     db: {
       user: "SADAKSETU",
       password: "app-password",
@@ -35,6 +42,12 @@ test.each(["abc", "0", "70000"])("rejects %s as a port", (PORT) => {
   expect(() => loadConfig({ ...env, PORT })).toThrow(/PORT/);
 });
 
+test("rejects a short JWT secret", () => {
+  expect(() => loadConfig({ ...env, JWT_SECRET: "short" })).toThrow(
+    /JWT_SECRET/,
+  );
+});
+
 test("does not repeat a password in the error", () => {
   expect(() => loadConfig({ ...env, PORT: "abc" })).toThrow(
     expect.objectContaining({
@@ -44,14 +57,14 @@ test("does not repeat a password in the error", () => {
 });
 
 test("tests connect as the test user", () => {
-  expect(testDbConfig(env)).toMatchObject({
+  expect(testConfig(env).db).toMatchObject({
     user: "SADAKSETU_TEST",
     password: "test-password",
   });
 });
 
 test("tests refuse to run as the app user", () => {
-  expect(() => testDbConfig({ ...env, DB_TEST_USER: "sadaksetu" })).toThrow(
+  expect(() => testConfig({ ...env, DB_TEST_USER: "sadaksetu" })).toThrow(
     /different user/,
   );
 });

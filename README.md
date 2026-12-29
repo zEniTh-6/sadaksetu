@@ -23,7 +23,15 @@ You need Node.js 24 and Oracle XE running on your machine. The commands are for 
    notepad .env
    ```
 
-   Choose a password for `DB_PASSWORD` and another for `DB_TEST_PASSWORD`. Do not use a double quote in them. Leave the other values as they are for a normal XE install.
+   Choose a password for `DB_PASSWORD` and another for `DB_TEST_PASSWORD`. Do not use a double quote in them. Leave the other database values as they are for a normal XE install.
+
+   For `JWT_SECRET`, paste the output of this command:
+
+   ```powershell
+   node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+   ```
+
+   Choose the three `SEED_` passwords too. Each needs at least 8 characters with a letter and a digit.
 
 2. Create the two database users. The first prompt is for your SYSTEM password. After that, enter the same names and passwords as in `.env`.
 
@@ -39,7 +47,15 @@ You need Node.js 24 and Oracle XE running on your machine. The commands are for 
    npm run migrate
    ```
 
-4. Start the API:
+4. Create the development accounts:
+
+   ```powershell
+   npm run seed
+   ```
+
+   This creates an admin (9000000001), an officer (9000000002) and a contractor (9000000003) with the passwords from `.env`. Running it again changes nothing.
+
+5. Start the API:
 
    ```powershell
    npm run dev
@@ -73,4 +89,4 @@ node dist/migrate.js
 npm start
 ```
 
-Set `NODE_ENV=production` so that error responses leave out internal details.
+Set `NODE_ENV=production` so that error responses leave out internal details. If the API runs behind a reverse proxy such as IIS, set `TRUST_PROXY_HOPS=1`.

@@ -9,7 +9,7 @@ import {
   withConnection,
   withTransaction,
 } from "../src/db/pool";
-import { loadTestDbConfig } from "./testDatabase";
+import { loadTestConfig } from "./testDatabase";
 
 const CREATE_TABLE = "9001_create_table.sql";
 const ADD_ROWS = "9002_add_rows.sql";
@@ -47,7 +47,7 @@ async function removeTestMigrations() {
   }
 }
 
-beforeAll(() => openPool(loadTestDbConfig()));
+beforeAll(() => openPool(loadTestConfig().db));
 afterAll(() => closePool());
 
 beforeEach(async () => {

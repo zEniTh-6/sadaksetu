@@ -5,10 +5,10 @@ import {
   withConnection,
   withTransaction,
 } from "../src/db/pool";
-import { loadTestDbConfig } from "./testDatabase";
+import { loadTestConfig } from "./testDatabase";
 
 beforeAll(async () => {
-  await openPool(loadTestDbConfig());
+  await openPool(loadTestConfig().db);
   await withConnection((connection) =>
     connection.execute("CREATE TABLE pool_test (id NUMBER PRIMARY KEY)"),
   );

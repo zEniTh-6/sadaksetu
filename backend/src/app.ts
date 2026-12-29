@@ -1,15 +1,21 @@
 import express, { type Express } from "express";
+import { adminRoutes } from "./admin/routes";
+import { authRoutes } from "./auth/routes";
+import type { Config } from "./config";
 import { errorHandler, notFound } from "./errors";
 import { getHealth } from "./health";
 
-export function createApp(isProduction: boolean): Express {
+export function createApp(config: Omit<Config, "port" | "db">): Express {
   const app = express();
   app.disable("x-powered-by");
+  app.set("trust proxy", config.trustProxyHops);
   app.use(express.json());
 
   app.get("/health", getHealth);
+  app.use("/auth", authRoutes(config.auth));
+  app.use("/admin", adminRoutes(config.auth));
 
   app.use(notFound);
-  app.use(errorHandler(isProduction));
+  app.use(errorHandler(config.isProduction));
   return app;
 }
