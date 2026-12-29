@@ -1,5 +1,7 @@
-import type { z } from "zod";
+import { z } from "zod";
 import { HttpError } from "./errors";
+
+export const idField = z.coerce.number().int().positive().max(999_999_999_999);
 
 export function parseInput<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);

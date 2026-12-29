@@ -24,6 +24,12 @@ test("reads the settings from the environment", () => {
       accessTokenMinutes: 15,
       refreshTokenDays: 30,
     },
+    reports: {
+      maxPhotoBytes: 5 * 1024 * 1024,
+      reportsPerHour: 10,
+      duplicateRadiusM: 50,
+      boundaryMarginM: 500,
+    },
     db: {
       user: "SADAKSETU",
       password: "app-password",

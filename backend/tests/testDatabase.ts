@@ -20,6 +20,10 @@ export function testConfig(env: NodeJS.ProcessEnv): Config {
     ACCESS_TOKEN_MINUTES: "15",
     REFRESH_TOKEN_DAYS: "30",
     TRUST_PROXY_HOPS: "0",
+    MAX_PHOTO_MB: "1",
+    REPORTS_PER_HOUR: "5",
+    DUPLICATE_RADIUS_M: "50",
+    BOUNDARY_MARGIN_M: "500",
   });
 }
 
@@ -32,9 +36,16 @@ export async function openTestDatabase(): Promise<void> {
   await runMigrations(path.join(__dirname, "../migrations"));
 }
 
-export async function deleteAccounts(): Promise<void> {
+export async function deleteTestData(): Promise<void> {
   await withTransaction(async (connection) => {
     await connection.execute("DELETE FROM audit_log");
+    await connection.execute("DELETE FROM jobs");
+    await connection.execute("DELETE FROM idempotency_keys");
+    await connection.execute("DELETE FROM issue_supports");
+    await connection.execute("DELETE FROM issue_status_history");
+    await connection.execute("DELETE FROM issue_flags");
+    await connection.execute("DELETE FROM issue_photos");
+    await connection.execute("DELETE FROM issues");
     await connection.execute("DELETE FROM refresh_tokens");
     await connection.execute("UPDATE users SET created_by = NULL");
     await connection.execute("DELETE FROM users");

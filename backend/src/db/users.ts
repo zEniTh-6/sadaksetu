@@ -1,5 +1,5 @@
 import oracledb, { type Connection } from "oracledb";
-import { query } from "./pool";
+import { query, queryOn } from "./pool";
 
 export const ROLES = ["CITIZEN", "CONTRACTOR", "OFFICER", "ADMIN"] as const;
 export type Role = (typeof ROLES)[number];
@@ -68,12 +68,11 @@ export async function lockUser(
   connection: Connection,
   id: number,
 ): Promise<User | undefined> {
-  const result = await connection.execute<UserRow>(
+  const [row] = await queryOn<UserRow>(
+    connection,
     `SELECT ${COLUMNS} FROM users WHERE id = :id FOR UPDATE`,
     { id },
-    { outFormat: oracledb.OUT_FORMAT_OBJECT },
   );
-  const row = result.rows?.[0];
   return row && toUser(row);
 }
 

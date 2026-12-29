@@ -13,7 +13,7 @@ import {
   PASSWORD,
 } from "./accounts";
 import {
-  deleteAccounts,
+  deleteTestData,
   loadTestConfig,
   openTestDatabase,
 } from "./testDatabase";
@@ -30,7 +30,7 @@ beforeAll(openTestDatabase);
 afterAll(closePool);
 
 beforeEach(async () => {
-  await deleteAccounts();
+  await deleteTestData();
   app = createApp(loadTestConfig());
 });
 

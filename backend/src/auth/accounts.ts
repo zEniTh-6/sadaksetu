@@ -35,7 +35,8 @@ export async function createAccount(
       await insertAuditEntry(connection, {
         actor: createdBy === undefined ? user : creator,
         action: "ACCOUNT_CREATED",
-        userId: user.id,
+        entityType: "USER",
+        entityId: user.id,
         newValue: user.role,
       });
       return user;

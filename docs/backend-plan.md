@@ -69,11 +69,9 @@ issues
   reporter_id        NUMBER(12) -> users
   status             VARCHAR2(20) : REPORTED, ACKNOWLEDGED, IN_PROGRESS, RESOLVED
   priority           VARCHAR2(10) null : LOW, MEDIUM, HIGH, URGENT
-  description        VARCHAR2(1000 CHAR) null
+  description        VARCHAR2(1000 CHAR)
   latitude           NUMBER(9,6)
   longitude          NUMBER(9,6)
-  accuracy_m         NUMBER(7,1) null
-  location_source    VARCHAR2(10) : GPS, MAP_PIN
   repair_round       NUMBER(4)
   resolved_at        TSTZ null
   feedback_until     TSTZ null
@@ -94,6 +92,7 @@ issue_photos
   inspection_id      NUMBER(12) null -> site_inspections
   uploaded_by        NUMBER(12) -> users
   content            BLOB
+  thumbnail          BLOB
   mime_type          VARCHAR2(30)
   size_bytes         NUMBER(10)
   sha256             VARCHAR2(64)
@@ -158,10 +157,11 @@ info_requests
   index info_requests_issue_ix (issue_id)
 ```
 
-- `issues.latitude` and `longitude` say where the pothole is. The device position when a photo was taken is on `issue_photos` and may be missing.
+- `issues.latitude` and `longitude` say where the citizen placed the pothole. The device position when a photo was taken is on `issue_photos` and may be missing.
 - A closed issue keeps the status it had, REPORTED or ACKNOWLEDGED, so every open-issue query must also check `closure_type IS NULL`.
 - `repair_round` starts at 1 and goes up on each reopening, so that an approval from an earlier repair cannot resolve the issue again.
-- Lists never select `content`. Photos are read one at a time by id.
+- Lists never select `content` or `thumbnail`. Photos are read one at a time.
+- `thumbnail` is made at upload: 320 pixels, JPEG, without the EXIF data, which can hold the location of the phone.
 - When a duplicate is confirmed, its reporter and supporters are copied to the main issue with `from_issue_id` set. Someone who already supports the main issue, or reported it, is skipped. An issue that is closed as a duplicate cannot be a main issue, and an issue with confirmed duplicates cannot be linked to another one. This prevents chains. Undoing a duplicate sets the link to `DISMISSED` and removes the supports that were copied from it.
 
 ### Repair work
@@ -287,15 +287,14 @@ jobs
 idempotency_keys
   user_id            NUMBER(12) -> users
   client_request_id  VARCHAR2(36)
-  endpoint           VARCHAR2(60)
-  request_hash       VARCHAR2(64)
-  entity_id          NUMBER(12) null
+  entity_type        VARCHAR2(30)
+  entity_id          NUMBER(12)
   unique (user_id, client_request_id)
 ```
 
 - `notifications` stores only an event type. The app shows the text in the user's language and loads the list when it opens and every minute while it is in use. There are no push notifications.
 - `actor_id` is empty and `actor_role` is `SYSTEM` for actions by the worker. `entity_id` is empty for a burst of failed logins on an unknown number. `evidence_refs` looks like `photo:12,inspection:3`, or `ip:203.0.113.7` for failed logins.
-- The idempotency key is inserted in the same transaction as the new record. A retry hits the unique constraint and gets the existing record back. The same key with a different `request_hash` returns 409.
+- The idempotency key is inserted in the same transaction as the new record. The user's row is locked first, so two copies of a request run one after the other, and the second gets the existing record back. The contents of the two requests are not compared.
 
 ## 2. Status changes
 
@@ -336,55 +335,58 @@ These actions leave the status alone but are also audited:
 
 A wrong role gets 403. A record the user may not see gets 404, so that ids reveal nothing. Everything except `/health`, register, login, refresh and logout needs a valid JWT and an active account. C = Citizen, K = Contractor, O = Officer, A = Admin.
 
-| Endpoint                                               | C   | K   | O   | A   | Ownership and notes                                                                  |
-| ------------------------------------------------------ | --- | --- | --- | --- | ------------------------------------------------------------------------------------ |
-| `GET /health`                                          |     |     |     |     | Open to all                                                                          |
-| `POST /auth/register`                                  |     |     |     |     | Open to all, always creates a Citizen. Rate-limited.                                 |
-| `POST /auth/login`                                     |     |     |     |     | Open to all. Rate-limited.                                                           |
-| `POST /auth/refresh`, `POST /auth/logout`              |     |     |     |     | Need the refresh token                                                               |
-| `GET /me`, `POST /me/password`                         | yes | yes | yes | yes | Own account                                                                          |
-| `GET /me/notifications`, `POST /me/notifications/read` | yes | yes | yes | yes | Own notifications                                                                    |
-| `POST /issues`                                         | yes |     |     |     | Multipart with photos. Rate-limited.                                                 |
-| `GET /me/issues`                                       | yes |     |     |     | Own reports                                                                          |
-| `GET /issues/nearby`                                   | yes |     | yes | yes | Citizens get public fields only                                                      |
-| `GET /issues/verified-repairs`                         | yes |     | yes | yes | Public fields, before and after photos                                               |
-| `GET /issues`                                          |     |     | yes | yes | Review queue and filters                                                             |
-| `GET /issues/:id`                                      | yes | yes | yes | yes | C: own in full, others public fields. K: only if assigned, without citizen identity. |
-| `GET /photos/:id`                                      | yes | yes | yes | yes | Same rule as the issue it belongs to. Progress photos are not shown to citizens.     |
-| `POST /issues/:id/support`                             | yes |     |     |     | Not on own or closed issues. Repeating it changes nothing.                           |
-| `POST /info-requests/:id/answer`                       | yes |     |     |     | Reporter only                                                                        |
-| `POST /issues/:id/feedback`                            | yes |     |     |     | Reporter, linked reporters and supporters, until `feedback_until`                    |
-| `POST /issues/:id/acknowledge`                         |     |     | yes |     |                                                                                      |
-| `POST /issues/:id/reject`                              |     |     | yes |     | REPORTED or ACKNOWLEDGED                                                             |
-| `POST /issues/:id/links`                               |     |     | yes |     | Confirms a duplicate or recurrence. A duplicate closes the issue.                    |
-| `POST /links/:id/dismiss`                              |     |     | yes |     | Dismisses a suggestion                                                               |
-| `POST /issues/:id/info-requests`                       |     |     | yes |     |                                                                                      |
-| `POST /issues/:id/site-checks`                         |     |     | yes |     |                                                                                      |
-| `PUT /issues/:id/priority`                             |     |     | yes |     |                                                                                      |
-| `POST /issues/:id/flags`                               |     |     | yes | yes |                                                                                      |
-| `POST /flags/:id/clear`                                |     |     | yes | yes | Only Admin clears ESCALATED and DISPUTED                                             |
-| `POST /issues/:id/assignments`                         |     |     | yes |     | Also used to reassign                                                                |
-| `POST /assignments/:id/extensions`                     |     |     | yes |     |                                                                                      |
-| `GET /me/assignments`                                  |     | yes |     |     | Own company's jobs                                                                   |
-| `POST /assignments/:id/start`                          |     | yes |     |     | Own open assignment                                                                  |
-| `POST /assignments/:id/progress`                       |     | yes |     |     | Own open assignment, IN_PROGRESS                                                     |
-| `POST /assignments/:id/submissions`                    |     | yes |     |     | Own open assignment, IN_PROGRESS, none already waiting                               |
-| `POST /issues/:id/inspections`                         |     |     | yes |     | Mobile only, because photos come from the app camera                                 |
-| `POST /submissions/:id/approve`                        |     |     | yes |     | See section 2                                                                        |
-| `POST /submissions/:id/reject`                         |     |     | yes |     |                                                                                      |
-| `GET /issues/:id/history`                              |     |     | yes | yes | Status changes and audit rows for one issue                                          |
-| `POST /issues/:id/reopen`                              |     |     |     | yes | RESOLVED issues                                                                      |
-| `POST /issues/:id/undo-closure`                        |     |     |     | yes | Rejected or duplicate issues                                                         |
-| `GET /audit-log`                                       |     |     |     | yes |                                                                                      |
-| `GET /admin/users`                                     |     |     |     | yes |                                                                                      |
-| `POST /admin/users`                                    |     |     |     | yes | Officer, Contractor and Admin. A contractor is created together with the company.    |
-| `PATCH /admin/users/:id`                               |     |     |     | yes | Disable, enable, or change between Officer and Admin. Not the own account.           |
-| `GET /contractors`                                     |     |     | yes | yes | Officers need the list to assign                                                     |
-| `PATCH /contractors/:id`                               |     |     |     | yes |                                                                                      |
+| Endpoint                                               | C   | K     | O   | A   | Ownership and notes                                                                            |
+| ------------------------------------------------------ | --- | ----- | --- | --- | ---------------------------------------------------------------------------------------------- |
+| `GET /health`                                          |     |       |     |     | Open to all                                                                                    |
+| `POST /auth/register`                                  |     |       |     |     | Open to all, always creates a Citizen. Rate-limited.                                           |
+| `POST /auth/login`                                     |     |       |     |     | Open to all. Rate-limited.                                                                     |
+| `POST /auth/refresh`, `POST /auth/logout`              |     |       |     |     | Need the refresh token                                                                         |
+| `GET /me`, `POST /me/password`                         | yes | yes   | yes | yes | Own account                                                                                    |
+| `GET /me/notifications`, `POST /me/notifications/read` | yes | yes   | yes | yes | Own notifications                                                                              |
+| `POST /issues`                                         | yes |       |     |     | Multipart with one photo. Rate-limited.                                                        |
+| `GET /issues/mine`                                     | yes |       |     |     | Own reports                                                                                    |
+| `GET /issues/nearby`                                   | yes |       |     |     | Active issues only, without description or reporter. Staff access comes with the review queue. |
+| `GET /issues/verified-repairs`                         | yes |       | yes | yes | Public fields, before and after photos                                                         |
+| `GET /issues`                                          |     |       | yes | yes | Review queue and filters                                                                       |
+| `GET /issues/:id`                                      | yes | later | yes | yes | C: own only for now. K: only if assigned, without citizen identity.                            |
+| `GET /issues/:id/photo`                                | yes | later | yes | yes | The report photo. C: own only. Photos of repairs and progress get their own endpoint later.    |
+| `GET /issues/:id/thumbnail`                            | yes |       | yes | yes | C: own issues and all active issues, to answer "Is this the same problem?"                     |
+| `POST /issues/:id/support`                             | yes |       |     |     | Not on own or closed issues. Repeating it changes nothing.                                     |
+| `POST /info-requests/:id/answer`                       | yes |       |     |     | Reporter only                                                                                  |
+| `POST /issues/:id/feedback`                            | yes |       |     |     | Reporter, linked reporters and supporters, until `feedback_until`                              |
+| `POST /issues/:id/acknowledge`                         |     |       | yes |     |                                                                                                |
+| `POST /issues/:id/reject`                              |     |       | yes |     | REPORTED or ACKNOWLEDGED                                                                       |
+| `POST /issues/:id/links`                               |     |       | yes |     | Confirms a duplicate or recurrence. A duplicate closes the issue.                              |
+| `POST /links/:id/dismiss`                              |     |       | yes |     | Dismisses a suggestion                                                                         |
+| `POST /issues/:id/info-requests`                       |     |       | yes |     |                                                                                                |
+| `POST /issues/:id/site-checks`                         |     |       | yes |     |                                                                                                |
+| `PUT /issues/:id/priority`                             |     |       | yes |     |                                                                                                |
+| `POST /issues/:id/flags`                               |     |       | yes | yes |                                                                                                |
+| `POST /flags/:id/clear`                                |     |       | yes | yes | Only Admin clears ESCALATED and DISPUTED                                                       |
+| `POST /issues/:id/assignments`                         |     |       | yes |     | Also used to reassign                                                                          |
+| `POST /assignments/:id/extensions`                     |     |       | yes |     |                                                                                                |
+| `GET /me/assignments`                                  |     | yes   |     |     | Own company's jobs                                                                             |
+| `POST /assignments/:id/start`                          |     | yes   |     |     | Own open assignment                                                                            |
+| `POST /assignments/:id/progress`                       |     | yes   |     |     | Own open assignment, IN_PROGRESS                                                               |
+| `POST /assignments/:id/submissions`                    |     | yes   |     |     | Own open assignment, IN_PROGRESS, none already waiting                                         |
+| `POST /issues/:id/inspections`                         |     |       | yes |     | Mobile only, because photos come from the app camera                                           |
+| `POST /submissions/:id/approve`                        |     |       | yes |     | See section 2                                                                                  |
+| `POST /submissions/:id/reject`                         |     |       | yes |     |                                                                                                |
+| `GET /issues/:id/history`                              |     |       | yes | yes | Status changes and audit rows for one issue                                                    |
+| `POST /issues/:id/reopen`                              |     |       |     | yes | RESOLVED issues                                                                                |
+| `POST /issues/:id/undo-closure`                        |     |       |     | yes | Rejected or duplicate issues                                                                   |
+| `GET /audit-log`                                       |     |       |     | yes |                                                                                                |
+| `GET /admin/users`                                     |     |       |     | yes |                                                                                                |
+| `POST /admin/users`                                    |     |       |     | yes | Officer, Contractor and Admin. A contractor is created together with the company.              |
+| `PATCH /admin/users/:id`                               |     |       |     | yes | Disable, enable, or change between Officer and Admin. Not the own account.                     |
+| `GET /contractors`                                     |     |       | yes | yes | Officers need the list to assign                                                               |
+| `PATCH /contractors/:id`                               |     |       |     | yes |                                                                                                |
 
-Every mobile `POST` that creates a record needs a `Client-Request-Id` header with a UUID. Register is the exception: there is no user yet, and the unique phone number already prevents a second account.
+Every mobile `POST` that creates a record needs a `client_request_id` field with a UUID. Register is the exception: there is no user yet, and the unique phone number already prevents a second account.
 
-Rate limits are 10 logins per 15 minutes and 5 registrations per hour for one number, and 100 and 50 for one IP address. The limits per IP are higher because mobile networks put many people behind one address. The counts are kept in the API process's memory. That is enough for one API process, and the counts reset on a restart.
+A citizen can send 10 reports per hour (`REPORTS_PER_HOUR`). This limit counts saved reports in the database, so retries and refused reports do not use it up.
+
+Login limits are 10 logins per 15 minutes and 5 registrations per hour for one number, and 100 and 50 for one IP address. The limits per IP are higher because mobile networks put many people behind one address. The counts are kept in the API process's memory. That is enough for one API process, and the counts reset on a restart.
 
 ## 4. Background jobs
 
@@ -450,11 +452,12 @@ The radius a client may ask for is limited to 1000 m. There is no `FETCH FIRST` 
 
 ### City boundary
 
-`backend/data/smkc-boundary.geojson` holds the outline of the corporation. It comes from the Swachh Bharat Mission (Urban) dataset, downloaded from [bharatlas.com](https://bharatlas.com/view/sbm_ulbs), which lists it as CC0.
+`backend/data/city-boundary.geojson` holds the outline of the corporation. It comes from the Swachh Bharat Mission (Urban) dataset, downloaded from [bharatlas.com](https://bharatlas.com/view/sbm_ulbs), which lists it as CC0.
 
 The outline is approximate. It covers 105 sq km, while the [official area](https://sangli.nic.in/en/sangli-miraj-and-kupwad-municipal-corporation/) is 118.18 sq km, so some places near the edge are on the wrong side. For that reason:
 
-- A report outside the outline is accepted like any other. If it is more than `BOUNDARY_MARGIN_M` outside, it gets an `OUTSIDE_BOUNDARY` flag and an Officer decides.
+- A report more than `BOUNDARY_MARGIN_M` outside the outline is refused, and the app shows why.
+- A report outside the outline but within the margin is accepted with an `OUTSIDE_BOUNDARY` flag, and an Officer decides.
 - The test is point-in-polygon in TypeScript, followed by the distance to the nearest edge for points outside.
 - To use a better outline later, replace the file. No code changes.
 
@@ -462,24 +465,25 @@ The outline is approximate. It covers 105 sq km, while the [official area](https
 
 SMKC has not decided these, so we use the defaults below. All of them are environment variables and can change without a code change.
 
-| Decision                                          | Variable                                       | Default                                                                                                                                                                                            |
-| ------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Duplicate search radius                           | `DUPLICATE_RADIUS_M`                           | 30 m, a little more than usual phone GPS error                                                                                                                                                     |
-| SLA duration per priority                         | `SLA_HOURS_URGENT`, `_HIGH`, `_MEDIUM`, `_LOW` | 24, 72, 168 and 360 hours                                                                                                                                                                          |
-| Feedback window                                   | `FEEDBACK_WINDOW_DAYS`                         | 7 days. The end date is stored when the issue is resolved, so later changes do not affect it.                                                                                                      |
-| May the assigning Officer also verify the repair? | `ASSIGNER_MAY_VERIFY`                          | Yes, because a small team could otherwise get stuck. The audit log shows when it happens.                                                                                                          |
-| What is public                                    | `PUBLIC_DETAILS_FROM_STATUS`                   | `ACKNOWLEDGED`. Before that, other citizens see only the location and status. After it, also priority, dates, support count, report photo and approved repair photos. Never names or descriptions. |
+| Decision                                          | Variable                                       | Default                                                                                                                                                                                                                                                                      |
+| ------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Duplicate search radius                           | `DUPLICATE_RADIUS_M`                           | 50 m                                                                                                                                                                                                                                                                         |
+| SLA duration per priority                         | `SLA_HOURS_URGENT`, `_HIGH`, `_MEDIUM`, `_LOW` | 24, 72, 168 and 360 hours                                                                                                                                                                                                                                                    |
+| Feedback window                                   | `FEEDBACK_WINDOW_DAYS`                         | 7 days. The end date is stored when the issue is resolved, so later changes do not affect it.                                                                                                                                                                                |
+| May the assigning Officer also verify the repair? | `ASSIGNER_MAY_VERIFY`                          | Yes, because a small team could otherwise get stuck. The audit log shows when it happens.                                                                                                                                                                                    |
+| What is public                                    | `PUBLIC_DETAILS_FROM_STATUS`                   | `ACKNOWLEDGED`. Before that, other citizens see only the location, status, date and a small photo. After it, also priority, support count, report photo and approved repair photos. Never names or descriptions. Not used yet: other citizens can only open the nearby list. |
 
 The rules do not list these, but the code needs a value for them too:
 
-| Decision                               | Variable                     | Default                                     |
-| -------------------------------------- | ---------------------------- | ------------------------------------------- |
-| How far back to look for a recurrence  | `RECURRENCE_WINDOW_DAYS`     | 180 days                                    |
-| When a GPS difference raises a flag    | `LOCATION_MISMATCH_M`        | 100 m beyond the accuracy the phone reports |
-| Photo limits                           | `MAX_PHOTO_MB`, `MAX_PHOTOS` | JPEG only, 5 MB each, 5 per request         |
-| How far outside the city raises a flag | `BOUNDARY_MARGIN_M`          | 500 m                                       |
-| How long an access token lasts         | `ACCESS_TOKEN_MINUTES`       | 15 minutes                                  |
-| How long a login lasts                 | `REFRESH_TOKEN_DAYS`         | 30 days                                     |
+| Decision                                                    | Variable                 | Default                                     |
+| ----------------------------------------------------------- | ------------------------ | ------------------------------------------- |
+| How far back to look for a recurrence                       | `RECURRENCE_WINDOW_DAYS` | 180 days                                    |
+| When a GPS difference raises a flag                         | `LOCATION_MISMATCH_M`    | 100 m beyond the accuracy the phone reports |
+| Photo size limit                                            | `MAX_PHOTO_MB`           | 5 MB, JPEG or PNG, one per report           |
+| Reports per citizen per hour                                | `REPORTS_PER_HOUR`       | 10                                          |
+| How far outside the city outline a report is still accepted | `BOUNDARY_MARGIN_M`      | 500 m                                       |
+| How long an access token lasts                              | `ACCESS_TOKEN_MINUTES`   | 15 minutes                                  |
+| How long a login lasts                                      | `REFRESH_TOKEN_DAYS`     | 30 days                                     |
 
 ## 7. Contradictions and gaps in the rules
 

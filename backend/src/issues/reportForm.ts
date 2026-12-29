@@ -1,0 +1,61 @@
+import { z } from "zod";
+
+// Form fields are text, and an empty field means that it was not filled in.
+function blankAsMissing(value: unknown): unknown {
+  return typeof value === "string" && value.trim() === "" ? undefined : value;
+}
+
+function numberField(min: number, max: number, message: string) {
+  return z.preprocess(
+    (value) => (typeof value === "string" ? Number(value) : value),
+    z.number(message).min(min, message).max(max, message),
+  );
+}
+
+function required<T extends z.ZodType>(field: T) {
+  return z.preprocess(blankAsMissing, field);
+}
+
+function optional<T extends z.ZodType>(field: T) {
+  return z.preprocess(blankAsMissing, field.optional());
+}
+
+const latitude = numberField(-90, 90, "Enter a latitude from -90 to 90");
+const longitude = numberField(-180, 180, "Enter a longitude from -180 to 180");
+const accuracy = numberField(0, 999_999, "Enter the accuracy in metres");
+
+const time = z.iso
+  .datetime({ offset: true, error: "Enter a time like 2027-01-04T10:15:00Z" })
+  .transform((value) => new Date(value));
+
+export const nearbyQuery = z.object({
+  lat: required(latitude),
+  lng: required(longitude),
+});
+
+export const reportForm = z
+  .strictObject({
+    description: required(
+      z
+        .string("Describe the problem")
+        .trim()
+        .max(1000, "Use at most 1000 characters"),
+    ),
+    lat: required(latitude),
+    lng: required(longitude),
+    device_lat: optional(latitude),
+    device_lng: optional(longitude),
+    device_accuracy_m: optional(accuracy),
+    captured_at: optional(time),
+    device_time: optional(time),
+    client_request_id: required(
+      z.uuid("Send a UUID").transform((value) => value.toLowerCase()),
+    ),
+  })
+  .refine(
+    (form) =>
+      (form.device_lat === undefined) === (form.device_lng === undefined),
+    "Send device_lat and device_lng together",
+  );
+
+export type ReportForm = z.infer<typeof reportForm>;

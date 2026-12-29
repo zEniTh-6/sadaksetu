@@ -1,0 +1,172 @@
+import type { Connection } from "oracledb";
+import type { ReportConfig } from "../config";
+import { insertAuditEntry } from "../db/auditLog";
+import {
+  findIssueByRequestId,
+  insertIssueRequestId,
+} from "../db/idempotencyKeys";
+import { insertSystemFlag, type SystemFlag } from "../db/issueFlags";
+import { insertReportPhoto } from "../db/issuePhotos";
+import {
+  countReportsInLastHour,
+  insertFirstStatus,
+  insertIssue,
+} from "../db/issues";
+import { insertJob } from "../db/jobs";
+import { withConnection, withTransaction } from "../db/pool";
+import { lockUser, type User } from "../db/users";
+import { metresOutsideCity } from "../domain/cityBoundary";
+import { FIRST_STATUS } from "../domain/issueStatus";
+import { HttpError } from "../errors";
+import { checkPhoto, type CheckedPhoto } from "./photo";
+import type { ReportForm } from "./reportForm";
+
+export interface ReportResult {
+  issueId: number;
+  isNew: boolean;
+}
+
+export async function submitReport(
+  citizen: User,
+  form: ReportForm,
+  upload: Buffer | undefined,
+  receivedAt: Date,
+  config: ReportConfig,
+): Promise<ReportResult> {
+  const earlier = await withConnection((connection) =>
+    findIssueByRequestId(connection, citizen.id, form.client_request_id),
+  );
+  if (earlier !== undefined) {
+    return { issueId: earlier, isNew: false };
+  }
+
+  const metresOutside = metresOutsideCity({
+    latitude: form.lat,
+    longitude: form.lng,
+  });
+  if (metresOutside > config.boundaryMarginM) {
+    throw new HttpError(
+      400,
+      "This place is outside the Sangli-Miraj-Kupwad city limits.",
+    );
+  }
+  await withConnection((connection) =>
+    checkReportLimit(connection, citizen, config),
+  );
+  const photo = await checkPhoto(upload);
+
+  return withTransaction(async (connection) => {
+    // Two copies of the same request wait for each other here, so the checks
+    // are repeated once the lock is held.
+    await lockUser(connection, citizen.id);
+    const existing = await findIssueByRequestId(
+      connection,
+      citizen.id,
+      form.client_request_id,
+    );
+    if (existing !== undefined) {
+      return { issueId: existing, isNew: false };
+    }
+    await checkReportLimit(connection, citizen, config);
+
+    const issueId = await saveReport(
+      connection,
+      citizen,
+      form,
+      photo,
+      receivedAt,
+    );
+    await raiseFlag(
+      connection,
+      issueId,
+      "VALIDATION_PENDING",
+      "The photo has not been checked yet",
+    );
+    if (metresOutside > 0) {
+      await raiseFlag(
+        connection,
+        issueId,
+        "OUTSIDE_BOUNDARY",
+        `${Math.ceil(metresOutside)} m outside the city outline`,
+      );
+    }
+    return { issueId, isNew: true };
+  });
+}
+
+async function checkReportLimit(
+  connection: Connection,
+  citizen: User,
+  config: ReportConfig,
+): Promise<void> {
+  const reports = await countReportsInLastHour(connection, citizen.id);
+  if (reports >= config.reportsPerHour) {
+    throw new HttpError(
+      429,
+      `You can send ${config.reportsPerHour} reports per hour. Try again later.`,
+    );
+  }
+}
+
+async function saveReport(
+  connection: Connection,
+  citizen: User,
+  form: ReportForm,
+  photo: CheckedPhoto,
+  receivedAt: Date,
+): Promise<number> {
+  const issueId = await insertIssue(connection, {
+    reporterId: citizen.id,
+    status: FIRST_STATUS,
+    description: form.description,
+    latitude: form.lat,
+    longitude: form.lng,
+  });
+  const photoId = await insertReportPhoto(connection, {
+    ...photo,
+    issueId,
+    uploadedBy: citizen.id,
+    capturedAt: form.captured_at,
+    deviceTime: form.device_time,
+    receivedAt,
+    latitude: form.device_lat,
+    longitude: form.device_lng,
+    accuracyM: form.device_accuracy_m,
+  });
+  await insertFirstStatus(connection, issueId, FIRST_STATUS, citizen);
+  await insertIssueRequestId(
+    connection,
+    citizen.id,
+    form.client_request_id,
+    issueId,
+  );
+  await insertJob(connection, "AI_CHECK_PHOTO", photoId);
+  await insertJob(connection, "FIND_RELATED", issueId);
+  await insertAuditEntry(connection, {
+    actor: citizen,
+    action: "ISSUE_REPORTED",
+    entityType: "ISSUE",
+    entityId: issueId,
+    issueId,
+    newValue: FIRST_STATUS,
+    evidenceRefs: `photo:${photoId}`,
+  });
+  return issueId;
+}
+
+async function raiseFlag(
+  connection: Connection,
+  issueId: number,
+  type: SystemFlag,
+  reason: string,
+): Promise<void> {
+  const flagId = await insertSystemFlag(connection, issueId, type, reason);
+  await insertAuditEntry(connection, {
+    action: "FLAG_RAISED",
+    entityType: "ISSUE_FLAG",
+    entityId: flagId,
+    issueId,
+    newValue: type,
+    reason,
+  });
+}

@@ -15,6 +15,10 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(32),
   ACCESS_TOKEN_MINUTES: z.coerce.number().int().positive().default(15),
   REFRESH_TOKEN_DAYS: z.coerce.number().int().positive().default(30),
+  MAX_PHOTO_MB: z.coerce.number().positive().max(20).default(5),
+  REPORTS_PER_HOUR: z.coerce.number().int().positive().default(10),
+  DUPLICATE_RADIUS_M: z.coerce.number().positive().max(1000).default(50),
+  BOUNDARY_MARGIN_M: z.coerce.number().min(0).default(500),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
 });
 
@@ -30,11 +34,19 @@ export interface AuthConfig {
   refreshTokenDays: number;
 }
 
+export interface ReportConfig {
+  maxPhotoBytes: number;
+  reportsPerHour: number;
+  duplicateRadiusM: number;
+  boundaryMarginM: number;
+}
+
 export interface Config {
   isProduction: boolean;
   port: number;
   trustProxyHops: number;
   auth: AuthConfig;
+  reports: ReportConfig;
   db: DbConfig;
 }
 
@@ -66,6 +78,12 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       jwtSecret: values.JWT_SECRET,
       accessTokenMinutes: values.ACCESS_TOKEN_MINUTES,
       refreshTokenDays: values.REFRESH_TOKEN_DAYS,
+    },
+    reports: {
+      maxPhotoBytes: values.MAX_PHOTO_MB * 1024 * 1024,
+      reportsPerHour: values.REPORTS_PER_HOUR,
+      duplicateRadiusM: values.DUPLICATE_RADIUS_M,
+      boundaryMarginM: values.BOUNDARY_MARGIN_M,
     },
     db: {
       user: values.DB_USER,
