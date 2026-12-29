@@ -6,7 +6,7 @@ async function main(): Promise<void> {
   const config = loadConfig(readEnv());
   await openPool(config.db);
 
-  const server = createApp(config.isProduction).listen(config.port, (error) => {
+  const server = createApp(config).listen(config.port, (error) => {
     if (error) {
       console.error(error.message);
       process.exit(1);

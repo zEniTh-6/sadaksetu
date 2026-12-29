@@ -12,6 +12,10 @@ const envSchema = z.object({
   DB_SERVICE: z.string().min(1),
   DB_USER: z.string().min(1),
   DB_PASSWORD: z.string().min(1),
+  JWT_SECRET: z.string().min(32),
+  ACCESS_TOKEN_MINUTES: z.coerce.number().int().positive().default(15),
+  REFRESH_TOKEN_DAYS: z.coerce.number().int().positive().default(30),
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
 });
 
 export interface DbConfig {
@@ -20,9 +24,17 @@ export interface DbConfig {
   connectString: string;
 }
 
+export interface AuthConfig {
+  jwtSecret: string;
+  accessTokenMinutes: number;
+  refreshTokenDays: number;
+}
+
 export interface Config {
   isProduction: boolean;
   port: number;
+  trustProxyHops: number;
+  auth: AuthConfig;
   db: DbConfig;
 }
 
@@ -49,6 +61,12 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   return {
     isProduction: values.NODE_ENV === "production",
     port: values.PORT,
+    trustProxyHops: values.TRUST_PROXY_HOPS,
+    auth: {
+      jwtSecret: values.JWT_SECRET,
+      accessTokenMinutes: values.ACCESS_TOKEN_MINUTES,
+      refreshTokenDays: values.REFRESH_TOKEN_DAYS,
+    },
     db: {
       user: values.DB_USER,
       password: values.DB_PASSWORD,

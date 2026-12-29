@@ -2,6 +2,7 @@ import express from "express";
 import request from "supertest";
 import { createApp } from "../src/app";
 import { errorHandler, HttpError } from "../src/errors";
+import { loadTestConfig } from "./testDatabase";
 
 function appThatThrows(error: Error, isProduction: boolean) {
   const app = express();
@@ -52,14 +53,16 @@ test("returns the status and message of an HttpError", async () => {
 });
 
 test("returns JSON for an unknown path", async () => {
-  const response = await request(createApp(true)).get("/nothing-here");
+  const response = await request(createApp(loadTestConfig())).get(
+    "/nothing-here",
+  );
 
   expect(response.status).toBe(404);
   expect(response.body).toEqual({ error: { message: "Not found" } });
 });
 
 test("returns 400 for invalid JSON", async () => {
-  const response = await request(createApp(true))
+  const response = await request(createApp(loadTestConfig()))
     .post("/health")
     .set("Content-Type", "application/json")
     .send("{not json");
