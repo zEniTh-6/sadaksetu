@@ -47,7 +47,7 @@ docs/      Plans and decisions
 | CITIZEN | Mobile | Register, report a pothole, support ("I face this too"), track own reports, see verified repairs, give feedback after resolution |
 | CONTRACTOR (field user, one account per contractor company) | Mobile | See assigned jobs, start work (→ IN PROGRESS), daily progress photos, submit repair evidence. **Never** resolves an issue. |
 | OFFICER | Web + Mobile | Review reports (accept, reject, link duplicate, request info, request site check), set priority, assign contractor and deadline, verify repairs on site, approve or reject repairs (→ RESOLVED) |
-| ADMIN | Web | Supervise: escalations, citizen disputes, reopen resolved issues, audit log, manage staff and contractor accounts. Not routine review. |
+| ADMIN | Web | Supervise: escalations, citizen disputes, reopen resolved issues, undo a wrong closure, audit log, manage staff and contractor accounts. Not routine review. |
 
 Citizens register themselves. Officer, Contractor and Admin accounts are created only by an Admin.
 
@@ -60,17 +60,18 @@ Every endpoint checks the role **and** ownership (a citizen sees only their own 
 | Change | Who | Condition |
 |---|---|---|
 | REPORTED → ACKNOWLEDGED | Officer | After review (or after a site check) |
-| REPORTED → rejected / linked as duplicate | Officer | Reason required. These are exits, recorded as a closure, not a new status. |
+| REPORTED or ACKNOWLEDGED → rejected / linked as duplicate | Officer | Reason required. These are exits, recorded as a closure, not a new status. |
+| Closure undone (back to the status it had) | Admin | Reason required |
 | ACKNOWLEDGED → IN_PROGRESS | Assigned contractor | Work actually starts |
-| IN_PROGRESS → RESOLVED | Officer | Only with an APPROVED repair submission |
+| IN_PROGRESS → RESOLVED | Officer | Only with an APPROVED repair submission from the current repair round, after the approving Officer has inspected the repair on site |
 | RESOLVED → reopened (back to IN_PROGRESS or ACKNOWLEDGED) | Admin | After a dispute or failed re-inspection, reason required |
 
 All transitions go through one module (`backend/src/domain/issueStatus.ts`) that checks who, from-state and conditions. Nothing else may change `issues.status`.
 
 ## Flags (separate from status, never block the workflow)
 
-`SUSPICIOUS`, `PENDING_REVIEW`, `RECURRING`, `ESCALATED`, `DISPUTED`, plus check-specific flags such as `LOCATION_MISMATCH`, `PHOTO_REUSED`, `AI_INVALID`, `AI_UNCERTAIN`, `VALIDATION_PENDING`.
-Each flag records who or what raised it, the reason, and who cleared it and why. A flag means "a person should look", never "rejected".
+`SUSPICIOUS`, `PENDING_REVIEW`, `RECURRING`, `ESCALATED`, `DISPUTED`, plus check-specific flags such as `LOCATION_MISMATCH`, `PHOTO_REUSED`, `AI_INVALID`, `AI_UNCERTAIN`, `VALIDATION_PENDING`, `OUTSIDE_BOUNDARY`.
+Each flag records who or what raised it, the reason, and who cleared it and why. A flag means "a person should look", never "rejected". The exception is `VALIDATION_PENDING`, which means a check is still running and is cleared by the system when it finishes.
 
 ## Other records
 
@@ -78,7 +79,7 @@ Each flag records who or what raised it, the reason, and who cleared it and why.
 - **Progress update**: daily photo on multi-day jobs. Never counts as completion.
 - **Support**: one per citizen per issue. Duplicate-linked reports pass their support to the main issue.
 - **Deadline clock (SLA)**: pauses while a repair submission waits for the Officer, resumes on rejection. Extensions need a reason.
-- **Audit log**: every status change, flag, priority change, assignment, approval, rejection, override and reopen records actor, role, time, action, reason and evidence references. Append-only.
+- **Audit log**: every status change, flag, priority change, assignment, approval, rejection, closure, undone closure, override and reopen records actor, role, time, action, reason and evidence references. Append-only.
 
 ## Non-negotiable rules
 
@@ -99,7 +100,7 @@ Each flag records who or what raised it, the reason, and who cleared it and why.
 - Validate every input (zod). Check uploads by content (magic bytes), type and size.
 - Rate-limit login, register and report creation.
 - Citizen identity is never shown to other citizens. Contractor names are never shown to citizens.
-- Push notifications carry no personal details, only "You have an update".
+- No push notifications for now. Users see updates in a notification list inside the app.
 - Log errors without personal data (no photos, phone numbers or exact citizen locations in logs).
 
 ## Code style
@@ -123,4 +124,5 @@ Write code the way a careful developer on this team would:
 - Keep functions small and name things after the domain (issue, report, submission, flag), not generic names.
 - Update `docs/` when a decision or an endpoint changes.
 - Do not invent features that are not in this file or in the prompt. If something is unclear, ask.
+- `docs/backend-plan.md` holds the tables, endpoints, defaults and team decisions. Follow it, and update it when a decision changes.
 - Open decisions for SMKC (keep these configurable, do not hard-code a guess): duplicate search radius, SLA durations per priority, feedback window length, whether the Officer who assigns a job may also verify it, what is public.
