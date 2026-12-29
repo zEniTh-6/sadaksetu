@@ -137,3 +137,69 @@ A small JPEG. Same access as the photo, and any citizen can also open it while t
 ### POST /issues/:id/support
 
 Citizen only, no body. Returns `supportCount`, with 201 the first time and 200 when repeated. Returns 409 for the citizen's own issue and 404 for one that is no longer active.
+
+## Officer review
+
+Officer only. Except for the queue, every endpoint returns `issue` as described under `GET /officer/issues/:id`. A change that does not fit the current status gets 409.
+
+Paginated lists take `page` (from 1) and `pageSize` (20 by default, 100 at most) and return `page`, `pageSize` and `total` next to the list.
+
+### GET /officer/queue
+
+Returns `issues`: REPORTED issues that are not closed, oldest first, paginated. Each has the fields of `GET /issues/mine`, the open `flags`, and `supportCount`, `distinctSupporters`, `firstSupportAt` and `lastSupportAt`. The two counts are equal, because a citizen can support an issue only once.
+
+### GET /officer/issues/:id
+
+The same as `GET /issues/:id` for staff, plus:
+
+| Field                                                   | Meaning                                                                     |
+| ------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `deviceDistanceM`                                       | From the chosen place to the phone, or `null` if the phone sent no location |
+| `possibleDuplicates`                                    | Other active issues within 50 m, closest first, with `distanceM`            |
+| `duplicateOf`, `duplicates`                             | The id of the main issue, and the ids of the reports linked to this one     |
+| `infoRequests`                                          | Questions to the citizen, each with `question`, `answer` and times          |
+| `distinctSupporters`, `firstSupportAt`, `lastSupportAt` | As in the queue                                                             |
+
+The phone location and its accuracy are in `photo`. `photo.accuracyM` belongs next to `deviceDistanceM`: 80 m apart means little if the accuracy is 100 m.
+
+### POST /officer/issues/:id/accept
+
+No body. REPORTED becomes ACKNOWLEDGED.
+
+### POST /officer/issues/:id/reject
+
+Closes a REPORTED or ACKNOWLEDGED issue. Body: `reason` and optional `details` (900 characters). The citizen reads both, in English: `The photo is not clear enough: Too dark`.
+
+`reason` is one of `NOT_A_POTHOLE`, `UNCLEAR_PHOTO`, `WRONG_LOCATION`, `NOT_CITY_ROAD`, `ALREADY_REPAIRED` and `OTHER`. `OTHER` needs `details`.
+
+### POST /officer/issues/:id/link-duplicate
+
+Closes a REPORTED or ACKNOWLEDGED issue as a duplicate. Body: `mainIssueId` and `reason`. Its reporter and supporters become supporters of the main issue, once per person. Returns 409 if the main issue is not active, or if other reports are linked to the issue being closed.
+
+### POST /officer/issues/:id/request-info
+
+Body: `message` and `clientRequestId` (UUID). Sends a question to the reporter and raises `PENDING_REVIEW`. The status stays REPORTED. Returns 201, or 200 if the `clientRequestId` was already used. There is no endpoint for the answer yet.
+
+### POST /officer/issues/:id/flags/:flagId/clear
+
+Body: `reason`. Closes the flag. Returns 404 if it is not open, and 403 for `ESCALATED` and `DISPUTED`, which only an Admin decides about.
+
+### POST /officer/issues/:id/flags/:flagId/confirm
+
+Body: `reason`. Records that the flag is right. It stays open, with `confirmation` filled in. Returns 409 if it is already confirmed, or for `VALIDATION_PENDING`.
+
+## GET /me/notifications
+
+Any role. Returns `notifications`, newest first, paginated:
+
+```json
+{
+  "id": 1,
+  "issueId": 1,
+  "eventType": "ISSUE_REJECTED",
+  "message": "The photo is not clear enough: Too dark",
+  "createdAt": "2027-01-04T04:45:10.000Z"
+}
+```
+
+`eventType` is `ISSUE_ACCEPTED`, `ISSUE_REJECTED`, `ISSUE_DUPLICATE` or `INFO_REQUESTED`. `message` holds the reason or the question, and is `null` for `ISSUE_ACCEPTED`.
