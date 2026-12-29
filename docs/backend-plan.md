@@ -2,15 +2,15 @@
 
 This plan covers the whole lifecycle: report, review, priority, assignment, repair, verification, resolution and feedback. "The rules" means the project rules file in the repository root.
 
-Read section 7 first if you are short on time. It lists the contradictions and gaps in the rules, with the assumption this plan makes for each.
+Read section 7 first if you are short on time. It lists where the rules contradict themselves or leave a gap, and what we decided for each.
 
 ## Build order
 
-| Part | Contents                                                                | Tables added                                                                                                                                                                                             |
-| ---- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Accounts, login, reporting, support, background jobs, officer review    | users, contractors, issues, issue_photos, issue_flags, issue_status_history, issue_supports, issue_links, info_requests, site_inspections, notifications, push_tokens, audit_log, jobs, idempotency_keys |
-| 2    | Assignment, deadlines, progress photos, repair submission, verification | assignments, sla_pauses, sla_extensions, progress_updates, repair_submissions                                                                                                                            |
-| 3    | Feedback, disputes, reopening, recurrence                               | feedback                                                                                                                                                                                                 |
+| Part | Contents                                                                | Tables added                                                                                                                                                                                |
+| ---- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Accounts, login, reporting, support, background jobs, officer review    | users, contractors, issues, issue_photos, issue_flags, issue_status_history, issue_supports, issue_links, info_requests, site_inspections, notifications, audit_log, jobs, idempotency_keys |
+| 2    | Assignment, deadlines, progress photos, repair submission, verification | assignments, sla_pauses, sla_extensions, progress_updates, repair_submissions                                                                                                               |
+| 3    | Feedback, disputes, reopening, recurrence                               | feedback                                                                                                                                                                                    |
 
 Each part gets its own migrations. Columns that point to a later table are added in that later part.
 
@@ -51,12 +51,6 @@ users
   unique (phone)
   unique (contractor_id)
   check ((role = 'CONTRACTOR' AND contractor_id IS NOT NULL) OR (role <> 'CONTRACTOR' AND contractor_id IS NULL))
-
-push_tokens
-  user_id            NUMBER(12) -> users
-  token              VARCHAR2(200)
-  unique (token)
-  index push_tokens_user_ix (user_id)
 ```
 
 `token_version` goes into the JWT. Raising it, or setting `is_active` to 0, ends every existing login for that user. `unique (contractor_id)` gives one account per company.
@@ -158,10 +152,10 @@ info_requests
 ```
 
 - `issues.latitude` and `longitude` say where the pothole is. The device position when a photo was taken is on `issue_photos` and may be missing.
-- A closed issue keeps `status = 'REPORTED'`, so every open-issue query must also check `closure_type IS NULL`.
+- A closed issue keeps the status it had, REPORTED or ACKNOWLEDGED, so every open-issue query must also check `closure_type IS NULL`.
 - `repair_round` starts at 1 and goes up on each reopening, so that an approval from an earlier repair cannot resolve the issue again.
 - Lists never select `content`. Photos are read one at a time by id.
-- When a duplicate is confirmed, its reporter and supporters are copied to the main issue with `from_issue_id` set. Someone who already supports the main issue, or reported it, is skipped. An issue that is closed as a duplicate cannot be a main issue, and an issue with confirmed duplicates cannot be linked to another one. This prevents chains.
+- When a duplicate is confirmed, its reporter and supporters are copied to the main issue with `from_issue_id` set. Someone who already supports the main issue, or reported it, is skipped. An issue that is closed as a duplicate cannot be a main issue, and an issue with confirmed duplicates cannot be linked to another one. This prevents chains. Undoing a duplicate sets the link to `DISMISSED` and removes the supports that were copied from it.
 
 ### Repair work
 
@@ -292,28 +286,29 @@ idempotency_keys
   unique (user_id, client_request_id)
 ```
 
-- `notifications` stores only an event type. The app shows the text in the user's language, and the push message is always "You have an update".
+- `notifications` stores only an event type. The app shows the text in the user's language and loads the list when it opens and every minute while it is in use. There are no push notifications.
 - `actor_id` is empty and `actor_role` is `SYSTEM` for actions by the worker. `evidence_refs` looks like `photo:12,inspection:3`.
 - The idempotency key is inserted in the same transaction as the new record. A retry hits the unique constraint and gets the existing record back. The same key with a different `request_hash` returns 409.
 
 ## 2. Status changes
 
-`domain/issueStatus.ts` decides whether a change is allowed. Each change is one transaction: lock the issue row, check the rules, update the issue, then write `issue_status_history`, `audit_log`, `notifications` and the push jobs. If any step fails, nothing is saved.
+`domain/issueStatus.ts` decides whether a change is allowed. Each change is one transaction: lock the issue row, check the rules, update the issue, then write `issue_status_history`, `audit_log` and `notifications`. If any step fails, nothing is saved.
 
-Every audit row has actor, role, time, action, old and new status. The table lists what is added to that. "Citizens" means the reporter, the reporters of linked duplicates and the supporters.
+Every audit row has actor, role, time, action, old and new status. The table lists what is added to that. "Citizens" means the reporter, the reporters of linked duplicates and the supporters. "Notified" means a new entry in the app's notification list.
 
-| Change                           | Who                 | Conditions                                                                                                                                                                       | Added to the audit log                           | Notified                                  |
-| -------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ----------------------------------------- |
-| New → REPORTED                   | Citizen             | Valid location and at least one photo                                                                                                                                            | Photo ids                                        | Nobody. It appears in the review queue.   |
-| REPORTED → ACKNOWLEDGED          | Officer             | Not closed                                                                                                                                                                       | Site check id, if there was one                  | Citizens                                  |
-| REPORTED, closed as rejected     | Officer             | Not closed, reason given                                                                                                                                                         | Reason, site check id                            | Citizens, with the reason in the app      |
-| REPORTED, closed as duplicate    | Officer             | Not closed, reason given, main issue is open and is not a duplicate itself                                                                                                       | Reason, main issue id, number of supports copied | Citizens of the duplicate                 |
-| ACKNOWLEDGED → IN_PROGRESS       | Assigned contractor | Open assignment belongs to this contractor                                                                                                                                       | Assignment id                                    | Citizens, assigning officer               |
-| IN_PROGRESS → RESOLVED           | Officer             | Submission is `SUBMITTED` and from the current `repair_round`. This officer has a passed `REPAIR_CHECK` for it. If configured, this officer is not the one who assigned the job. | Submission, inspection and photo ids             | Citizens, contractor                      |
-| RESOLVED → IN_PROGRESS (reopen)  | Admin               | Reason given, last contractor still active. Starts a new round and a new assignment for the same contractor, with the default deadline.                                          | Reason, feedback or re-inspection id             | Citizens, contractor, assigning officer   |
-| RESOLVED → ACKNOWLEDGED (reopen) | Admin               | Reason given. Starts a new round. An Officer then assigns a contractor.                                                                                                          | Reason, feedback or re-inspection id             | Citizens, officer who approved the repair |
+| Change                                        | Who                 | Conditions                                                                                                                                                                       | Added to the audit log                           | Notified                                                       |
+| --------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------- |
+| New → REPORTED                                | Citizen             | Valid location and at least one photo                                                                                                                                            | Photo ids                                        | Nobody. It appears in the review queue.                        |
+| REPORTED → ACKNOWLEDGED                       | Officer             | Not closed                                                                                                                                                                       | Site check id, if there was one                  | Citizens                                                       |
+| REPORTED or ACKNOWLEDGED, closed as rejected  | Officer             | Not closed, reason given. Ends an open assignment.                                                                                                                               | Reason, site check id                            | Citizens, with the reason in the app. Contractor, if assigned. |
+| REPORTED or ACKNOWLEDGED, closed as duplicate | Officer             | Not closed, reason given, main issue is not closed. Ends an open assignment.                                                                                                     | Reason, main issue id, number of supports copied | Citizens of the duplicate. Contractor, if assigned.            |
+| Closure undone                                | Admin               | Issue is closed, reason given. The issue returns to the status it had. An ended assignment is not restored.                                                                      | Reason, earlier closure type and reason          | Citizens, officer who closed it                                |
+| ACKNOWLEDGED → IN_PROGRESS                    | Assigned contractor | Open assignment belongs to this contractor                                                                                                                                       | Assignment id                                    | Citizens, assigning officer                                    |
+| IN_PROGRESS → RESOLVED                        | Officer             | Submission is `SUBMITTED` and from the current `repair_round`. This officer has a passed `REPAIR_CHECK` for it. If configured, this officer is not the one who assigned the job. | Submission, inspection and photo ids             | Citizens, contractor                                           |
+| RESOLVED → IN_PROGRESS (reopen)               | Admin               | Reason given, last contractor still active. Starts a new round and a new assignment for the same contractor, with the default deadline.                                          | Reason, feedback or re-inspection id             | Citizens, contractor, assigning officer                        |
+| RESOLVED → ACKNOWLEDGED (reopen)              | Admin               | Reason given. Starts a new round. An Officer then assigns a contractor.                                                                                                          | Reason, feedback or re-inspection id             | Citizens, officer who approved the repair                      |
 
-Any other change returns 409. Open flags never prevent a change. The two closures do not change `status`, so they appear in the audit log but not in `issue_status_history`.
+Any other change returns 409. Open flags never prevent a change. Closing an issue and undoing a closure do not change `status`, so they appear in the audit log but not in `issue_status_history`.
 
 These actions leave the status alone but are also audited:
 
@@ -340,7 +335,6 @@ All paths start with `/api`, except `/health`. A wrong role gets 403. A record t
 | `POST /auth/register`                                  |     |     |     |     | Open to all, always creates a Citizen. Rate-limited.                                 |
 | `POST /auth/login`                                     |     |     |     |     | Open to all. Rate-limited.                                                           |
 | `GET /me`, `POST /me/password`                         | yes | yes | yes | yes | Own account                                                                          |
-| `POST /me/push-tokens`, `DELETE` same                  | yes | yes | yes | yes | Own devices                                                                          |
 | `GET /me/notifications`, `POST /me/notifications/read` | yes | yes | yes | yes | Own notifications                                                                    |
 | `POST /issues`                                         | yes |     |     |     | Multipart with photos. Rate-limited.                                                 |
 | `GET /me/issues`                                       | yes |     |     |     | Own reports                                                                          |
@@ -353,8 +347,8 @@ All paths start with `/api`, except `/health`. A wrong role gets 403. A record t
 | `POST /info-requests/:id/answer`                       | yes |     |     |     | Reporter only                                                                        |
 | `POST /issues/:id/feedback`                            | yes |     |     |     | Reporter, linked reporters and supporters, until `feedback_until`                    |
 | `POST /issues/:id/acknowledge`                         |     |     | yes |     |                                                                                      |
-| `POST /issues/:id/reject`                              |     |     | yes |     |                                                                                      |
-| `POST /issues/:id/links`                               |     |     | yes |     | Confirms a duplicate or recurrence                                                   |
+| `POST /issues/:id/reject`                              |     |     | yes |     | REPORTED or ACKNOWLEDGED                                                             |
+| `POST /issues/:id/links`                               |     |     | yes |     | Confirms a duplicate or recurrence. A duplicate closes the issue.                    |
 | `POST /links/:id/dismiss`                              |     |     | yes |     | Dismisses a suggestion                                                               |
 | `POST /issues/:id/info-requests`                       |     |     | yes |     |                                                                                      |
 | `POST /issues/:id/site-checks`                         |     |     | yes |     |                                                                                      |
@@ -371,7 +365,8 @@ All paths start with `/api`, except `/health`. A wrong role gets 403. A record t
 | `POST /submissions/:id/approve`                        |     |     | yes |     | See section 2                                                                        |
 | `POST /submissions/:id/reject`                         |     |     | yes |     |                                                                                      |
 | `GET /issues/:id/history`                              |     |     | yes | yes | Status changes and audit rows for one issue                                          |
-| `POST /issues/:id/reopen`                              |     |     |     | yes |                                                                                      |
+| `POST /issues/:id/reopen`                              |     |     |     | yes | RESOLVED issues                                                                      |
+| `POST /issues/:id/undo-closure`                        |     |     |     | yes | Rejected or duplicate issues                                                         |
 | `GET /audit-log`                                       |     |     |     | yes |                                                                                      |
 | `GET /users`, `POST /users`, `PATCH /users/:id`        |     |     |     | yes | Staff and contractor accounts. Cannot create Citizens.                               |
 | `GET /contractors`                                     |     |     | yes | yes | Officers need the list to assign                                                     |
@@ -389,7 +384,6 @@ A separate worker process (`npm run worker`) polls `jobs` every 5 seconds.
 | ----------------- | ------------------------------- | --------------------------------------------------------------------------------------- | ------------ |
 | `AI_CHECK_PHOTO`  | New report or repair submission | Sends one photo to the AI service, then raises `AI_INVALID` or `AI_UNCERTAIN` if needed | 20           |
 | `FIND_RELATED`    | New report                      | Looks for nearby issues and stores link suggestions                                     | 5            |
-| `SEND_PUSH`       | New notification                | Sends "You have an update"                                                              | 5            |
 | `CHECK_DEADLINES` | Worker, hourly                  | Alerts staff about overdue jobs                                                         | 3            |
 | `CHECK_PROGRESS`  | Worker, daily                   | Alerts staff about jobs without a photo that day                                        | 3            |
 | `DELETE_OLD_ROWS` | Worker, daily                   | Deletes finished jobs and idempotency keys older than 30 days                           | 3            |
@@ -444,13 +438,21 @@ The index is `issues_location_ix (latitude, longitude)`. Oracle scans the narrow
 
 The radius a client may ask for is limited to 1000 m. There is no `FETCH FIRST` in step 2, because it could cut off the closest issue. The web map uses the same query with its visible area as the box.
 
-The city boundary check is a point-in-polygon test in TypeScript against a boundary file. **We need that file from SMKC.** Until we have it, the check is skipped.
+### City boundary
 
-## 6. Open decisions and defaults
+`backend/data/smkc-boundary.geojson` holds the outline of the corporation. It comes from the Swachh Bharat Mission (Urban) dataset, downloaded from [bharatlas.com](https://bharatlas.com/view/sbm_ulbs), which lists it as CC0.
 
-All of these are environment variables, so SMKC can change them without a code change.
+The outline is approximate. It covers 105 sq km, while the [official area](https://sangli.nic.in/en/sangli-miraj-and-kupwad-municipal-corporation/) is 118.18 sq km, so some places near the edge are on the wrong side. For that reason:
 
-| Decision                                          | Variable                                       | Default until SMKC decides                                                                                                                                                                         |
+- A report outside the outline is accepted like any other. If it is more than `BOUNDARY_MARGIN_M` outside, it gets an `OUTSIDE_BOUNDARY` flag and an Officer decides.
+- The test is point-in-polygon in TypeScript, followed by the distance to the nearest edge for points outside.
+- To use a better outline later, replace the file. No code changes.
+
+## 6. Settings SMKC may want to change
+
+SMKC has not decided these, so we use the defaults below. All of them are environment variables and can change without a code change.
+
+| Decision                                          | Variable                                       | Default                                                                                                                                                                                            |
 | ------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Duplicate search radius                           | `DUPLICATE_RADIUS_M`                           | 30 m, a little more than usual phone GPS error                                                                                                                                                     |
 | SLA duration per priority                         | `SLA_HOURS_URGENT`, `_HIGH`, `_MEDIUM`, `_LOW` | 24, 72, 168 and 360 hours                                                                                                                                                                          |
@@ -460,40 +462,44 @@ All of these are environment variables, so SMKC can change them without a code c
 
 The rules do not list these, but the code needs a value for them too:
 
-| Decision                              | Variable                     | Default                                     |
-| ------------------------------------- | ---------------------------- | ------------------------------------------- |
-| How far back to look for a recurrence | `RECURRENCE_WINDOW_DAYS`     | 180 days                                    |
-| When a GPS difference raises a flag   | `LOCATION_MISMATCH_M`        | 100 m beyond the accuracy the phone reports |
-| Photo limits                          | `MAX_PHOTO_MB`, `MAX_PHOTOS` | JPEG only, 5 MB each, 5 per request         |
-| How long a login lasts                | `JWT_EXPIRY_HOURS`           | 168 hours                                   |
+| Decision                               | Variable                     | Default                                     |
+| -------------------------------------- | ---------------------------- | ------------------------------------------- |
+| How far back to look for a recurrence  | `RECURRENCE_WINDOW_DAYS`     | 180 days                                    |
+| When a GPS difference raises a flag    | `LOCATION_MISMATCH_M`        | 100 m beyond the accuracy the phone reports |
+| Photo limits                           | `MAX_PHOTO_MB`, `MAX_PHOTOS` | JPEG only, 5 MB each, 5 per request         |
+| How far outside the city raises a flag | `BOUNDARY_MARGIN_M`          | 500 m                                       |
+| How long a login lasts                 | `JWT_EXPIRY_HOURS`           | 168 hours                                   |
 
 ## 7. Contradictions and gaps in the rules
 
+### Decided by the team
+
+1. **No push notifications for now.** They need Google's and Apple's services, which the rules do not allow. Users see updates in the app's notification list.
+2. **ACKNOWLEDGED issues can be closed.** The rules only allowed this for REPORTED issues, which left no exit for an accepted issue that turns out to be a duplicate.
+3. **An Admin can undo a closure,** with a reason. The rules had no way back from a wrong rejection.
+
 ### Contradictions
 
-1. **Push notifications and "no other infrastructure".** Push to phones needs Google's and Apple's services, usually through Expo. That is an outside service, and SMKC's servers need internet access to reach it. _Assumption: push is an allowed exception, and the notification list inside the app works without it._
-2. **`VALIDATION_PENDING` is not like other flags.** A flag means "a person should look", but this one means "the system is still working" and is normally cleared by the system. _Assumption: the worker may clear this one flag. People clear all the others._
-3. **The Officer sets the deadline, but SLA durations depend on priority.** _Assumption: the priority gives a suggested deadline that the Officer can change when assigning. Changes after that are extensions._
-4. **Append-only audit log without triggers.** The database user that owns a table can always change it, so for now only our code protects the log. _Assumption: `db/` has no update or delete for `audit_log`. In production, SMKC should have a separate owner for the tables and give the API user only `SELECT` and `INSERT` on this one._
-5. **Rejection reasons and contractor names.** Citizens must see the reasons for rejections and reopenings, but must never see contractor names, and an Officer could type a name into a reason. _Assumption: the form warns that the citizen will read the text. The backend cannot reliably check it._
+4. **`VALIDATION_PENDING` is not like other flags.** A flag means "a person should look", but this one means "the system is still working". _Decision: the worker may clear this one flag. People clear all the others._
+5. **The Officer sets the deadline, but SLA durations depend on priority.** _Decision: the priority gives a suggested deadline that the Officer can change when assigning. Changes after that are extensions._
+6. **Append-only audit log without triggers.** The database user that owns a table can always change it. _Decision: `db/` has no update or delete for `audit_log`. In production a separate user owns the tables, and the API user gets only `SELECT` and `INSERT` on this one. We write that setup script before the first deployment._
+7. **Rejection reasons and contractor names.** Citizens must see reasons but never contractor names, and an Officer could type a name into a reason. _Decision: the form warns that the citizen will read the text. The backend cannot reliably check it._
 
 ### Gaps
 
-6. **A wrong rejection cannot be undone.** Nothing leads back from a closure, and citizens can only dispute a resolved issue. The same applies to a duplicate linked by mistake. _Assumption: the citizen reports again._ I recommend letting an Admin undo a closure.
-7. **An ACKNOWLEDGED issue cannot be closed.** If it turns out to be a duplicate or not a pothole after acceptance, there is no exit. _Assumption: not allowed, as the table says._ This will happen in practice, so please decide.
-8. **"Approved submission" after a reopening.** Read literally, the old approval would allow resolving the issue again without new work. _Assumption: the approval must belong to the current `repair_round`._
-9. **On-site verification** is in the introduction but not in the status table. _Assumption: approval requires an inspection done by the approving Officer._
-10. **`ESCALATED` has no trigger.** _Assumption: an Officer raises it by hand. A missed deadline only sends an alert._
-11. **What counts as a dispute.** _Assumption: feedback with "not satisfied" raises `DISPUTED`. The Admin reopens the issue or clears the flag with a reason._
-12. **"Override" is not defined.** _Assumption: it means clearing a flag, or changing a priority that was already set._
-13. **One account per contractor company** means the audit log shows which company acted, not which person.
-14. **The first Admin.** Only an Admin can create an Admin. _Assumption: a command-line script on the server creates the first one._
-15. **Forgotten passwords and phone checks.** Verifying a phone number needs an SMS service, which the rules do not allow for. _Assumption: numbers are not verified, and an Admin resets staff passwords. Citizens have no reset for now._
-16. **Audio** is mentioned as a stored file type, but no feature uses it. _Assumption: not planned._
-17. **Priority names** are not given. _Assumption: LOW, MEDIUM, HIGH, URGENT._
-18. **Officers have no area or ward.** _Assumption: every Officer sees every issue._
+8. **"Approved submission" after a reopening.** Read literally, the old approval would allow resolving the issue again without new work. _Decision: the approval must belong to the current `repair_round`._
+9. **On-site verification** is in the introduction but not in the status table. _Decision: approval requires an inspection done by the approving Officer._
+10. **`ESCALATED` has no trigger.** _Decision: an Officer raises it by hand. A missed deadline only sends an alert._
+11. **What counts as a dispute.** _Decision: feedback with "not satisfied" raises `DISPUTED`. The Admin reopens the issue or clears the flag with a reason._
+12. **"Override" is not defined.** _Decision: it means clearing a flag, undoing a closure, or changing a priority that was already set._
+13. **One account per contractor company** means the audit log shows which company acted, not which person. _Decision: accepted._
+14. **The first Admin.** Only an Admin can create an Admin. _Decision: a command-line script on the server creates the first one._
+15. **Forgotten passwords and phone checks.** Verifying a phone number needs an SMS service, which the rules do not allow. _Decision: numbers are not verified. An Admin can reset staff and contractor passwords. Citizens have no reset for now._
+16. **Audio** is mentioned as a stored file type, but no feature uses it. _Decision: not planned._
+17. **Priority names** are not given. _Decision: LOW, MEDIUM, HIGH, URGENT._
+18. **Officers have no area or ward.** _Decision: every Officer sees every issue._
 
-### To check with SMKC's database administrator
+### Database requirements
 
-- The character set must be `AL32UTF8`, or Marathi text will be lost.
-- Photos are stored in the database. At 2 MB each and about 6 per issue, 10,000 issues need roughly 120 GB, plus the same again for each full backup. Local XE is limited to 12 GB, which is enough for development.
+- The character set must be `AL32UTF8`, or Marathi text will be lost. `npm run migrate` will check this and stop with a clear message if it is wrong.
+- Photos are stored in the database, so the mobile app resizes them to 1600 pixels on the long side before upload. At about 0.5 MB each and 6 per issue, 10,000 issues need roughly 30 GB, plus the same again for each full backup.
