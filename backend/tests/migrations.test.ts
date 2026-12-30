@@ -120,6 +120,7 @@ test("refuses a database that would lose Marathi text", async () => {
   await expect(checkCharacterSet(connection)).rejects.toThrow(/AL32UTF8/);
 });
 
+// Oracle can take several seconds to read its own catalog the first time.
 test("uses only names that Oracle 12c accepts", async () => {
   await runMigrations(path.join(__dirname, "../migrations"));
 
@@ -135,7 +136,7 @@ test("uses only names that Oracle 12c accepts", async () => {
        WHERE LENGTH(column_name) > 30`,
     ),
   ).toEqual([]);
-});
+}, 60000);
 
 test("rejects a badly named file before applying anything", async () => {
   await write("add-rows.sql", "SELECT 1 FROM dual;");
