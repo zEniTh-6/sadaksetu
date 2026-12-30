@@ -24,6 +24,10 @@ export function testConfig(env: NodeJS.ProcessEnv): Config {
     REPORTS_PER_HOUR: "5",
     DUPLICATE_RADIUS_M: "50",
     BOUNDARY_MARGIN_M: "500",
+    JOB_MAX_ATTEMPTS: "3",
+    LOCATION_MISMATCH_M: "100",
+    LOCATION_ACCURACY_FACTOR: "1.5",
+    GOOD_ACCURACY_M: "50",
   });
 }
 

@@ -1,5 +1,6 @@
 import oracledb, { type Connection } from "oracledb";
-import { query, withConnection } from "./pool";
+import type { Location } from "../domain/geo";
+import { query, queryOn, withConnection } from "./pool";
 
 export interface NewReportPhoto {
   issueId: number;
@@ -92,6 +93,71 @@ export async function findReportPhotoDetails(
       accuracyM: row.ACCURACY_M,
     }
   );
+}
+
+export interface PhotoToCheck {
+  id: number;
+  issueId: number;
+  sha256: string;
+  selected: Location;
+  device: Location | null;
+  accuracyM: number | null;
+}
+
+export async function findPhotoToCheck(
+  connection: Connection,
+  id: number,
+): Promise<PhotoToCheck | undefined> {
+  const [row] = await queryOn<{
+    ID: number;
+    ISSUE_ID: number;
+    SHA256: string;
+    SELECTED_LATITUDE: number;
+    SELECTED_LONGITUDE: number;
+    LATITUDE: number | null;
+    LONGITUDE: number | null;
+    ACCURACY_M: number | null;
+  }>(
+    connection,
+    `SELECT p.id, p.issue_id, p.sha256, i.latitude AS selected_latitude,
+            i.longitude AS selected_longitude, p.latitude, p.longitude,
+            p.accuracy_m
+     FROM issue_photos p JOIN issues i ON i.id = p.issue_id
+     WHERE p.id = :id`,
+    { id },
+  );
+  return (
+    row && {
+      id: row.ID,
+      issueId: row.ISSUE_ID,
+      sha256: row.SHA256,
+      selected: {
+        latitude: row.SELECTED_LATITUDE,
+        longitude: row.SELECTED_LONGITUDE,
+      },
+      device:
+        row.LATITUDE === null || row.LONGITUDE === null
+          ? null
+          : { latitude: row.LATITUDE, longitude: row.LONGITUDE },
+      accuracyM: row.ACCURACY_M,
+    }
+  );
+}
+
+// Only earlier photos count, so that the first report never gets the flag.
+export async function findEarlierReportWithPhoto(
+  connection: Connection,
+  photo: PhotoToCheck,
+): Promise<number | undefined> {
+  const [row] = await queryOn<{ ISSUE_ID: number }>(
+    connection,
+    `SELECT issue_id FROM issue_photos
+     WHERE sha256 = :sha256 AND kind = 'REPORT' AND id < :id
+       AND issue_id <> :issue_id
+     ORDER BY id FETCH FIRST 1 ROWS ONLY`,
+    { sha256: photo.sha256, id: photo.id, issue_id: photo.issueId },
+  );
+  return row?.ISSUE_ID;
 }
 
 export async function readReportPhoto(

@@ -29,6 +29,12 @@ test("reads the settings from the environment", () => {
       reportsPerHour: 10,
       duplicateRadiusM: 50,
       boundaryMarginM: 500,
+      jobMaxAttempts: 5,
+    },
+    locationCheck: {
+      mismatchM: 100,
+      accuracyFactor: 1.5,
+      goodAccuracyM: 50,
     },
     db: {
       user: "SADAKSETU",
