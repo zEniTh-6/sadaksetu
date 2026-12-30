@@ -40,6 +40,26 @@ export const statusPills: Record<IssueStatus, PillStyle> = {
   },
 };
 
+export type ClosureType = "REJECTED" | "DUPLICATE";
+
+// A closed report keeps its status, but the pill says how it ended.
+export const closurePills: Record<ClosureType, PillStyle> = {
+  REJECTED: {
+    label: "Not accepted",
+    background: "surfaceSoft",
+    border: "dot",
+    text: "text",
+    icon: "close",
+  },
+  DUPLICATE: {
+    label: "Same as another report",
+    background: "surfaceSoft",
+    border: "dot",
+    text: "text",
+    icon: "group",
+  },
+};
+
 export type FlagType =
   | "SUSPICIOUS"
   | "PENDING_REVIEW"

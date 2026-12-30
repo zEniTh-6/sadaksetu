@@ -46,6 +46,7 @@ Titles are Noto Serif, everything else is Plus Jakarta Sans. Marathi and Hindi u
 | `display`                                         | 24 / 32 serif | One main heading on a screen   |
 | `title`                                           | 18 / 25 serif | Card, section and panel titles |
 | `action`                                          | 15 / 20       | Large action                   |
+| `input`                                           | 15 / 20       | Text that people type          |
 | `bodyLarge`                                       | 13 / 20       | Messages, menu items           |
 | `body`                                            | 12 / 19       | Normal text                    |
 | `meta`                                            | 12 / 16       | Place, reference, age          |
@@ -71,6 +72,8 @@ A pill always has its text. The colour only supports it.
 | IN_PROGRESS  | In Progress      | Gold                        |
 | RESOLVED     | Fixed · verified | Pale green, no border, tick |
 
+A report that an Officer closed keeps its status, but its pill says how it ended: "Not accepted" with a cross, or "Same as another report". Both are grey, because red is for errors.
+
 The Reported pill is not in the approved design, the other three are.
 
 ## Flags
@@ -84,22 +87,31 @@ Flags are never red, because a flag is not a rejection.
 
 ## Components
 
-| Component                | Use                                                                                                                       |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| `Screen`                 | Every screen. Background, header and scrolling; on the web the sidebar and the page title                                 |
-| `Header`                 | Top bar of the mobile app                                                                                                 |
-| `BottomNav`              | Main navigation on mobile. At most one round main button                                                                  |
-| `SectionTitle`           | Title above a list or group                                                                                               |
-| `Tabs`                   | Filters for the list below them                                                                                           |
-| `Card`                   | One thing with its details                                                                                                |
-| `PhotoCard`              | A report or a verified repair with its photo, or a before and after pair                                                  |
-| `Button`                 | `primary` once per screen or panel, `secondary` for the rest, `positive` for a friendly yes, `danger` to reject or delete |
-| `StatusPill`, `FlagChip` | See above                                                                                                                 |
-| `OfflineBanner`          | No connection                                                                                                             |
-| `EmptyState`             | Nothing to show, loading and errors                                                                                       |
-| `Illustration`           | The row of trees                                                                                                          |
-| `Leaves`                 | Pale leaves behind a long list (mobile)                                                                                   |
-| `DataTable`, `SidePanel` | Lists on the web. A row opens in the panel next to the table                                                              |
+| Component                | Use                                                                                                                                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Screen`                 | Every screen. Background, header and scrolling; on the web the sidebar and the page title                                                                                                  |
+| `Header`                 | Top bar of the mobile app                                                                                                                                                                  |
+| `BottomNav`              | Main navigation on mobile. At most one round main button                                                                                                                                   |
+| `SectionTitle`           | Title above a list or group                                                                                                                                                                |
+| `Tabs`                   | Filters for the list below them                                                                                                                                                            |
+| `Card`                   | One thing with its details                                                                                                                                                                 |
+| `PhotoCard`              | A report or a verified repair with its photo, or a before and after pair                                                                                                                   |
+| `ScreenHeader`           | Top bar with a back button, for screens opened from another one (mobile)                                                                                                                   |
+| `TextField`              | Any text input, with its label, hint and error (mobile)                                                                                                                                    |
+| `Checkbox`               | Something the person has to agree to (mobile)                                                                                                                                              |
+| `StepProgress`           | "Step 1 of 4" at the top of a flow (mobile)                                                                                                                                                |
+| `Timeline`               | The status steps of one report (mobile)                                                                                                                                                    |
+| `ReportRow`              | A report in a list (mobile)                                                                                                                                                                |
+| `Message`                | A problem or a note inside a screen, with at most one action (mobile)                                                                                                                      |
+| `IssueImage`             | A photo from the API, which needs the login (mobile)                                                                                                                                       |
+| `MapPicker`              | A map with one pin to drag (mobile)                                                                                                                                                        |
+| `Button`                 | `primary` once per screen or panel, `secondary` for the rest, `positive` for a friendly yes, `danger` to reject or delete. On mobile, `size="large"` for the main action of a form or step |
+| `StatusPill`, `FlagChip` | See above                                                                                                                                                                                  |
+| `OfflineBanner`          | No connection                                                                                                                                                                              |
+| `EmptyState`             | Nothing to show, loading and errors                                                                                                                                                        |
+| `Illustration`           | The row of trees                                                                                                                                                                           |
+| `Leaves`                 | Pale leaves behind a long list (mobile)                                                                                                                                                    |
+| `DataTable`, `SidePanel` | Lists on the web. A row opens in the panel next to the table                                                                                                                               |
 
 ## States
 
