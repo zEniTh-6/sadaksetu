@@ -1,0 +1,315 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { ReportReview } from "@/app/(staff)/review/[id]/ReportReview";
+import { ReviewQueue } from "@/app/(staff)/review/ReviewQueue";
+import * as api from "@/lib/api";
+import type { ReviewIssue } from "@/lib/issues";
+import { DEFAULT_MAP_TILES } from "@/lib/mapTiles";
+
+jest.mock("@/lib/api", () => ({
+  ...jest.requireActual("@/lib/api"),
+  getJson: jest.fn(),
+  postJson: jest.fn(),
+  getPhoto: jest.fn(),
+}));
+jest.mock("@/components/ReportMap", () => ({
+  ReportMap: (props: object) => <pre>{JSON.stringify(props)}</pre>,
+}));
+const push = jest.fn();
+const router = { push };
+jest.mock("next/navigation", () => ({ useRouter: () => router }));
+
+const getJson = jest.mocked(api.getJson);
+const postJson = jest.mocked(api.postJson);
+
+const summary = {
+  status: "REPORTED" as const,
+  latitude: 16.8524,
+  longitude: 74.5815,
+  closure: null,
+  photoUrl: "/issues/1/photo",
+  thumbnailUrl: "/issues/1/thumbnail",
+  createdAt: "2027-01-04T04:45:10.000Z",
+};
+
+function report(changes: Partial<ReviewIssue> = {}): ReviewIssue {
+  return {
+    ...summary,
+    id: 1,
+    reference: "SMKC-000001",
+    description: "Deep pothole",
+    distinctSupporters: 0,
+    firstSupportAt: null,
+    lastSupportAt: null,
+    timeline: [
+      { status: "REPORTED", reason: null, changedAt: summary.createdAt },
+    ],
+    reporter: { fullName: "Asha Patil", phone: "9876543210" },
+    photo: {
+      capturedAt: null,
+      deviceTime: null,
+      receivedAt: summary.createdAt,
+      latitude: 16.8596,
+      longitude: 74.5815,
+      accuracyM: 10,
+    },
+    deviceDistanceM: 801,
+    duplicateOf: null,
+    duplicates: [],
+    infoRequests: [],
+    flags: [flag(5, "LOCATION_MISMATCH"), flag(6, "VALIDATION_PENDING")],
+    possibleDuplicates: [
+      {
+        ...summary,
+        id: 9,
+        reference: "SMKC-000009",
+        description: "Same hole",
+        distanceM: 12,
+      },
+    ],
+    ...changes,
+  };
+}
+
+function flag(id: number, type: ReviewIssue["flags"][number]["type"]) {
+  return {
+    id,
+    type,
+    reason: `Why ${type}`,
+    relatedIssueId: null,
+    raisedAt: summary.createdAt,
+    confirmation: null,
+  };
+}
+
+beforeEach(() => {
+  jest.resetAllMocks();
+  jest.mocked(api.getPhoto).mockResolvedValue({} as Blob);
+});
+
+async function open(issue = report()) {
+  getJson.mockResolvedValue({ issue });
+  render(<ReportReview id={1} mapTiles={DEFAULT_MAP_TILES} />);
+  await screen.findByText("Status history");
+  return userEvent.setup();
+}
+
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const inDialog = () => within(screen.getByRole("dialog"));
+
+test("shows the evidence, flags with reasons and possible duplicates", async () => {
+  await open();
+
+  expect(screen.getByText("Why LOCATION_MISMATCH")).toBeInTheDocument();
+  expect(screen.getByText(/"accuracyM":10.*"distanceM":801/)).toBeVisible();
+  expect(screen.getByText(/12 m away/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "SMKC-000009" })).toHaveAttribute(
+    "href",
+    "/review/9",
+  );
+});
+
+test("a double click accepts only once", async () => {
+  const user = await open();
+  let finish: (value: unknown) => void = () => {};
+  postJson.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+
+  await user.dblClick(button("Accept"));
+
+  expect(postJson).toHaveBeenCalledTimes(1);
+  expect(postJson).toHaveBeenCalledWith("/officer/issues/1/accept", undefined);
+  expect(button("Accept")).toBeDisabled();
+  expect(button("Reject")).toBeDisabled();
+
+  finish({ issue: report({ status: "ACKNOWLEDGED" }) });
+  expect(await screen.findByText("Report accepted")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Request more info" }),
+  ).toBeNull();
+  expect(button("Reject")).toBeEnabled();
+});
+
+test("rejecting needs a reason, and details for Other", async () => {
+  const user = await open();
+  postJson.mockResolvedValue({
+    issue: report({
+      closure: {
+        type: "REJECTED",
+        reason: "Private land",
+        closedAt: summary.createdAt,
+      },
+    }),
+  });
+
+  await user.click(button("Reject"));
+  const submit = inDialog().getByRole("button", { name: "Reject" });
+  await user.click(submit);
+  expect(inDialog().getByLabelText("Reason")).toBeInvalid();
+
+  await user.selectOptions(inDialog().getByLabelText("Reason"), "Other");
+  await user.click(submit);
+  expect(inDialog().getByLabelText("Details")).toBeInvalid();
+  expect(postJson).not.toHaveBeenCalled();
+
+  await user.type(inDialog().getByLabelText("Details"), "Private land");
+  await user.dblClick(submit);
+  expect(postJson.mock.calls).toEqual([
+    ["/officer/issues/1/reject", { reason: "OTHER", details: "Private land" }],
+  ]);
+  expect(await screen.findByText("Report rejected")).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByText("This report is closed")).toBeInTheDocument();
+});
+
+test("links a chosen duplicate", async () => {
+  const user = await open();
+  postJson.mockResolvedValue({ issue: report() });
+
+  await user.click(button("Link as duplicate"));
+  const submit = inDialog().getByRole("button", { name: "Link as duplicate" });
+  await user.click(submit);
+  expect(inDialog().getByText("Choose a report")).toBeInTheDocument();
+  expect(inDialog().getByText("Give a reason")).toBeInTheDocument();
+
+  await user.click(inDialog().getByRole("radio"));
+  await user.type(inDialog().getByLabelText("Reason"), "Same hole");
+  await user.click(submit);
+
+  expect(postJson.mock.calls).toEqual([
+    [
+      "/officer/issues/1/link-duplicate",
+      { mainIssueId: 9, reason: "Same hole" },
+    ],
+  ]);
+});
+
+test("cannot link without a candidate", async () => {
+  await open(report({ possibleDuplicates: [] }));
+
+  expect(button("Link as duplicate")).toBeDisabled();
+});
+
+test("a retried question has the same request id", async () => {
+  const id = "5f0c1f0e-6f55-4c3e-9a0c-0d4f6a1b2c3d";
+  Object.defineProperty(globalThis.crypto, "randomUUID", {
+    value: () => id,
+    configurable: true,
+  });
+  const user = await open();
+  postJson.mockRejectedValueOnce(new api.ApiError(0, "Not reached"));
+  postJson.mockResolvedValueOnce({ issue: report() });
+
+  await user.click(button("Request more info"));
+  await user.type(
+    inDialog().getByLabelText("Question to the citizen"),
+    "Which lane?",
+  );
+  const submit = inDialog().getByRole("button", { name: "Request more info" });
+  await user.click(submit);
+  expect(await inDialog().findByRole("alert")).toHaveTextContent("Not reached");
+  await user.click(submit);
+
+  expect(await screen.findByText("Question sent to the citizen")).toBeVisible();
+  const body = { message: "Which lane?", clientRequestId: id };
+  expect(postJson.mock.calls.map(([, sent]) => sent)).toEqual([body, body]);
+});
+
+test("clears and confirms flags with a reason", async () => {
+  const user = await open();
+  postJson.mockResolvedValue({ issue: report() });
+  expect(
+    screen.queryByRole("button", { name: /Confirm the flag "Check pending"/ }),
+  ).toBeNull();
+
+  await user.click(button(/Confirm the flag "Location mismatch"/));
+  const submit = inDialog().getByRole("button", { name: "Confirm" });
+  await user.click(submit);
+  expect(postJson).not.toHaveBeenCalled();
+  await user.type(inDialog().getByLabelText("Reason"), "Far away");
+  await user.click(submit);
+  await screen.findByText("Flag confirmed");
+
+  await user.click(button(/Clear the flag "Check pending"/));
+  await user.type(inDialog().getByLabelText("Reason"), "Looked at it");
+  await user.click(inDialog().getByRole("button", { name: "Clear" }));
+  await screen.findByText("Flag cleared");
+
+  expect(postJson.mock.calls).toEqual([
+    ["/officer/issues/1/flags/5/confirm", { reason: "Far away" }],
+    ["/officer/issues/1/flags/6/clear", { reason: "Looked at it" }],
+  ]);
+});
+
+test("leaves flags for the Admin alone", async () => {
+  await open(report({ flags: [flag(7, "ESCALATED")] }));
+
+  expect(screen.getByText(/Only an Admin decides/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /flag/ })).toBeNull();
+});
+
+test("offers to load the report again after a conflict", async () => {
+  const user = await open();
+  postJson.mockRejectedValue(
+    new api.ApiError(409, "This issue is already ACKNOWLEDGED."),
+  );
+
+  await user.click(button("Accept"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    /already ACKNOWLEDGED/,
+  );
+  getJson.mockResolvedValue({ issue: report({ status: "ACKNOWLEDGED" }) });
+  await user.click(button("Load the report again"));
+
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull(),
+  );
+});
+
+describe("queue", () => {
+  test("lists reports with flags and support, page by page", async () => {
+    const user = userEvent.setup();
+    getJson.mockResolvedValue({
+      issues: [
+        report({
+          distinctSupporters: 4,
+          firstSupportAt: "2027-01-01T10:00:00Z",
+          lastSupportAt: "2027-01-07T11:00:00Z",
+        }),
+      ],
+      page: 2,
+      pageSize: 20,
+      total: 41,
+    });
+    render(<ReviewQueue page={2} />);
+
+    const table = within(await screen.findByRole("table"));
+    expect(getJson).toHaveBeenCalledWith("/officer/queue?page=2");
+    expect(table.getByRole("link", { name: "SMKC-000001" })).toHaveAttribute(
+      "href",
+      "/review/1?page=2",
+    );
+    expect(table.getByText("Location mismatch")).toBeInTheDocument();
+    expect(table.getByText("4 people over 6 days")).toBeInTheDocument();
+    expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
+    await user.click(button("Next"));
+    expect(push).toHaveBeenCalledWith("/review?page=3");
+  });
+
+  test("shows an empty queue and an error", async () => {
+    const user = userEvent.setup();
+    getJson.mockRejectedValueOnce(new api.ApiError(0, "Not reached"));
+    getJson.mockResolvedValueOnce({
+      issues: [],
+      page: 1,
+      pageSize: 20,
+      total: 0,
+    });
+    render(<ReviewQueue page={1} />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not reached");
+    await user.click(button("Try again"));
+
+    expect(await screen.findByText("No reports are waiting")).toBeVisible();
+  });
+});
