@@ -1,3 +1,12 @@
 # Mobile app
 
-Expo app with separate screens for Citizens, Contractors and Officers. Not started yet.
+Expo app for citizens, contractors and officers. Only the citizen Home screen exists, with sample data.
+
+```powershell
+npm ci
+npm start
+```
+
+Scan the QR code with Expo Go. The phone and the laptop must be on the same Wi-Fi. If the network blocks it, use `npx expo start --tunnel`.
+
+Checks: `npm run typecheck` and `npm run lint`. Screens use the tokens and components in [docs/design-system.md](../docs/design-system.md) only.
