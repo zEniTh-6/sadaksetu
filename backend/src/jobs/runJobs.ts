@@ -10,6 +10,7 @@ import {
   type JobType,
 } from "../db/jobs";
 import { withTransaction } from "../db/pool";
+import { describeError } from "../errors";
 
 // Returns a short outcome for the log, without personal data. The changes a
 // handler makes are saved together with the end of the job, or not at all.
@@ -83,17 +84,4 @@ async function runJob(job: Job, handler: JobHandler): Promise<void> {
 
 export function retryDelayMinutes(attempt: number): number {
   return Math.min(2 ** (attempt - 1), MAX_DELAY_MINUTES);
-}
-
-// The message can hold personal data, so only the code or the type of the error
-// and the place in our code are kept.
-function describeError(error: unknown): string {
-  if (!(error instanceof Error)) {
-    return "unknown error";
-  }
-  const code = "code" in error ? String(error.code) : error.name;
-  const place = /[\\/](?:src|dist)[\\/]([\w\\/.]+:\d+)/.exec(
-    error.stack?.split(error.message).pop() ?? "",
-  )?.[1];
-  return place ? `${code} at ${place}` : code;
 }
