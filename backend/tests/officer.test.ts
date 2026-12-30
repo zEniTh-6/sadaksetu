@@ -514,6 +514,10 @@ describe("link-duplicate", () => {
     expect(
       (await act(other, "link-duplicate", { mainIssueId: main })).status,
     ).toBe(400);
+    for (const mainIssueId of [true, [main], String(main)]) {
+      const body = { mainIssueId, reason: "Same" };
+      expect((await act(other, "link-duplicate", body)).status).toBe(400);
+    }
     expect(await officerAudit()).toHaveLength(1);
     expect(await supportersOf(main)).toHaveLength(1);
   });

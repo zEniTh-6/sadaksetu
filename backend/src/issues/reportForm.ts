@@ -5,10 +5,20 @@ function blankAsMissing(value: unknown): unknown {
   return typeof value === "string" && value.trim() === "" ? undefined : value;
 }
 
-function numberField(min: number, max: number, message: string) {
+// Rounded to what the database keeps.
+function numberField(
+  min: number,
+  max: number,
+  decimals: number,
+  message: string,
+) {
   return z.preprocess(
     (value) => (typeof value === "string" ? Number(value) : value),
-    z.number(message).min(min, message).max(max, message),
+    z
+      .number(message)
+      .min(min, message)
+      .max(max, message)
+      .transform((value) => Number(value.toFixed(decimals))),
   );
 }
 
@@ -20,13 +30,26 @@ function optional<T extends z.ZodType>(field: T) {
   return z.preprocess(blankAsMissing, field.optional());
 }
 
-const latitude = numberField(-90, 90, "Enter a latitude from -90 to 90");
-const longitude = numberField(-180, 180, "Enter a longitude from -180 to 180");
-const accuracy = numberField(0, 999_999, "Enter the accuracy in metres");
+const latitude = numberField(-90, 90, 6, "Enter a latitude from -90 to 90");
+const longitude = numberField(
+  -180,
+  180,
+  6,
+  "Enter a longitude from -180 to 180",
+);
+const accuracy = numberField(0, 999_999, 1, "Enter the accuracy in metres");
+
+// Wide, because a phone with a wrong clock must still be able to report.
+const EARLIEST_TIME = new Date("1970-01-01T00:00:00Z");
+const LATEST_TIME = new Date("2100-01-01T00:00:00Z");
 
 const time = z.iso
   .datetime({ offset: true, error: "Enter a time like 2027-01-04T10:15:00Z" })
-  .transform((value) => new Date(value));
+  .transform((value) => new Date(value))
+  .refine(
+    (value) => value >= EARLIEST_TIME && value < LATEST_TIME,
+    "Enter a time between 1970 and 2100",
+  );
 
 export const nearbyQuery = z.object({
   lat: required(latitude),

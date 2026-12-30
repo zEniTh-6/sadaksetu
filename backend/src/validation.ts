@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { HttpError } from "./errors";
 
-export const idField = z.coerce.number().int().positive().max(999_999_999_999);
+export const MAX_ID = 999_999_999_999;
+
+// For ids in a path, which are text. In JSON, coercing would turn true into 1.
+export const idField = z.coerce.number().int().positive().max(MAX_ID);
 
 export function parseInput<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);

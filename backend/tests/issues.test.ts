@@ -270,6 +270,18 @@ describe("POST /issues", () => {
     ]);
   });
 
+  test("rounds places to what the database keeps", async () => {
+    const response = await report(
+      reportFields({ lat: 16.85241239, device_lat: 1e-130, device_lng: 0 }),
+    );
+
+    expect(response.status).toBe(201);
+    expect(response.body.issue.latitude).toBe(16.852412);
+    expect(await query("SELECT latitude, longitude FROM issue_photos")).toEqual(
+      [{ LATITUDE: 0, LONGITUDE: 0 }],
+    );
+  });
+
   test("refuses a text file renamed to photo.jpg", async () => {
     const response = await report(reportFields(), Buffer.from("not a photo"));
 
@@ -327,6 +339,8 @@ describe("POST /issues", () => {
     ["an impossible latitude", { lat: 91 }, /lat/],
     ["half a device location", { device_lat: 16.85 }, /together/],
     ["an unclear time", { captured_at: "yesterday" }, /captured_at/],
+    ["an impossible year", { captured_at: "0000-01-01T00:00:00Z" }, /1970/],
+    ["a time far ahead", { device_time: "9999-12-31T23:59:59Z" }, /2100/],
     ["a request id that is not a UUID", { client_request_id: "1" }, /UUID/],
     ["an unknown field", { status: "RESOLVED" }, /status/],
   ])("refuses %s", async (_description, change, message) => {
