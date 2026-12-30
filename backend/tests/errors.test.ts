@@ -33,6 +33,16 @@ test("hides unexpected errors in production", async () => {
   expect(console.error).toHaveBeenCalled();
 });
 
+test("logs the place of an error without its message or the query", async () => {
+  const error = new Error("row with PHONE 9876543210 already exists");
+
+  await request(appThatThrows(error, true)).get("/?lat=16.8524");
+
+  const logged = jest.mocked(console.error).mock.calls.flat().join();
+  expect(logged).toMatch(/^GET \/: Error/);
+  expect(logged).not.toMatch(/9876543210|16\.8524/);
+});
+
 test("shows the stack trace in development", async () => {
   const response = await request(appThatThrows(new Error("boom"), false)).get(
     "/",

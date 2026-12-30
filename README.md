@@ -2,14 +2,14 @@
 
 Pothole reporting and repair tracking for Sangli-Miraj-Kupwad City Municipal Corporation.
 
-| Folder      | Contents                                                                    |
-| ----------- | --------------------------------------------------------------------------- |
-| `backend/`  | Express API, worker, database access, migrations, tests                     |
-| `web/`      | Dashboard for Officers and Admins ([how to run](web/README.md))             |
-| `mobile/`   | App for Citizens, Contractors and Officers ([how to run](mobile/README.md)) |
-| `packages/` | Colours, text styles and icons shared by both apps                          |
-| `ai/`       | Photo checking service (not started)                                        |
-| `docs/`     | Plans, decisions, [API notes](docs/api.md)                                  |
+| Folder      | Contents                                                                                           |
+| ----------- | -------------------------------------------------------------------------------------------------- |
+| `backend/`  | Express API, worker, database access, migrations, tests                                            |
+| `web/`      | Dashboard for Officers and Admins, only the shared components so far ([how to run](web/README.md)) |
+| `mobile/`   | App for Citizens, with a placeholder for Contractors and Officers ([how to run](mobile/README.md)) |
+| `packages/` | Colours, text styles and icons shared by both apps                                                 |
+| `ai/`       | Photo checking service (not started)                                                               |
+| `docs/`     | Plans, decisions, [API notes](docs/api.md)                                                         |
 
 ## Set up the backend
 
@@ -86,9 +86,17 @@ npm run typecheck
 npm run lint
 ```
 
+`npm test -- e2e` runs only the walk through the whole first slice, from a new report to an accepted one.
+
 The tests connect as `DB_TEST_USER` and never use the development data.
 
+In `web/`, run `npm run typecheck` and `npm run lint`. In `mobile/`, run `npm test`, `npm run typecheck` and `npm run lint`.
+
+[docs/backend-plan.md](docs/backend-plan.md) says what is built and what is not.
+
 ## Run a production build
+
+The database must use the character set `AL32UTF8`. The migrations stop if it does not. There is no script yet to create the first Admin, so a production system cannot be used until that is added.
 
 ```powershell
 npm run build

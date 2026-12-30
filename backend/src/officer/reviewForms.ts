@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { idField } from "../validation";
+import { MAX_ID } from "../validation";
 
 // The citizen reads this text, so it says what is wrong with the report.
 const REJECT_REASONS = {
@@ -43,7 +43,7 @@ export const rejectForm = z
   });
 
 export const duplicateForm = z.strictObject({
-  mainIssueId: idField,
+  mainIssueId: z.int().positive().max(MAX_ID),
   reason,
 });
 

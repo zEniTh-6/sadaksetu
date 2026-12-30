@@ -84,16 +84,16 @@ These need an access token. A citizen gets 404 for an issue they may not read, t
 
 Citizen only. Sent as `multipart/form-data`:
 
-| Field                      | Required | Notes                                                      |
-| -------------------------- | -------- | ---------------------------------------------------------- |
-| `photo`                    | yes      | JPEG or PNG, checked by content, 5 MB at most              |
-| `description`              | yes      | 1000 characters at most                                    |
-| `lat`, `lng`               | yes      | Where the pothole is                                       |
-| `client_request_id`        | yes      | UUID. Use the same one when retrying the same report.      |
-| `device_lat`, `device_lng` | no       | Where the phone is, both or neither                        |
-| `device_accuracy_m`        | no       | Accuracy the phone reports                                 |
-| `captured_at`              | no       | When the photo was taken, like `2027-01-04T10:15:00+05:30` |
-| `device_time`              | no       | The phone's clock when sending                             |
+| Field                      | Required | Notes                                                                     |
+| -------------------------- | -------- | ------------------------------------------------------------------------- |
+| `photo`                    | yes      | JPEG or PNG, checked by content, 5 MB at most                             |
+| `description`              | yes      | 1000 characters at most                                                   |
+| `lat`, `lng`               | yes      | Where the pothole is, rounded to 6 decimals                               |
+| `client_request_id`        | yes      | UUID. Use the same one when retrying the same report.                     |
+| `device_lat`, `device_lng` | no       | Where the phone is, both or neither                                       |
+| `device_accuracy_m`        | no       | Accuracy the phone reports                                                |
+| `captured_at`              | no       | When the photo was taken, like `2027-01-04T10:15:00+05:30`                |
+| `device_time`              | no       | The phone's clock when sending. Both times must be between 1970 and 2100. |
 
 Returns 201 with `issue`, or 200 with the issue saved earlier if this citizen already used the `client_request_id`.
 

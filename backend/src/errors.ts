@@ -19,7 +19,7 @@ export const notFound: RequestHandler = () => {
 };
 
 export function errorHandler(isProduction: boolean): ErrorRequestHandler {
-  return (error, _req, res, next) => {
+  return (error, req, res, next) => {
     if (res.headersSent) {
       next(error);
       return;
@@ -32,7 +32,8 @@ export function errorHandler(isProduction: boolean): ErrorRequestHandler {
       return;
     }
 
-    console.error(error);
+    // Without the query, which can hold a location.
+    console.error(`${req.method} ${req.path}: ${describeError(error)}`);
     if (isProduction || !(error instanceof Error)) {
       res.status(500).json({ error: { message: "Internal server error" } });
       return;
@@ -52,4 +53,17 @@ function clientErrorStatus(error: unknown): number | undefined {
   return typeof status === "number" && status >= 400 && status < 500
     ? status
     : undefined;
+}
+
+// The message can hold personal data, so only the code or the type of the error
+// and the place in our code are kept.
+export function describeError(error: unknown): string {
+  if (!(error instanceof Error)) {
+    return "unknown error";
+  }
+  const code = "code" in error ? String(error.code) : error.name;
+  const place = /[\\/](?:src|dist)[\\/]([\w\\/.]+:\d+)/.exec(
+    error.stack?.split(error.message).pop() ?? "",
+  )?.[1];
+  return place ? `${code} at ${place}` : code;
 }
