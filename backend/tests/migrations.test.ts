@@ -1,7 +1,12 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { runMigrations, splitStatements } from "../src/db/migrations";
+import type { Connection } from "oracledb";
+import {
+  checkCharacterSet,
+  runMigrations,
+  splitStatements,
+} from "../src/db/migrations";
 import {
   closePool,
   openPool,
@@ -105,6 +110,31 @@ test("stops at a failing file and does not record it", async () => {
 
   expect(await appliedTestFiles()).toEqual([CREATE_TABLE]);
   expect(await query("SELECT note FROM migration_test")).toEqual([]);
+});
+
+test("refuses a database that would lose Marathi text", async () => {
+  const connection = {
+    execute: async () => ({ rows: [["WE8MSWIN1252"]] }),
+  } as unknown as Connection;
+
+  await expect(checkCharacterSet(connection)).rejects.toThrow(/AL32UTF8/);
+});
+
+test("uses only names that Oracle 12c accepts", async () => {
+  await runMigrations(path.join(__dirname, "../migrations"));
+
+  expect(
+    await query(
+      `SELECT object_name AS name FROM user_objects
+       WHERE LENGTH(object_name) > 30
+       UNION ALL
+       SELECT constraint_name FROM user_constraints
+       WHERE LENGTH(constraint_name) > 30
+       UNION ALL
+       SELECT column_name FROM user_tab_columns
+       WHERE LENGTH(column_name) > 30`,
+    ),
+  ).toEqual([]);
 });
 
 test("rejects a badly named file before applying anything", async () => {

@@ -9,6 +9,7 @@ export async function runMigrations(directory: string): Promise<string[]> {
   const files = await listMigrationFiles(directory);
 
   return withConnection(async (connection) => {
+    await checkCharacterSet(connection);
     await createMigrationsTable(connection);
     const applied = await findAppliedFiles(connection);
     const pending = files.filter((file) => !applied.has(file));
@@ -47,6 +48,21 @@ export function splitStatements(sql: string): string[] {
     .split(/;[ \t]*(?:\n|$)/)
     .map((statement) => statement.trim())
     .filter((statement) => statement !== "");
+}
+
+// Any other character set loses Marathi text without an error. Oracle 12c on
+// Windows does not use this one unless it was chosen during the installation.
+export async function checkCharacterSet(connection: Connection): Promise<void> {
+  const result = await connection.execute<[string]>(
+    `SELECT value FROM nls_database_parameters
+     WHERE parameter = 'NLS_CHARACTERSET'`,
+  );
+  const characterSet = result.rows?.[0]?.[0];
+  if (characterSet !== "AL32UTF8") {
+    throw new Error(
+      `The database uses the character set ${characterSet}, but Marathi text needs AL32UTF8. Nothing was changed.`,
+    );
+  }
 }
 
 async function createMigrationsTable(connection: Connection): Promise<void> {
