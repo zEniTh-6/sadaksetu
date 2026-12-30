@@ -18,6 +18,7 @@ export interface Issue {
   latitude: number;
   longitude: number;
   closure: Closure | null;
+  repairRound: number;
   supportCount: number;
   createdAt: Date;
 }
@@ -46,13 +47,14 @@ interface IssueRow {
   CLOSURE_TYPE: Closure["type"] | null;
   CLOSURE_REASON: string | null;
   CLOSED_AT: Date | null;
+  REPAIR_ROUND: number;
   SUPPORT_COUNT: number;
   CREATED_AT: Date;
 }
 
 const SELECT_ISSUE = `
   SELECT i.id, i.reporter_id, i.status, i.description, i.latitude, i.longitude,
-         i.closure_type, i.closure_reason, i.closed_at, i.created_at,
+         i.closure_type, i.closure_reason, i.closed_at, i.repair_round, i.created_at,
          (SELECT COUNT(*) FROM issue_supports s WHERE s.issue_id = i.id)
            AS support_count
   FROM issues i`;
@@ -70,6 +72,7 @@ function toIssue(row: IssueRow): Issue {
       reason: row.CLOSURE_REASON!,
       closedAt: row.CLOSED_AT!,
     },
+    repairRound: row.REPAIR_ROUND,
     supportCount: row.SUPPORT_COUNT,
     createdAt: row.CREATED_AT,
   };
@@ -80,6 +83,40 @@ export async function findIssue(id: number): Promise<Issue | undefined> {
     id,
   });
   return row && toIssue(row);
+}
+
+export async function lockIssue(
+  connection: Connection,
+  id: number,
+): Promise<Issue | undefined> {
+  const [row] = await queryOn<IssueRow>(
+    connection,
+    `${SELECT_ISSUE} WHERE i.id = :id FOR UPDATE`,
+    { id },
+  );
+  return row && toIssue(row);
+}
+
+const IN_REVIEW = "i.status = 'REPORTED' AND i.closure_type IS NULL";
+
+export async function findReviewQueue(
+  offset: number,
+  limit: number,
+): Promise<Issue[]> {
+  const rows = await query<IssueRow>(
+    `${SELECT_ISSUE} WHERE ${IN_REVIEW}
+     ORDER BY i.created_at, i.id
+     OFFSET :first ROWS FETCH NEXT :page_size ROWS ONLY`,
+    { first: offset, page_size: limit },
+  );
+  return rows.map(toIssue);
+}
+
+export async function countReviewQueue(): Promise<number> {
+  const [row] = await query<{ TOTAL: number }>(
+    `SELECT COUNT(*) AS total FROM issues i WHERE ${IN_REVIEW}`,
+  );
+  return row.TOTAL;
 }
 
 export async function findIssuesByReporter(
@@ -146,23 +183,69 @@ export async function insertIssue(
   return result.outBinds!.id[0];
 }
 
-export async function insertFirstStatus(
+export async function insertStatusChange(
   connection: Connection,
-  issueId: number,
-  status: IssueStatus,
-  actor: User,
+  change: {
+    issueId: number;
+    from?: IssueStatus;
+    to: IssueStatus;
+    actor: User;
+    reason?: string;
+  },
 ): Promise<void> {
   await connection.execute(
-    `INSERT INTO issue_status_history (issue_id, to_status, actor_id,
-                                       actor_role, created_at)
-     VALUES (:issue_id, :to_status, :actor_id,
-             :actor_role, SYSTIMESTAMP AT TIME ZONE 'UTC')`,
+    `INSERT INTO issue_status_history (issue_id, from_status, to_status, actor_id,
+                                       actor_role, reason, created_at)
+     VALUES (:issue_id, :from_status, :to_status, :actor_id,
+             :actor_role, :reason, SYSTIMESTAMP AT TIME ZONE 'UTC')`,
     {
-      issue_id: issueId,
-      to_status: status,
-      actor_id: actor.id,
-      actor_role: actor.role,
+      issue_id: change.issueId,
+      from_status: change.from ?? null,
+      to_status: change.to,
+      actor_id: change.actor.id,
+      actor_role: change.actor.role,
+      reason: change.reason ?? null,
     },
+  );
+}
+
+// Only domain/issueStatus.ts may call updateStatus and updateClosure, because
+// it checks the rules and writes the history.
+export async function updateStatus(
+  connection: Connection,
+  issue: Issue,
+  to: IssueStatus,
+): Promise<void> {
+  const isReopened = issue.status === "RESOLVED";
+  await connection.execute(
+    `UPDATE issues
+     SET status = :status,
+         repair_round = :repair_round,
+         resolved_at = CASE WHEN :status = 'RESOLVED'
+                       THEN SYSTIMESTAMP AT TIME ZONE 'UTC' END,
+         feedback_until = NULL
+     WHERE id = :id`,
+    {
+      id: issue.id,
+      status: to,
+      repair_round: isReopened ? issue.repairRound + 1 : issue.repairRound,
+    },
+  );
+}
+
+export async function updateClosure(
+  connection: Connection,
+  issueId: number,
+  type: Closure["type"],
+  reason: string,
+  closedBy: number,
+): Promise<void> {
+  await connection.execute(
+    `UPDATE issues
+     SET closure_type = :type, closure_reason = :reason, closed_by = :closed_by,
+         closed_at = SYSTIMESTAMP AT TIME ZONE 'UTC'
+     WHERE id = :id`,
+    { id: issueId, type, reason, closed_by: closedBy },
   );
 }
 

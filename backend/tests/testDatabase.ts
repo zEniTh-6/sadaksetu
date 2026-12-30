@@ -41,6 +41,9 @@ export async function deleteTestData(): Promise<void> {
     await connection.execute("DELETE FROM audit_log");
     await connection.execute("DELETE FROM jobs");
     await connection.execute("DELETE FROM idempotency_keys");
+    await connection.execute("DELETE FROM notifications");
+    await connection.execute("DELETE FROM issue_links");
+    await connection.execute("DELETE FROM info_requests");
     await connection.execute("DELETE FROM issue_supports");
     await connection.execute("DELETE FROM issue_status_history");
     await connection.execute("DELETE FROM issue_flags");

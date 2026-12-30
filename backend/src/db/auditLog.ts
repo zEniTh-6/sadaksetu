@@ -10,13 +10,19 @@ export type AuditAction =
   | "ACCOUNT_ENABLED"
   | "ISSUE_REPORTED"
   | "ISSUE_SUPPORTED"
-  | "FLAG_RAISED";
+  | "STATUS_CHANGED"
+  | "ISSUE_CLOSED"
+  | "INFO_REQUESTED"
+  | "FLAG_RAISED"
+  | "FLAG_CLEARED"
+  | "FLAG_CONFIRMED";
 
 export interface AuditEntry {
   // Left out when the system acts, or when nobody is logged in.
   actor?: User;
   action: AuditAction;
-  entityType: "USER" | "ISSUE" | "ISSUE_SUPPORT" | "ISSUE_FLAG";
+  entityType:
+    "USER" | "ISSUE" | "ISSUE_SUPPORT" | "ISSUE_FLAG" | "INFO_REQUEST";
   entityId?: number;
   issueId?: number;
   oldValue?: string;

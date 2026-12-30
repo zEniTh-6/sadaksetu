@@ -1,15 +1,12 @@
 import type { Connection } from "oracledb";
 import type { ReportConfig } from "../config";
 import { insertAuditEntry } from "../db/auditLog";
-import {
-  findIssueByRequestId,
-  insertIssueRequestId,
-} from "../db/idempotencyKeys";
+import { findEntityByRequestId, insertRequestId } from "../db/idempotencyKeys";
 import { insertSystemFlag, type SystemFlag } from "../db/issueFlags";
 import { insertReportPhoto } from "../db/issuePhotos";
 import {
   countReportsInLastHour,
-  insertFirstStatus,
+  insertStatusChange,
   insertIssue,
 } from "../db/issues";
 import { insertJob } from "../db/jobs";
@@ -34,7 +31,12 @@ export async function submitReport(
   config: ReportConfig,
 ): Promise<ReportResult> {
   const earlier = await withConnection((connection) =>
-    findIssueByRequestId(connection, citizen.id, form.client_request_id),
+    findEntityByRequestId(
+      connection,
+      citizen.id,
+      form.client_request_id,
+      "ISSUE",
+    ),
   );
   if (earlier !== undefined) {
     return { issueId: earlier, isNew: false };
@@ -59,10 +61,11 @@ export async function submitReport(
     // Two copies of the same request wait for each other here, so the checks
     // are repeated once the lock is held.
     await lockUser(connection, citizen.id);
-    const existing = await findIssueByRequestId(
+    const existing = await findEntityByRequestId(
       connection,
       citizen.id,
       form.client_request_id,
+      "ISSUE",
     );
     if (existing !== undefined) {
       return { issueId: existing, isNew: false };
@@ -133,11 +136,16 @@ async function saveReport(
     longitude: form.device_lng,
     accuracyM: form.device_accuracy_m,
   });
-  await insertFirstStatus(connection, issueId, FIRST_STATUS, citizen);
-  await insertIssueRequestId(
+  await insertStatusChange(connection, {
+    issueId,
+    to: FIRST_STATUS,
+    actor: citizen,
+  });
+  await insertRequestId(
     connection,
     citizen.id,
     form.client_request_id,
+    "ISSUE",
     issueId,
   );
   await insertJob(connection, "AI_CHECK_PHOTO", photoId);

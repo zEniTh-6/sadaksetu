@@ -36,7 +36,7 @@ export async function staffView(issue: Issue) {
       phone: reporter.phone,
     },
     photo: await findReportPhotoDetails(issue.id),
-    flags: await findOpenFlags(issue.id),
+    flags: (await findOpenFlags([issue.id])).get(issue.id),
   };
 }
 
