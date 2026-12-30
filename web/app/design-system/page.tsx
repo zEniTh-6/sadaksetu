@@ -25,6 +25,7 @@ import { SectionTitle } from "@/components/SectionTitle";
 import { StatusPill } from "@/components/StatusPill";
 import manholeAfter from "./manhole-after.jpg";
 import manholeBefore from "./manhole-before.jpg";
+import { FormSample } from "./FormSample";
 import { ReviewSample } from "./ReviewSample";
 import styles from "./page.module.css";
 
@@ -35,6 +36,7 @@ const NAV: NavItem[] = [
   { label: "Colours", href: "#colours", icon: "image" },
   { label: "Text", href: "#text", icon: "history" },
   { label: "Buttons and labels", href: "#labels", icon: "flag" },
+  { label: "Forms and map", href: "#forms", icon: "assignment" },
   { label: "Cards", href: "#cards", icon: "accountBalance" },
   { label: "States", href: "#states", icon: "cloudOff" },
 ];
@@ -53,6 +55,10 @@ export default function DesignSystemPage() {
       <OfflineBanner />
       <section id="review" className={styles.section}>
         <ReviewSample />
+      </section>
+
+      <section id="forms" className={styles.section}>
+        <FormSample />
       </section>
 
       <section id="colours" className={styles.section}>

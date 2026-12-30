@@ -1,9 +1,23 @@
-import { colors, statusPills, type IssueStatus } from "@sadaksetu/tokens";
+import {
+  colors,
+  closurePills,
+  statusPills,
+  type ClosureType,
+  type IssueStatus,
+} from "@sadaksetu/tokens";
 import { Icon } from "./Icon";
 import styles from "./StatusPill.module.css";
 
-export function StatusPill({ status }: { status: IssueStatus }) {
-  const { label, background, border, text, icon } = statusPills[status];
+interface Props {
+  status: IssueStatus;
+  // A closed report keeps its status, but the pill says how it ended.
+  closure?: ClosureType;
+}
+
+export function StatusPill({ status, closure }: Props) {
+  const { label, background, border, text, icon } = closure
+    ? closurePills[closure]
+    : statusPills[status];
   return (
     <span
       className={styles.pill}

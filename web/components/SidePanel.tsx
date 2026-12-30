@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { messages } from "@/messages";
 import { Icon } from "./Icon";
 import styles from "./SidePanel.module.css";
 
@@ -23,7 +24,7 @@ export function SidePanel({ title, note, onClose, actions, children }: Props) {
           type="button"
           className={styles.close}
           onClick={onClose}
-          aria-label="Close"
+          aria-label={messages.common.close}
         >
           <Icon name="close" />
         </button>

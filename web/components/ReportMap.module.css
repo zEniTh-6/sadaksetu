@@ -1,0 +1,66 @@
+.wrapper {
+  display: grid;
+  gap: var(--space-xs);
+}
+
+/* Leaflet uses high z-index values, which must stay inside the map. */
+.map {
+  height: 300px;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--color-green-pale);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xxs) var(--space-md);
+  list-style: none;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.pin,
+.device {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border: 3px solid var(--color-surface);
+  box-shadow: var(--shadow-raised);
+}
+
+.pin {
+  background: var(--color-primary);
+  border-radius: var(--radius-full);
+  outline: 1px solid var(--color-primary);
+}
+
+.device {
+  background: var(--color-gold);
+  border-radius: var(--radius-sm);
+  outline: 1px solid var(--color-text-on-gold);
+}
+
+.accuracy {
+  fill: var(--color-gold);
+  fill-opacity: 0.25;
+  stroke: var(--color-text-on-gold);
+  stroke-width: 1px;
+}
+
+.line {
+  stroke: var(--color-text-dark);
+  stroke-width: 2px;
+  stroke-dasharray: 4 6;
+}
+
+.distance {
+  color: var(--color-text-dark);
+  font: var(--text-action);
+}

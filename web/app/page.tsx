@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-// Until the dashboard has a first screen.
+// The login page sends staff who are signed in to their first page.
 export default function HomePage() {
-  redirect("/design-system");
+  redirect("/login");
 }
