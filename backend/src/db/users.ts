@@ -20,6 +20,7 @@ export interface NewUser {
   passwordHash: string;
   contractorId?: number;
   createdBy?: number;
+  privacyNoticeVersion?: string;
 }
 
 interface UserRow {
@@ -82,9 +83,13 @@ export async function insertUser(
 ): Promise<User> {
   const result = await connection.execute<{ id: number[] }>(
     `INSERT INTO users (role, full_name, phone, password_hash, contractor_id,
-                        is_active, created_by, created_at)
+                        is_active, created_by, privacy_notice_version,
+                        privacy_accepted_at, created_at)
      VALUES (:role, :full_name, :phone, :password_hash, :contractor_id,
-             1, :created_by, SYSTIMESTAMP AT TIME ZONE 'UTC')
+             1, :created_by, :privacy_notice_version,
+             CASE WHEN :privacy_notice_version IS NOT NULL
+             THEN SYSTIMESTAMP AT TIME ZONE 'UTC' END,
+             SYSTIMESTAMP AT TIME ZONE 'UTC')
      RETURNING id INTO :id`,
     {
       role: user.role,
@@ -92,6 +97,7 @@ export async function insertUser(
       phone: user.phone,
       password_hash: user.passwordHash,
       contractor_id: { val: user.contractorId ?? null, type: oracledb.NUMBER },
+      privacy_notice_version: user.privacyNoticeVersion ?? null,
       created_by: { val: user.createdBy ?? null, type: oracledb.NUMBER },
       id: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
     },

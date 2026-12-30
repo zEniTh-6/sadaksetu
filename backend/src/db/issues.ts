@@ -21,6 +21,7 @@ export interface Issue {
   repairRound: number;
   supportCount: number;
   createdAt: Date;
+  statusChangedAt: Date;
 }
 
 export interface NewIssue {
@@ -50,13 +51,16 @@ interface IssueRow {
   REPAIR_ROUND: number;
   SUPPORT_COUNT: number;
   CREATED_AT: Date;
+  STATUS_CHANGED_AT: Date;
 }
 
 const SELECT_ISSUE = `
   SELECT i.id, i.reporter_id, i.status, i.description, i.latitude, i.longitude,
          i.closure_type, i.closure_reason, i.closed_at, i.repair_round, i.created_at,
          (SELECT COUNT(*) FROM issue_supports s WHERE s.issue_id = i.id)
-           AS support_count
+           AS support_count,
+         (SELECT MAX(h.created_at) FROM issue_status_history h
+          WHERE h.issue_id = i.id) AS status_changed_at
   FROM issues i`;
 
 function toIssue(row: IssueRow): Issue {
@@ -75,6 +79,7 @@ function toIssue(row: IssueRow): Issue {
     repairRound: row.REPAIR_ROUND,
     supportCount: row.SUPPORT_COUNT,
     createdAt: row.CREATED_AT,
+    statusChangedAt: row.STATUS_CHANGED_AT,
   };
 }
 

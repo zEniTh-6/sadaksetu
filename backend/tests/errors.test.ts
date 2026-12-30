@@ -52,6 +52,16 @@ test("returns the status and message of an HttpError", async () => {
   expect(response.body).toEqual({ error: { message: "Not your report" } });
 });
 
+test("returns the code of an HttpError that has one", async () => {
+  const error = new HttpError(400, "Too far away", "OUTSIDE_CITY");
+
+  const response = await request(appThatThrows(error, true)).get("/");
+
+  expect(response.body).toEqual({
+    error: { message: "Too far away", code: "OUTSIDE_CITY" },
+  });
+});
+
 test("returns JSON for an unknown path", async () => {
   const response = await request(createApp(loadTestConfig())).get(
     "/nothing-here",

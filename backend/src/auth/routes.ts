@@ -11,7 +11,12 @@ import {
 import { findLoginByPhone, findUserById, type User } from "../db/users";
 import { HttpError } from "../errors";
 import { parseInput } from "../validation";
-import { nameField, passwordField, phoneField } from "./accountFields";
+import {
+  nameField,
+  passwordField,
+  phoneField,
+  privacyNoticeField,
+} from "./accountFields";
 import { createAccount } from "./accounts";
 import { FailedLogins, limitByIp, limitByPhone, LIMITS } from "./limits";
 import { passwordMatches } from "./passwords";
@@ -26,6 +31,7 @@ const registerBody = z.strictObject({
   fullName: nameField,
   phone: phoneField,
   password: passwordField,
+  privacyNoticeVersion: privacyNoticeField,
 });
 
 const loginBody = z.strictObject({

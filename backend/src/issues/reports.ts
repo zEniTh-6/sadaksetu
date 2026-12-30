@@ -50,6 +50,7 @@ export async function submitReport(
     throw new HttpError(
       400,
       "This place is outside the Sangli-Miraj-Kupwad city limits.",
+      "OUTSIDE_CITY",
     );
   }
   await withConnection((connection) =>
@@ -108,6 +109,7 @@ async function checkReportLimit(
     throw new HttpError(
       429,
       `You can send ${config.reportsPerHour} reports per hour. Try again later.`,
+      "TOO_MANY_REPORTS",
     );
   }
 }
