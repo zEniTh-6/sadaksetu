@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "SadakSetu",
+    "slug": "sadaksetu",
+    "scheme": "sadaksetu",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "web": { "favicon": "./assets/icon.png" },
+    "plugins": ["expo-router", "expo-font"]
+  }
+}

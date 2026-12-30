@@ -1,0 +1,120 @@
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-sm);
+}
+
+.photos {
+  display: flex;
+  gap: var(--space-xs);
+  margin-bottom: var(--space-sm);
+}
+
+.photo {
+  position: relative;
+  flex: 1;
+  height: 150px;
+  overflow: hidden;
+  background: var(--color-green-pale);
+  border-radius: var(--radius-lg);
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.label {
+  position: absolute;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  padding: 0 var(--space-xs);
+  border-radius: var(--radius-sm);
+  font: var(--text-badge);
+  letter-spacing: var(--tracking-badge);
+}
+
+.location {
+  bottom: 8px;
+  background: var(--color-photo-label);
+  color: var(--color-photo-label-light);
+  font: var(--text-caption);
+  letter-spacing: var(--tracking-caption);
+}
+
+.before {
+  top: 8px;
+  background: var(--color-photo-label-light);
+}
+
+.after {
+  top: 8px;
+  background: var(--color-photo-label-dark);
+  color: var(--color-on-primary);
+}
+
+.title {
+  font: var(--text-title);
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-muted);
+  font: var(--text-meta);
+  letter-spacing: var(--tracking-meta);
+}
+
+.separator {
+  width: 4px;
+  height: 4px;
+  margin: 0 3px;
+  background: var(--color-dot);
+  border-radius: var(--radius-full);
+}
+
+.update {
+  display: flex;
+  gap: 10px;
+  margin-top: var(--space-sm);
+  padding: var(--space-sm);
+  background: var(--color-surface-soft);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-lg);
+}
+
+.updateIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  background: var(--color-green-soft);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-dark);
+}
+
+.updateHeading {
+  margin-bottom: 4px;
+  color: var(--color-text-dark);
+  font: var(--text-heading);
+  letter-spacing: var(--tracking-heading);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-xs);
+  margin-top: var(--space-sm);
+}
+
+.actions > * {
+  flex: 1;
+}
