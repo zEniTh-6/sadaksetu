@@ -1,9 +1,14 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
 
+export type ErrorCode =
+  "OUTSIDE_CITY" | "PHOTO_INVALID" | "PHOTO_TOO_LARGE" | "TOO_MANY_REPORTS";
+
 export class HttpError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    // For the app, when it has to react in its own way.
+    readonly code?: ErrorCode,
   ) {
     super(message);
   }
@@ -22,7 +27,8 @@ export function errorHandler(isProduction: boolean): ErrorRequestHandler {
 
     const status = clientErrorStatus(error);
     if (status) {
-      res.status(status).json({ error: { message: error.message } });
+      const code = error instanceof HttpError ? error.code : undefined;
+      res.status(status).json({ error: { message: error.message, code } });
       return;
     }
 

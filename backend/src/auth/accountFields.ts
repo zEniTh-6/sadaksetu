@@ -6,6 +6,15 @@ export const phoneField = z
 
 export const nameField = z.string().trim().min(2).max(100);
 
+// The versions of the privacy page in the mobile app. Add a new one when the
+// text changes, and keep the older ones for apps that are not updated yet.
+const PRIVACY_NOTICE_VERSIONS = ["2027-01"] as const;
+
+export const privacyNoticeField = z.enum(
+  PRIVACY_NOTICE_VERSIONS,
+  "Agree to the terms and privacy notice",
+);
+
 // bcrypt ignores everything after 72 bytes.
 export const passwordField = z
   .string()

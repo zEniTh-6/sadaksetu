@@ -22,6 +22,7 @@ const newCitizen = {
   fullName: citizen.fullName,
   phone: citizen.phone,
   password: PASSWORD,
+  privacyNoticeVersion: "2027-01",
 };
 
 let app: Express;
@@ -63,6 +64,27 @@ describe("POST /auth/register", () => {
     ]);
   });
 
+  test("stores when the citizen agreed and to which notice", async () => {
+    await post("/auth/register", newCitizen);
+
+    const [row] = await query<{ PRIVACY_ACCEPTED_AT: Date }>(
+      "SELECT privacy_accepted_at, privacy_notice_version FROM users",
+    );
+    expect(row).toMatchObject({ PRIVACY_NOTICE_VERSION: "2027-01" });
+    const ageMs = Date.now() - row.PRIVACY_ACCEPTED_AT.getTime();
+    expect(Math.abs(ageMs)).toBeLessThan(60_000);
+  });
+
+  test("stores no consent for an account made by an admin", async () => {
+    await createAccount({ ...citizen, role: "OFFICER" }, "SYSTEM");
+
+    expect(
+      await query(
+        "SELECT privacy_accepted_at, privacy_notice_version FROM users",
+      ),
+    ).toEqual([{ PRIVACY_ACCEPTED_AT: null, PRIVACY_NOTICE_VERSION: null }]);
+  });
+
   test("stores a bcrypt hash, not the password", async () => {
     await post("/auth/register", newCitizen);
 
@@ -101,6 +123,8 @@ describe("POST /auth/register", () => {
     ["a password without a letter", { password: "1234567890" }],
     ["a password longer than 72 bytes", { password: "a1".repeat(37) }],
     ["an empty name", { fullName: "  " }],
+    ["a missing consent", { privacyNoticeVersion: undefined }],
+    ["an unknown privacy notice", { privacyNoticeVersion: "1999-01" }],
   ])("refuses %s", async (_description, change) => {
     const response = await post("/auth/register", { ...newCitizen, ...change });
 

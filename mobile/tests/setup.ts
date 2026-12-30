@@ -1,0 +1,30 @@
+jest.mock("expo-constants", () => ({
+  __esModule: true,
+  default: {
+    expoConfig: {
+      hostUri: "192.168.1.20:8081",
+      extra: { mapTileUrl: "https://tiles.test", mapAttribution: "Test" },
+    },
+  },
+}));
+
+jest.mock("expo-secure-store", () => {
+  const stored = new Map<string, string>();
+  return {
+    getItemAsync: async (key: string) => stored.get(key) ?? null,
+    setItemAsync: async (key: string, value: string) => {
+      stored.set(key, value);
+    },
+    deleteItemAsync: async (key: string) => {
+      stored.delete(key);
+    },
+  };
+});
+
+jest.mock("expo-file-system", () => ({
+  File: class extends Blob {
+    constructor() {
+      super(["photo"]);
+    }
+  },
+}));

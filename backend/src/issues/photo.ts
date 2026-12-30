@@ -38,6 +38,7 @@ function toHttpError(error: unknown, maxBytes: number): unknown {
     return new HttpError(
       413,
       `The photo is too large. The limit is ${megabytes} MB.`,
+      "PHOTO_TOO_LARGE",
     );
   }
   return new HttpError(400, "Send one photo and only the listed fields.");
@@ -47,11 +48,15 @@ export async function checkPhoto(
   content: Buffer | undefined,
 ): Promise<CheckedPhoto> {
   if (!content?.length) {
-    throw new HttpError(400, "Add a photo of the pothole.");
+    throw new HttpError(400, "Add a photo of the pothole.", "PHOTO_INVALID");
   }
   const mimeType = detectType(content);
   if (!mimeType) {
-    throw new HttpError(400, "The photo must be a JPEG or PNG image.");
+    throw new HttpError(
+      400,
+      "The photo must be a JPEG or PNG image.",
+      "PHOTO_INVALID",
+    );
   }
   return {
     content,
@@ -88,6 +93,10 @@ async function createThumbnail(content: Buffer): Promise<Buffer> {
       .jpeg({ quality: 70 })
       .toBuffer();
   } catch {
-    throw new HttpError(400, "The photo is damaged. Take it again.");
+    throw new HttpError(
+      400,
+      "The photo is damaged. Take it again.",
+      "PHOTO_INVALID",
+    );
   }
 }

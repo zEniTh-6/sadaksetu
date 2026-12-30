@@ -152,6 +152,7 @@ describe("POST /issues", () => {
     const { issue } = response.body;
     expect(issue).toEqual({
       id: expect.any(Number),
+      reference: `SMKC-${String(issue.id).padStart(6, "0")}`,
       status: "REPORTED",
       description: "बस स्थानकाजवळ मोठा खड्डा",
       latitude: SANGLI.lat,
@@ -161,6 +162,7 @@ describe("POST /issues", () => {
       photoUrl: `/issues/${issue.id}/photo`,
       thumbnailUrl: `/issues/${issue.id}/thumbnail`,
       createdAt: expect.any(String),
+      lastUpdateAt: issue.timeline[0].changedAt,
       timeline: [
         { status: "REPORTED", reason: null, changedAt: expect.any(String) },
       ],
@@ -237,7 +239,10 @@ describe("POST /issues", () => {
     const response = await report(reportFields({ lat: 18.5204, lng: 73.8567 }));
 
     expect(response.status).toBe(400);
-    expect(response.body.error.message).toMatch(/outside .* city limits/);
+    expect(response.body.error).toMatchObject({
+      code: "OUTSIDE_CITY",
+      message: expect.stringMatching(/outside .* city limits/),
+    });
     expect(await countRows()).toEqual(NOTHING);
   });
 
@@ -269,7 +274,10 @@ describe("POST /issues", () => {
     const response = await report(reportFields(), Buffer.from("not a photo"));
 
     expect(response.status).toBe(400);
-    expect(response.body.error.message).toMatch(/JPEG or PNG/);
+    expect(response.body.error).toMatchObject({
+      code: "PHOTO_INVALID",
+      message: expect.stringMatching(/JPEG or PNG/),
+    });
     expect(await countRows()).toEqual(NOTHING);
   });
 
@@ -283,7 +291,10 @@ describe("POST /issues", () => {
     for (const photo of [cut, onlyStart]) {
       const response = await report(reportFields(), photo);
       expect(response.status).toBe(400);
-      expect(response.body.error.message).toMatch(/damaged/);
+      expect(response.body.error).toMatchObject({
+        code: "PHOTO_INVALID",
+        message: expect.stringMatching(/damaged/),
+      });
     }
     expect(await countRows()).toEqual(NOTHING);
   });
@@ -294,7 +305,10 @@ describe("POST /issues", () => {
     const response = await report(reportFields(), large);
 
     expect(response.status).toBe(413);
-    expect(response.body.error.message).toMatch(/too large.*1 MB/);
+    expect(response.body.error).toMatchObject({
+      code: "PHOTO_TOO_LARGE",
+      message: expect.stringMatching(/too large.*1 MB/),
+    });
     expect(await countRows()).toEqual(NOTHING);
   });
 
@@ -388,7 +402,10 @@ describe("POST /issues", () => {
 
     const refused = await report(reportFields());
     expect(refused.status).toBe(429);
-    expect(refused.body.error.message).toMatch(/5 reports per hour/);
+    expect(refused.body.error).toMatchObject({
+      code: "TOO_MANY_REPORTS",
+      message: expect.stringMatching(/5 reports per hour/),
+    });
     expect((await report(first)).status).toBe(200);
 
     const other = await createAndLogin(app, neighbour);
@@ -573,6 +590,7 @@ describe("reading issues", () => {
       reason: "This is a private road",
       closedAt: expect.any(String),
     });
+    expect(issue.lastUpdateAt).toBe(issue.closure.closedAt);
     expect(issue).not.toHaveProperty("flags");
   });
 

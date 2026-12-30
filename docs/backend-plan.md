@@ -44,11 +44,14 @@ users
   full_name          VARCHAR2(100 CHAR)
   phone              VARCHAR2(15)
   password_hash      VARCHAR2(60)
+  privacy_accepted_at    TSTZ null
+  privacy_notice_version VARCHAR2(20) null
   contractor_id      NUMBER(12) null -> contractors
   is_active          NUMBER(1) : 0, 1
   created_by         NUMBER(12) null -> users
   unique (phone)
   unique (contractor_id)
+  check (privacy_accepted_at and privacy_notice_version are both null or both filled)
   check ((role = 'CONTRACTOR' AND contractor_id IS NOT NULL) OR (role <> 'CONTRACTOR' AND contractor_id IS NULL))
 
 refresh_tokens
@@ -349,7 +352,7 @@ A wrong role gets 403. A record the user may not see gets 404, so that ids revea
 | Endpoint                                                      | C   | K     | O   | A     | Ownership and notes                                                                            |
 | ------------------------------------------------------------- | --- | ----- | --- | ----- | ---------------------------------------------------------------------------------------------- |
 | `GET /health`                                                 |     |       |     |       | Open to all                                                                                    |
-| `POST /auth/register`                                         |     |       |     |       | Open to all, always creates a Citizen. Rate-limited.                                           |
+| `POST /auth/register`                                         |     |       |     |       | Open to all, always creates a Citizen. Needs consent to the privacy notice. Rate-limited.      |
 | `POST /auth/login`                                            |     |       |     |       | Open to all. Rate-limited.                                                                     |
 | `POST /auth/refresh`, `POST /auth/logout`                     |     |       |     |       | Need the refresh token                                                                         |
 | `GET /me`, `POST /me/password`                                | yes | yes   | yes | yes   | Own account                                                                                    |
@@ -529,6 +532,16 @@ The rules do not list these, but the code needs a value for them too:
 16. **Audio** is mentioned as a stored file type, but no feature uses it. _Decision: not planned._
 17. **Priority names** are not given. _Decision: LOW, MEDIUM, HIGH, URGENT._
 18. **Officers have no area or ward.** _Decision: every Officer sees every issue._
+
+### Known gaps in the mobile app
+
+These are not built yet and have to be settled before the public uses the app.
+
+19. **Forgot password.** A citizen who forgets the password cannot get back into the account, see 15.
+20. **Saving reports offline.** A report that cannot be sent stays on the screen for another try. It is lost when the app is closed.
+21. **Map tiles.** The app loads its map from the public OpenStreetMap server, which is fine for development only. Production needs tiles that SMKC hosts or approves. Set their address with `MAP_TILE_URL` and `MAP_ATTRIBUTION` in `mobile/.env`.
+22. **How long personal data is kept.** SMKC has not set a period, and the privacy notice says so. SMKC should also approve the text of the notice. When the text changes, give it a new version in `mobile/src/session/privacyNotice.ts` and `backend/src/auth/accountFields.ts`.
+23. **HTTPS.** The app talks to the API over plain HTTP in Expo Go. An installed app needs an `https://` address in `API_URL`.
 
 ### Database requirements
 

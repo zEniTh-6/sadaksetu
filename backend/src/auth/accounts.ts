@@ -12,6 +12,7 @@ export interface AccountDetails {
   phone: string;
   password: string;
   companyName?: string;
+  privacyNoticeVersion?: string;
 }
 
 // Without createdBy, a citizen created their own account.
@@ -31,6 +32,7 @@ export async function createAccount(
         passwordHash,
         contractorId: await createCompany(connection, details),
         createdBy: creator?.id,
+        privacyNoticeVersion: details.privacyNoticeVersion,
       });
       await insertAuditEntry(connection, {
         actor: createdBy === undefined ? user : creator,

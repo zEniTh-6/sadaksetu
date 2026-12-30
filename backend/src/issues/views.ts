@@ -7,6 +7,7 @@ import { distanceM, type Location } from "../domain/geo";
 export function issueSummary(issue: Issue) {
   return {
     id: issue.id,
+    reference: issueReference(issue.id),
     status: issue.status,
     description: issue.description,
     latitude: issue.latitude,
@@ -16,6 +17,7 @@ export function issueSummary(issue: Issue) {
     photoUrl: `/issues/${issue.id}/photo`,
     thumbnailUrl: thumbnailUrl(issue),
     createdAt: issue.createdAt,
+    lastUpdateAt: lastUpdateAt(issue),
   };
 }
 
@@ -49,6 +51,17 @@ export function nearbyView(issue: Issue, from: Location) {
     thumbnailUrl: thumbnailUrl(issue),
     createdAt: issue.createdAt,
   };
+}
+
+// What citizens and staff use to talk about a report.
+export function issueReference(issueId: number): string {
+  return `SMKC-${String(issueId).padStart(6, "0")}`;
+}
+
+function lastUpdateAt({ statusChangedAt, closure }: Issue): Date {
+  return closure && closure.closedAt > statusChangedAt
+    ? closure.closedAt
+    : statusChangedAt;
 }
 
 function thumbnailUrl(issue: Issue): string {

@@ -287,6 +287,7 @@ describe("accept", () => {
     expect(response.body.issue).toMatchObject({
       status: "ACKNOWLEDGED",
       timeline: [{ status: "REPORTED" }, { status: "ACKNOWLEDGED" }],
+      lastUpdateAt: response.body.issue.timeline[1].changedAt,
     });
     expect(await officerAudit()).toEqual([
       {

@@ -29,41 +29,47 @@ export function Header({
           SMKC • सांगली
         </AppText>
       </View>
-      <Pressable
-        style={styles.target}
-        onPress={onLanguage}
-        accessibilityRole="button"
-        accessibilityLabel="Change language"
-      >
-        <View style={[styles.outlined, styles.language]}>
-          <AppText variant="captionStrong" color="textGreen">
-            EN / मराठी
-          </AppText>
-        </View>
-      </Pressable>
-      <Pressable
-        style={[styles.target, styles.bellTarget]}
-        onPress={onNotifications}
-        accessibilityRole="button"
-        accessibilityLabel={
-          hasUnread ? "Notifications, some unread" : "Notifications"
-        }
-      >
-        <View style={[styles.outlined, styles.bell]}>
-          <Icon name="notifications" size={20} />
-          {hasUnread && <View style={styles.dot} />}
-        </View>
-      </Pressable>
-      <Pressable
-        style={[styles.target, styles.profileTarget]}
-        onPress={onProfile}
-        accessibilityRole="button"
-        accessibilityLabel="Profile"
-      >
-        <View style={styles.profile}>
-          <Icon name="person" size={16} color="gold" />
-        </View>
-      </Pressable>
+      {onLanguage && (
+        <Pressable
+          style={styles.target}
+          onPress={onLanguage}
+          accessibilityRole="button"
+          accessibilityLabel="Change language"
+        >
+          <View style={[styles.outlined, styles.language]}>
+            <AppText variant="captionStrong" color="textGreen">
+              EN / मराठी
+            </AppText>
+          </View>
+        </Pressable>
+      )}
+      {onNotifications && (
+        <Pressable
+          style={[styles.target, styles.bellTarget]}
+          onPress={onNotifications}
+          accessibilityRole="button"
+          accessibilityLabel={
+            hasUnread ? "Notifications, some unread" : "Notifications"
+          }
+        >
+          <View style={[styles.outlined, styles.bell]}>
+            <Icon name="notifications" size={20} />
+            {hasUnread && <View style={styles.dot} />}
+          </View>
+        </Pressable>
+      )}
+      {onProfile && (
+        <Pressable
+          style={[styles.target, styles.profileTarget]}
+          onPress={onProfile}
+          accessibilityRole="button"
+          accessibilityLabel="Profile"
+        >
+          <View style={styles.profile}>
+            <Icon name="person" size={16} color="gold" />
+          </View>
+        </Pressable>
+      )}
     </View>
   );
 }

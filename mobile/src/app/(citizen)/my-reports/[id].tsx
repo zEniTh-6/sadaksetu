@@ -1,0 +1,111 @@
+import { spacing } from "@sadaksetu/tokens";
+import { useLocalSearchParams } from "expo-router";
+import { useCallback } from "react";
+import { StyleSheet, View } from "react-native";
+import { messageOf } from "../../../api/client";
+import { findIssue, type Issue } from "../../../api/issues";
+import {
+  AppText,
+  Card,
+  EmptyState,
+  IssueImage,
+  Message,
+  Screen,
+  ScreenHeader,
+  SectionTitle,
+  StatusPill,
+  Timeline,
+} from "../../../components";
+import { formatDateTime } from "../../../lib/dates";
+import { useLoad } from "../../../lib/useLoad";
+import { buildTimeline } from "../../../report/timeline";
+
+export default function ReportScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const load = useCallback(() => findIssue(id), [id]);
+  const { data: issue, error, isLoading, reload } = useLoad(load);
+  return (
+    <Screen
+      header={<ScreenHeader title="Report" note={issue?.reference} />}
+      isRefreshing={isLoading && issue !== undefined}
+      onRefresh={reload}
+    >
+      <View style={styles.content}>
+        {error !== undefined && issue && (
+          <Message
+            title="The report could not be updated"
+            message={messageOf(error)}
+          />
+        )}
+        {issue && <Details issue={issue} />}
+        {!issue && isLoading && (
+          <EmptyState kind="loading" title="Loading the report" />
+        )}
+        {!issue && !isLoading && (
+          <EmptyState
+            kind="error"
+            title="The report could not be loaded"
+            message={messageOf(error)}
+            actionLabel="Try again"
+            onAction={reload}
+          />
+        )}
+      </View>
+    </Screen>
+  );
+}
+
+function Details({ issue }: { issue: Issue }) {
+  const { closure, supportCount } = issue;
+  return (
+    <>
+      <Card>
+        <View style={styles.section}>
+          <StatusPill status={issue.status} closure={closure?.type} />
+          <IssueImage
+            path={issue.photoUrl}
+            description="Your photo of the road problem"
+            height={220}
+          />
+          <AppText variant="input">{issue.description}</AppText>
+          <AppText variant="meta" color="textMuted">
+            {`Reported ${formatDateTime(issue.createdAt)}`}
+          </AppText>
+          {supportCount > 0 && (
+            <AppText variant="meta" color="textMuted">
+              {supportCount === 1
+                ? "1 other person faces this too"
+                : `${supportCount} other people face this too`}
+            </AppText>
+          )}
+        </View>
+      </Card>
+      {closure && (
+        <Message
+          kind="info"
+          title={
+            closure.type === "REJECTED"
+              ? "Why this report was not accepted"
+              : "This problem was already reported"
+          }
+          message={
+            closure.type === "REJECTED"
+              ? closure.reason
+              : `An SMKC Officer joined your report with an earlier one: ${closure.reason}`
+          }
+        />
+      )}
+      <Card>
+        <View style={styles.section}>
+          <SectionTitle title="Progress" />
+          <Timeline steps={buildTimeline(issue)} />
+        </View>
+      </Card>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { gap: spacing.md, paddingHorizontal: spacing.md },
+  section: { gap: spacing.sm },
+});

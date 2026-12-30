@@ -77,6 +77,7 @@ export const shadows = {
 export const sizes = {
   touchTarget: 48,
   buttonHeight: 40,
+  inputHeight: 48,
   iconSmall: 14,
   icon: 18,
   iconLarge: 24,
@@ -105,6 +106,7 @@ export const typography = {
   wordmark: text("serif", 600, 19, 24, -0.5),
   title: text("serif", 600, 18, 25),
   action: text("sans", 600, 15, 20, -0.4),
+  input: text("sans", 500, 15, 20),
   bodyLarge: text("sans", 500, 13, 20),
   body: text("sans", 500, 12, 19, 0.15),
   meta: text("sans", 500, 12, 16, 0.2),

@@ -2,3 +2,4 @@
 dist/
 assets/
 package-lock.json
+src/map/leafletFiles.ts

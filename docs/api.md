@@ -6,6 +6,15 @@ Requests and responses are JSON, except where noted. Errors look like this:
 { "error": { "message": "Not found" } }
 ```
 
+Errors that an app has to tell apart also have a `code`:
+
+| Code               | Status | Meaning                                                |
+| ------------------ | ------ | ------------------------------------------------------ |
+| `OUTSIDE_CITY`     | 400    | The place of the report is outside the city            |
+| `PHOTO_INVALID`    | 400    | The photo is missing, damaged or not a JPEG or PNG     |
+| `PHOTO_TOO_LARGE`  | 413    | The photo is over the size limit                       |
+| `TOO_MANY_REPORTS` | 429    | The citizen has sent too many reports in the last hour |
+
 Outside production, unexpected errors also include a `stack` field.
 
 ## GET /health
@@ -45,7 +54,7 @@ A user looks like this. `contractorId` is `null` for everyone except contractors
 
 ### POST /auth/register
 
-Creates a citizen. Body: `fullName`, `phone`, `password`. Returns 201 with `user`, or 409 if the number is already registered. It does not log the user in.
+Creates a citizen. Body: `fullName`, `phone`, `password` and `privacyNoticeVersion`, the version of the privacy notice that the person agreed to (now `2027-01`). Its version and the time are stored. Returns 201 with `user`, or 409 if the number is already registered. It does not log the user in.
 
 ### POST /auth/login
 
@@ -91,6 +100,7 @@ Returns 201 with `issue`, or 200 with the issue saved earlier if this citizen al
 ```json
 {
   "id": 1,
+  "reference": "SMKC-000001",
   "status": "REPORTED",
   "description": "Deep pothole near the bus stand",
   "latitude": 16.8524,
@@ -100,6 +110,7 @@ Returns 201 with `issue`, or 200 with the issue saved earlier if this citizen al
   "photoUrl": "/issues/1/photo",
   "thumbnailUrl": "/issues/1/thumbnail",
   "createdAt": "2027-01-04T04:45:10.000Z",
+  "lastUpdateAt": "2027-01-04T04:45:10.000Z",
   "timeline": [
     {
       "status": "REPORTED",
@@ -109,6 +120,8 @@ Returns 201 with `issue`, or 200 with the issue saved earlier if this citizen al
   ]
 }
 ```
+
+`reference` is the number to show to people. `lastUpdateAt` is the time of the last status change or closure.
 
 For a rejected issue or a duplicate, `closure` holds `type` (`REJECTED` or `DUPLICATE`), `reason` and `closedAt`, and `status` stays as it was.
 

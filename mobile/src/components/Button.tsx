@@ -1,4 +1,4 @@
-import { colors, radius, sizes, spacing } from "@sadaksetu/tokens";
+import { colors, radius, sizes } from "@sadaksetu/tokens";
 import type { ColorName, IconName } from "@sadaksetu/tokens";
 import {
   ActivityIndicator,
@@ -48,6 +48,7 @@ interface Props {
   onPress?: () => void;
   kind?: Kind;
   icon?: IconName;
+  size?: "normal" | "large";
   disabled?: boolean;
   loading?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -58,6 +59,7 @@ export function Button({
   onPress,
   kind = "primary",
   icon,
+  size = "normal",
   disabled = false,
   loading = false,
   style,
@@ -77,6 +79,7 @@ export function Button({
         <View
           style={[
             styles.button,
+            size === "large" && styles.large,
             {
               backgroundColor: colors[look.background],
               borderColor: colors[look.border],
@@ -90,7 +93,13 @@ export function Button({
             icon && <Icon name={icon} color={look.icon} />
           )}
           <AppText
-            variant={kind === "secondary" ? "label" : "labelStrong"}
+            variant={
+              size === "large"
+                ? "action"
+                : kind === "secondary"
+                  ? "label"
+                  : "labelStrong"
+            }
             color={look.text}
           >
             {label}
@@ -113,5 +122,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: radius.lg,
   },
+  large: { minHeight: sizes.touchTarget },
   faded: { opacity: 0.6 },
 });
