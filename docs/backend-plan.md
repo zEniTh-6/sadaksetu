@@ -16,11 +16,11 @@ Each part gets its own migrations. Columns that point to a later table are added
 
 ### What is built
 
-The first slice works from end to end: a citizen reports a pothole in the mobile app, the worker checks the report, an Officer accepts it through the API, and the citizen sees the new status. `backend/tests/e2e/firstSlice.test.ts` runs through it.
+The first slice works from end to end: a citizen reports a pothole in the mobile app, the worker checks the report, an Officer accepts it in the web dashboard, and the citizen sees the new status. `backend/tests/e2e/firstSlice.test.ts` runs through it.
 
 - Part 1 of the backend, except site checks (`site_inspections`), raising a flag by hand, answers to an information request, undoing a closure, link suggestions, marking notifications as read, reading the audit log, changing a password, and the AI check itself.
 - In the mobile app, the citizen's screens for sign-in, reporting and My reports. The Inbox does not show notifications yet, and Officers and contractors see a placeholder.
-- In the web dashboard, only the page with the shared components. Until the review screen exists, an Officer can work only through the API.
+- In the web dashboard, sign-in, the review queue and the page of a report with all Officer actions. Admins see a placeholder.
 
 Tables, columns and settings below that belong to other features do not exist yet.
 
@@ -416,6 +416,15 @@ Login limits are 10 logins per 15 minutes and 5 registrations per hour for one n
 
 The API logs an unexpected error with the method, the path, the error code and the place in the code. Messages and queries are left out, because they can hold phone numbers and locations. In development, the response has the full message.
 
+### Sessions in the web dashboard
+
+Officers often share office computers, so the dashboard ends a session in three ways: with the button, after `SESSION_IDLE_MINUTES` (30) without activity in any tab, and when the browser is closed. The first two also end the login in the backend.
+
+- The refresh token is in a cookie with `HttpOnly`, `SameSite=Strict` and, in production, `Secure`. It has no end date, so the browser drops it when it is closed. The access token is only in the memory of the page.
+- A browser that is set to reopen its last tabs can bring the cookie back. The time without activity still counts then, so the login works for the rest of the 30 minutes at most. Turn this browser setting off on shared computers.
+- The dashboard passes requests on to `API_URL` only, and never to an address from the request. It sends the access token and leaves out cookies.
+- The web server passes on `X-Forwarded-For`, so with `TRUST_PROXY_HOPS=1` the login limits count the address of the browser. With 0 they count the web server, and all staff share one limit.
+
 ## 4. Background jobs
 
 A separate worker process (`npm run worker`) polls `jobs` every 5 seconds.
@@ -516,6 +525,7 @@ The rules do not list these, but the code needs a value for them too:
 | Reports per citizen per hour                                | `REPORTS_PER_HOUR`                                | 10                                                            |
 | How far outside the city outline a report is still accepted | `BOUNDARY_MARGIN_M`                               | 500 m                                                         |
 | How long an access token lasts                              | `ACCESS_TOKEN_MINUTES`                            | 15 minutes                                                    |
+| Time without activity before staff are signed out (web)     | `SESSION_IDLE_MINUTES` in `web/.env`              | 30 minutes                                                    |
 | How long a login lasts                                      | `REFRESH_TOKEN_DAYS`                              | 30 days                                                       |
 
 ## 7. Contradictions and gaps in the rules
@@ -553,7 +563,7 @@ These are not built yet and have to be settled before the public uses the app.
 
 19. **Forgot password.** A citizen who forgets the password cannot get back into the account, see 15.
 20. **Saving reports offline.** A report that cannot be sent stays on the screen for another try. It is lost when the app is closed.
-21. **Map tiles.** The app loads its map from the public OpenStreetMap server, which is fine for development only. Production needs tiles that SMKC hosts or approves. Set their address with `MAP_TILE_URL` and `MAP_ATTRIBUTION` in `mobile/.env`.
+21. **Map tiles.** The app loads its map from the public OpenStreetMap server, which is fine for development only. Production needs tiles that SMKC hosts or approves. Set their address with `MAP_TILE_URL` and `MAP_ATTRIBUTION` in `mobile/.env` and `web/.env`.
 22. **How long personal data is kept.** SMKC has not set a period, and the privacy notice says so. SMKC should also approve the text of the notice. When the text changes, give it a new version in `mobile/src/session/privacyNotice.ts` and `backend/src/auth/accountFields.ts`.
 23. **HTTPS.** The app talks to the API over plain HTTP in Expo Go. An installed app needs an `https://` address in `API_URL`.
 

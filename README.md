@@ -2,14 +2,14 @@
 
 Pothole reporting and repair tracking for Sangli-Miraj-Kupwad City Municipal Corporation.
 
-| Folder      | Contents                                                                                           |
-| ----------- | -------------------------------------------------------------------------------------------------- |
-| `backend/`  | Express API, worker, database access, migrations, tests                                            |
-| `web/`      | Dashboard for Officers and Admins, only the shared components so far ([how to run](web/README.md)) |
-| `mobile/`   | App for Citizens, with a placeholder for Contractors and Officers ([how to run](mobile/README.md)) |
-| `packages/` | Colours, text styles and icons shared by both apps                                                 |
-| `ai/`       | Photo checking service (not started)                                                               |
-| `docs/`     | Plans, decisions, [API notes](docs/api.md)                                                         |
+| Folder      | Contents                                                                                                  |
+| ----------- | --------------------------------------------------------------------------------------------------------- |
+| `backend/`  | Express API, worker, database access, migrations, tests                                                   |
+| `web/`      | Dashboard with the review screens for Officers and a placeholder for Admins ([how to run](web/README.md)) |
+| `mobile/`   | App for Citizens, with a placeholder for Contractors and Officers ([how to run](mobile/README.md))        |
+| `packages/` | Colours, text styles and icons shared by both apps                                                        |
+| `ai/`       | Photo checking service (not started)                                                                      |
+| `docs/`     | Plans, decisions, [API notes](docs/api.md)                                                                |
 
 ## Set up the backend
 
@@ -90,7 +90,7 @@ npm run lint
 
 The tests connect as `DB_TEST_USER` and never use the development data.
 
-In `web/`, run `npm run typecheck` and `npm run lint`. In `mobile/`, run `npm test`, `npm run typecheck` and `npm run lint`.
+In `web/` and `mobile/`, run `npm test`, `npm run typecheck` and `npm run lint`.
 
 [docs/backend-plan.md](docs/backend-plan.md) says what is built and what is not.
 
