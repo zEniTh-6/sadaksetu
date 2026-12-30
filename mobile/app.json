@@ -7,7 +7,28 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "web": { "favicon": "./assets/icon.png" },
-    "plugins": ["expo-router", "expo-font"]
+    "web": {
+      "favicon": "./assets/icon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-secure-store",
+      "expo-image",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "SadakSetu uses the camera to take photos of road problems.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "SadakSetu uses your location to place the pin near the road problem."
+        }
+      ]
+    ]
   }
 }

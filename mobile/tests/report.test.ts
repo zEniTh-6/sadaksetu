@@ -1,0 +1,156 @@
+import { ApiError } from "../src/api/client";
+import { sendReport } from "../src/api/issues";
+import {
+  isReady,
+  phoneLocationText,
+  startDraft,
+  withPhoneLocation,
+  type ReadyReport,
+} from "../src/report/draft";
+import { sizeToFit } from "../src/report/preparePhoto";
+import { explainReportError } from "../src/report/problems";
+
+const pin = { latitude: 16.8524, longitude: 74.5815 };
+const found = {
+  state: "found" as const,
+  latitude: 16.8525,
+  longitude: 74.5816,
+  accuracyM: 14.2,
+};
+const report: ReadyReport = {
+  ...startDraft("0f8fad5b-d9cb-469f-a165-70867728950e"),
+  photo: { uri: "file:///photo.jpg", capturedAt: "2027-01-05T06:30:00.000Z" },
+  pin,
+  phoneLocation: found,
+  description: "  Deep pothole ",
+};
+
+describe("sending a report", () => {
+  const fetchMock = jest.fn();
+  const sentForm = (call: number): FormData =>
+    fetchMock.mock.calls[call][1].body;
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    global.fetch = fetchMock;
+  });
+
+  test("uses the same request id when it is tried again", async () => {
+    fetchMock
+      .mockRejectedValueOnce(new TypeError("Network request failed"))
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        json: async () => ({ issue: { reference: "SMKC-000012" } }),
+      });
+
+    await expect(sendReport(report)).rejects.toMatchObject({ status: 0 });
+    await expect(sendReport(report)).resolves.toEqual({
+      reference: "SMKC-000012",
+    });
+
+    expect(sentForm(0).get("client_request_id")).toBe(report.clientRequestId);
+    expect(sentForm(1).get("client_request_id")).toBe(report.clientRequestId);
+  });
+
+  test("sends the pin, the phone location and the times", async () => {
+    fetchMock.mockRejectedValue(new TypeError("Network request failed"));
+
+    await sendReport(report).catch(() => undefined);
+
+    const fields = Object.fromEntries(sentForm(0).entries());
+    expect(fields).toMatchObject({
+      description: "Deep pothole",
+      lat: "16.8524",
+      lng: "74.5815",
+      device_lat: "16.8525",
+      device_lng: "74.5816",
+      device_accuracy_m: "14.2",
+      captured_at: "2027-01-05T06:30:00.000Z",
+      device_time: expect.stringMatching(/Z$/),
+    });
+    expect(fields.photo).toBeInstanceOf(Blob);
+  });
+
+  test("leaves out a phone location that is not known", async () => {
+    fetchMock.mockRejectedValue(new TypeError("Network request failed"));
+
+    await sendReport({ ...report, phoneLocation: { state: "denied" } }).catch(
+      () => undefined,
+    );
+
+    expect([...sentForm(0).keys()].join()).not.toMatch(/device_(lat|lng|acc)/);
+  });
+});
+
+describe("the draft", () => {
+  test("starts the pin at the phone", () => {
+    expect(withPhoneLocation(startDraft("id"), found).pin).toEqual({
+      latitude: found.latitude,
+      longitude: found.longitude,
+    });
+  });
+
+  test("keeps a pin that the person has placed", () => {
+    const draft = withPhoneLocation({ ...startDraft("id"), pin }, found);
+
+    expect(draft.pin).toEqual(pin);
+    expect(draft.phoneLocation).toEqual(found);
+  });
+
+  test("can be sent without a phone location", () => {
+    expect(isReady({ ...report, phoneLocation: { state: "denied" } })).toBe(
+      true,
+    );
+  });
+
+  test.each([
+    ["photo", { photo: undefined }],
+    ["pin", { pin: undefined }],
+    ["description", { description: "  " }],
+  ])("cannot be sent without a %s", (_, change) => {
+    expect(isReady({ ...report, ...change })).toBe(false);
+  });
+
+  test("says how accurate the phone location is", () => {
+    expect(phoneLocationText(found)).toBe(
+      "Your phone location: accurate to 15 m",
+    );
+    expect(phoneLocationText({ state: "denied" })).toMatch(
+      /still place the pin/,
+    );
+  });
+});
+
+describe("a report that was refused", () => {
+  test.each([
+    [400, "OUTSIDE_CITY", /outside the city/, "location"],
+    [413, "PHOTO_TOO_LARGE", /too large/, "photo"],
+    [400, "PHOTO_INVALID", /could not be used/, "photo"],
+    [429, "TOO_MANY_REPORTS", /Too many reports/, undefined],
+  ] as const)("%i %s", (status, code, title, step) => {
+    const problem = explainReportError(new ApiError(status, "Reason.", code));
+
+    expect(problem.title).toMatch(title);
+    expect(problem.fixAt?.step).toBe(step);
+  });
+
+  test("says that the report is kept when there is no connection", () => {
+    expect(explainReportError(new ApiError(0, "Offline.")).message).toMatch(
+      /still here/,
+    );
+  });
+
+  test("shows the message of any other error of the API", () => {
+    expect(explainReportError(new ApiError(400, "Not valid."))).toEqual({
+      title: "The report was not sent",
+      message: "Not valid.",
+    });
+  });
+});
+
+test("makes only large photos smaller, along the longest side", () => {
+  expect(sizeToFit(4000, 3000)).toEqual({ width: 1600 });
+  expect(sizeToFit(3000, 4000)).toEqual({ height: 1600 });
+  expect(sizeToFit(1600, 1200)).toBeUndefined();
+});

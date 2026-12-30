@@ -1,0 +1,68 @@
+export interface Coordinates {
+  latitude: number;
+  longitude: number;
+}
+
+export type PhoneLocation =
+  | { state: "finding" | "denied" | "unavailable" }
+  | ({ state: "found"; accuracyM: number | null } & Coordinates);
+
+export interface ReportPhoto {
+  uri: string;
+  capturedAt: string;
+}
+
+export interface ReportDraft {
+  // Made once per report, so that a retry never creates a second one.
+  clientRequestId: string;
+  photo?: ReportPhoto;
+  pin?: Coordinates;
+  phoneLocation: PhoneLocation;
+  description: string;
+}
+
+export type ReadyReport = ReportDraft & {
+  photo: ReportPhoto;
+  pin: Coordinates;
+};
+
+export const MAX_DESCRIPTION = 1000;
+
+export function startDraft(clientRequestId: string): ReportDraft {
+  return {
+    clientRequestId,
+    phoneLocation: { state: "finding" },
+    description: "",
+  };
+}
+
+export function isReady(draft: ReportDraft): draft is ReadyReport {
+  return Boolean(draft.photo && draft.pin && draft.description.trim());
+}
+
+// The pin starts at the phone, but a pin that the person has placed stays.
+export function withPhoneLocation(
+  draft: ReportDraft,
+  phoneLocation: PhoneLocation,
+): ReportDraft {
+  if (phoneLocation.state !== "found" || draft.pin) {
+    return { ...draft, phoneLocation };
+  }
+  const { latitude, longitude } = phoneLocation;
+  return { ...draft, phoneLocation, pin: { latitude, longitude } };
+}
+
+export function phoneLocationText(location: PhoneLocation): string {
+  switch (location.state) {
+    case "finding":
+      return "Finding your phone location...";
+    case "denied":
+      return "Location is not allowed for this app. You can still place the pin yourself.";
+    case "unavailable":
+      return "Your phone location was not found. You can still place the pin yourself.";
+    case "found":
+      return location.accuracyM === null
+        ? "Your phone location was found"
+        : `Your phone location: accurate to ${Math.ceil(location.accuracyM)} m`;
+  }
+}

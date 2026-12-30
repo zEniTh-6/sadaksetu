@@ -1,22 +1,20 @@
 import { colors, radius, shadows, spacing } from "@sadaksetu/tokens";
+import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import {
   AppText,
-  BottomNav,
   Button,
   Header,
   Icon,
   Illustration,
   Leaves,
-  OfflineBanner,
   PhotoCard,
   Screen,
   Tabs,
-  type NavItem,
   type Tab,
-} from "../components";
-import { placeholderReports } from "../home/placeholderReports";
+} from "../../../components";
+import { placeholderReports } from "../../../home/placeholderReports";
 
 type FeedTab = "near" | "ward" | "fixed" | "mine";
 
@@ -27,44 +25,38 @@ const FEED_TABS: Tab<FeedTab>[] = [
   { key: "mine", label: "My reports" },
 ];
 
-type NavKey = "home" | "map" | "report" | "inbox" | "profile";
-
-const NAV_ITEMS: NavItem<NavKey>[] = [
-  { key: "home", label: "Home", icon: "home" },
-  { key: "map", label: "Map", icon: "explore" },
-  {
-    key: "report",
-    label: "Report a road defect",
-    icon: "addPhoto",
-    isMain: true,
-  },
-  { key: "inbox", label: "Inbox", icon: "inbox", hasUnread: true },
-  { key: "profile", label: "Profile", icon: "accountCircle" },
-];
-
 export default function HomeScreen() {
+  const router = useRouter();
   const [tab, setTab] = useState<FeedTab>("near");
+
+  function selectTab(key: FeedTab) {
+    if (key === "mine") {
+      router.push("/my-reports");
+    } else {
+      setTab(key);
+    }
+  }
+
   return (
     <Screen
-      header={<Header hasUnread />}
-      footer={
-        <BottomNav items={NAV_ITEMS} selected="home" onSelect={() => {}} />
+      header={
+        <Header
+          onNotifications={() => router.navigate("/inbox")}
+          onProfile={() => router.navigate("/profile")}
+        />
       }
     >
       <View style={styles.inset}>
         <Hero />
         <Illustration />
-        <View style={styles.offline}>
-          <OfflineBanner queuedReports={2} />
-        </View>
-        <ReportAction />
+        <ReportAction onPress={() => router.push("/report")} />
       </View>
       <View>
         <Leaves />
         <View style={styles.tabs}>
-          <Tabs tabs={FEED_TABS} selected={tab} onSelect={setTab} />
+          <Tabs tabs={FEED_TABS} selected={tab} onSelect={selectTab} />
         </View>
-        <SortNote />
+        <SampleNote />
         <View style={styles.cards}>
           {placeholderReports.map(({ supportCount, ...report }) => (
             <PhotoCard
@@ -131,10 +123,11 @@ function Hero() {
   );
 }
 
-function ReportAction() {
+function ReportAction({ onPress }: { onPress: () => void }) {
   return (
     <Pressable
       style={styles.report}
+      onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel="Report a road defect"
     >
@@ -158,20 +151,12 @@ function ReportAction() {
   );
 }
 
-function SortNote() {
+function SampleNote() {
   return (
-    <View style={styles.sort}>
-      <View style={styles.sortText}>
-        <AppText variant="meta" color="textMuted">
-          Sorted by proximity & verified dispatch
-        </AppText>
-      </View>
-      <View style={styles.sortDot} />
-      <View style={styles.division}>
-        <AppText variant="meta" color="textGreen">
-          Sangli Central Division
-        </AppText>
-      </View>
+    <View style={styles.note}>
+      <AppText variant="meta" color="textMuted">
+        These are sample reports. The list of real ones comes later.
+      </AppText>
     </View>
   );
 }
@@ -216,8 +201,8 @@ const styles = StyleSheet.create({
     marginBottom: 7,
   },
   heroNote: { width: 270, marginTop: 6 },
-  offline: { marginTop: 18, marginBottom: 15 },
   report: {
+    marginTop: 18,
     minHeight: 76,
     flexDirection: "row",
     alignItems: "center",
@@ -247,22 +232,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
   },
   tabs: { marginTop: 19 },
-  sort: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 4,
-    marginBottom: 15,
-    marginHorizontal: 27,
-  },
-  sortText: { flex: 1, paddingRight: 40 },
-  sortDot: {
-    width: 7,
-    height: 7,
-    borderRadius: radius.full,
-    backgroundColor: colors.textGreen,
-  },
-  division: { width: 90 },
+  note: { marginTop: 4, marginBottom: 15, marginHorizontal: 27 },
   cards: { gap: spacing.md, paddingHorizontal: spacing.md },
   action: { flex: 1 },
   footer: { gap: 5, marginTop: 23, paddingHorizontal: spacing.md },

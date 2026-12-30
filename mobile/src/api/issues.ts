@@ -1,0 +1,88 @@
+import type { ClosureType, IssueStatus } from "@sadaksetu/tokens";
+import { File } from "expo-file-system";
+import type { ReadyReport } from "../report/draft";
+import { callApi } from "./client";
+
+export interface StatusChange {
+  status: IssueStatus;
+  reason: string | null;
+  changedAt: string;
+}
+
+export interface IssueSummary {
+  id: number;
+  reference: string;
+  status: IssueStatus;
+  description: string;
+  supportCount: number;
+  closure: { type: ClosureType; reason: string; closedAt: string } | null;
+  photoUrl: string;
+  thumbnailUrl: string;
+  createdAt: string;
+  lastUpdateAt: string;
+}
+
+export interface Issue extends IssueSummary {
+  timeline: StatusChange[];
+}
+
+export interface NearbyIssue {
+  id: number;
+  distanceM: number;
+  status: IssueStatus;
+  thumbnailUrl: string;
+  createdAt: string;
+}
+
+export async function findMyIssues(): Promise<IssueSummary[]> {
+  const { issues } = await callApi<{ issues: IssueSummary[] }>("/issues/mine");
+  return issues;
+}
+
+export async function findIssue(id: string): Promise<Issue> {
+  const { issue } = await callApi<{ issue: Issue }>(`/issues/${id}`);
+  return issue;
+}
+
+export async function findNearbyIssues(pin: {
+  latitude: number;
+  longitude: number;
+}): Promise<NearbyIssue[]> {
+  const { issues } = await callApi<{ issues: NearbyIssue[] }>(
+    `/issues/nearby?lat=${pin.latitude}&lng=${pin.longitude}`,
+  );
+  return issues;
+}
+
+export async function supportIssue(id: number): Promise<void> {
+  await callApi(`/issues/${id}/support`, { method: "POST" });
+}
+
+export async function sendReport(report: ReadyReport): Promise<Issue> {
+  const { issue } = await callApi<{ issue: Issue }>("/issues", {
+    method: "POST",
+    form: reportForm(report),
+  });
+  return issue;
+}
+
+function reportForm(report: ReadyReport): FormData {
+  const { phoneLocation } = report;
+  const form = new FormData();
+  form.append("client_request_id", report.clientRequestId);
+  form.append("description", report.description.trim());
+  form.append("lat", String(report.pin.latitude));
+  form.append("lng", String(report.pin.longitude));
+  form.append("captured_at", report.photo.capturedAt);
+  form.append("device_time", new Date().toISOString());
+  if (phoneLocation.state === "found") {
+    form.append("device_lat", String(phoneLocation.latitude));
+    form.append("device_lng", String(phoneLocation.longitude));
+    if (phoneLocation.accuracyM !== null) {
+      form.append("device_accuracy_m", String(phoneLocation.accuracyM));
+    }
+  }
+  // Expo's fetch cannot send the { uri, name, type } objects of React Native.
+  form.append("photo", new File(report.photo.uri));
+  return form;
+}

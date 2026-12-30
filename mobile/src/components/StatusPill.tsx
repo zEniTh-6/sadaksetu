@@ -1,11 +1,18 @@
-import { colors, radius, statusPills } from "@sadaksetu/tokens";
-import type { IssueStatus } from "@sadaksetu/tokens";
+import { closurePills, colors, radius, statusPills } from "@sadaksetu/tokens";
+import type { ClosureType, IssueStatus } from "@sadaksetu/tokens";
 import { StyleSheet, View } from "react-native";
 import { AppText } from "./AppText";
 import { Icon } from "./Icon";
 
-export function StatusPill({ status }: { status: IssueStatus }) {
-  const { label, background, border, text, icon } = statusPills[status];
+interface Props {
+  status: IssueStatus;
+  closure?: ClosureType;
+}
+
+export function StatusPill({ status, closure }: Props) {
+  const { label, background, border, text, icon } = closure
+    ? closurePills[closure]
+    : statusPills[status];
   return (
     <View
       style={[

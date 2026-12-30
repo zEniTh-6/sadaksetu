@@ -1,0 +1,60 @@
+import { colors, radius } from "@sadaksetu/tokens";
+import { Image } from "expo-image";
+import { useRef } from "react";
+import { StyleSheet, View } from "react-native";
+import { renewAccessToken } from "../api/client";
+import { config } from "../config";
+import { useSession } from "../session/session";
+
+interface Props {
+  path: string;
+  description: string;
+  width?: number;
+  height: number;
+}
+
+export function IssueImage({ path, description, width, height }: Props) {
+  const session = useSession();
+  const hasRenewed = useRef(false);
+
+  // The login may have expired since the last request. A new one changes the
+  // session, and the image loads again.
+  function handleError() {
+    if (!hasRenewed.current) {
+      hasRenewed.current = true;
+      renewAccessToken().catch(() => undefined);
+    }
+  }
+
+  return (
+    <View style={[styles.frame, { width, height }]}>
+      {session && (
+        <Image
+          source={{
+            uri: config.apiUrl + path,
+            headers: { Authorization: `Bearer ${session.accessToken}` },
+            cacheKey: `${session.user.id}${path}`,
+          }}
+          // Reports are private, so their photos are not kept on the phone.
+          cachePolicy="memory"
+          contentFit="cover"
+          style={styles.image}
+          accessibilityLabel={description}
+          onLoad={() => {
+            hasRenewed.current = false;
+          }}
+          onError={handleError}
+        />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  frame: {
+    overflow: "hidden",
+    backgroundColor: colors.greenPale,
+    borderRadius: radius.lg,
+  },
+  image: { width: "100%", height: "100%" },
+});
