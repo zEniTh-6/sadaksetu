@@ -218,12 +218,12 @@ describe("POST /auth/login", () => {
 
 describe("POST /auth/refresh and /auth/logout", () => {
   test("gives a new access token", async () => {
-    const { refreshToken } = await createAndLogin(app, citizen);
+    const { refreshToken, user } = await createAndLogin(app, citizen);
 
     const response = await post("/auth/refresh", { refreshToken });
 
     expect(response.status).toBe(200);
-    expect(response.body).toEqual({ accessToken: expect.any(String) });
+    expect(response.body).toEqual({ accessToken: expect.any(String), user });
   });
 
   test("stores only a hash of the refresh token", async () => {

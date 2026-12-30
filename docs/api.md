@@ -62,7 +62,7 @@ Body: `phone`, `password`. Returns `accessToken`, `refreshToken` and `user`.
 
 ### POST /auth/refresh
 
-Body: `refreshToken`. Returns a new `accessToken`. The refresh token stays the same and lasts 30 days from login.
+Body: `refreshToken`. Returns a new `accessToken` and `user`. The refresh token stays the same and lasts 30 days from login.
 
 ### POST /auth/logout
 

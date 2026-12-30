@@ -149,7 +149,7 @@ function refresh(auth: AuthConfig): RequestHandler {
     if (!user.isActive) {
       throw new HttpError(403, "This account is disabled");
     }
-    res.json({ accessToken: createAccessToken(user.id, auth) });
+    res.json({ accessToken: createAccessToken(user.id, auth), user });
   };
 }
 
