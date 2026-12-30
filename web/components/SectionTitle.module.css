@@ -1,0 +1,18 @@
+.section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.title {
+  color: var(--color-text-dark);
+  font: var(--text-title);
+  letter-spacing: var(--tracking-title);
+}
+
+.note {
+  color: var(--color-text-muted);
+  font: var(--text-meta);
+  letter-spacing: var(--tracking-meta);
+}

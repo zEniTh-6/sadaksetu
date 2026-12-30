@@ -1,0 +1,37 @@
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  font: var(--text-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.tab svg {
+  color: var(--color-text-green);
+}
+
+.tab:hover {
+  border-color: var(--color-green-pill-border);
+}
+
+.tab[aria-pressed="true"] {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+  font: var(--text-label-strong);
+}
+
+.tab[aria-pressed="true"] svg {
+  color: var(--color-gold);
+}
