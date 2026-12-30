@@ -1,12 +1,18 @@
 import oracledb, { type Connection } from "oracledb";
 import { idList, query, queryOn } from "./pool";
 
-export type SystemFlag = "VALIDATION_PENDING" | "OUTSIDE_BOUNDARY";
+export type SystemFlag =
+  | "VALIDATION_PENDING"
+  | "OUTSIDE_BOUNDARY"
+  | "LOCATION_MISMATCH"
+  | "PHOTO_REUSED"
+  | "SUSPICIOUS";
 
 export interface OpenFlag {
   id: number;
   type: string;
   reason: string;
+  relatedIssueId: number | null;
   raisedAt: Date;
   confirmation: { reason: string; confirmedAt: Date } | null;
 }
@@ -16,13 +22,15 @@ interface FlagRow {
   ISSUE_ID: number;
   FLAG_TYPE: string;
   REASON: string;
+  RELATED_ISSUE_ID: number | null;
   CREATED_AT: Date;
   CONFIRMED_AT: Date | null;
   CONFIRM_REASON: string | null;
 }
 
 const SELECT_OPEN_FLAGS = `
-  SELECT id, issue_id, flag_type, reason, created_at, confirmed_at, confirm_reason
+  SELECT id, issue_id, flag_type, reason, related_issue_id, created_at,
+         confirmed_at, confirm_reason
   FROM issue_flags
   WHERE cleared_at IS NULL`;
 
@@ -31,6 +39,7 @@ function toOpenFlag(row: FlagRow): OpenFlag {
     id: row.ID,
     type: row.FLAG_TYPE,
     reason: row.REASON,
+    relatedIssueId: row.RELATED_ISSUE_ID,
     raisedAt: row.CREATED_AT,
     confirmation: row.CONFIRMED_AT && {
       reason: row.CONFIRM_REASON!,
@@ -44,20 +53,41 @@ export async function insertSystemFlag(
   issueId: number,
   type: SystemFlag,
   reason: string,
+  relatedIssueId?: number,
 ): Promise<number> {
   const result = await connection.execute<{ id: number[] }>(
-    `INSERT INTO issue_flags (issue_id, flag_type, raised_source, reason, created_at)
-     VALUES (:issue_id, :flag_type, 'SYSTEM', :reason,
+    `INSERT INTO issue_flags (issue_id, flag_type, raised_source, reason,
+                              related_issue_id, created_at)
+     VALUES (:issue_id, :flag_type, 'SYSTEM', :reason, :related_issue_id,
              SYSTIMESTAMP AT TIME ZONE 'UTC')
      RETURNING id INTO :id`,
     {
       issue_id: issueId,
       flag_type: type,
       reason,
+      related_issue_id: {
+        val: relatedIssueId ?? null,
+        type: oracledb.NUMBER,
+      },
       id: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
     },
   );
   return result.outBinds!.id[0];
+}
+
+export async function hasSystemFlag(
+  connection: Connection,
+  issueId: number,
+  type: SystemFlag,
+): Promise<boolean> {
+  const rows = await queryOn(
+    connection,
+    `SELECT id FROM issue_flags
+     WHERE issue_id = :issue_id AND flag_type = :flag_type
+       AND raised_source = 'SYSTEM'`,
+    { issue_id: issueId, flag_type: type },
+  );
+  return rows.length > 0;
 }
 
 // Does nothing when the issue already has an open flag of this type.

@@ -2,7 +2,6 @@ import type { Connection } from "oracledb";
 import type { ReportConfig } from "../config";
 import { insertAuditEntry } from "../db/auditLog";
 import { findEntityByRequestId, insertRequestId } from "../db/idempotencyKeys";
-import { insertSystemFlag, type SystemFlag } from "../db/issueFlags";
 import { insertReportPhoto } from "../db/issuePhotos";
 import {
   countReportsInLastHour,
@@ -17,6 +16,7 @@ import { FIRST_STATUS } from "../domain/issueStatus";
 import { HttpError } from "../errors";
 import { checkPhoto, type CheckedPhoto } from "./photo";
 import type { ReportForm } from "./reportForm";
+import { raiseSystemFlag } from "./systemFlags";
 
 export interface ReportResult {
   issueId: number;
@@ -78,15 +78,16 @@ export async function submitReport(
       form,
       photo,
       receivedAt,
+      config.jobMaxAttempts,
     );
-    await raiseFlag(
+    await raiseSystemFlag(
       connection,
       issueId,
       "VALIDATION_PENDING",
       "The photo has not been checked yet",
     );
     if (metresOutside > 0) {
-      await raiseFlag(
+      await raiseSystemFlag(
         connection,
         issueId,
         "OUTSIDE_BOUNDARY",
@@ -117,6 +118,7 @@ async function saveReport(
   form: ReportForm,
   photo: CheckedPhoto,
   receivedAt: Date,
+  jobMaxAttempts: number,
 ): Promise<number> {
   const issueId = await insertIssue(connection, {
     reporterId: citizen.id,
@@ -148,8 +150,10 @@ async function saveReport(
     "ISSUE",
     issueId,
   );
-  await insertJob(connection, "AI_CHECK_PHOTO", photoId);
-  await insertJob(connection, "FIND_RELATED", issueId);
+  await insertJob(connection, "LOCATION_CHECK", photoId, jobMaxAttempts);
+  await insertJob(connection, "PHOTO_HASH_CHECK", photoId, jobMaxAttempts);
+  await insertJob(connection, "AI_CHECK", photoId, jobMaxAttempts);
+  await insertJob(connection, "FIND_RELATED", issueId, jobMaxAttempts);
   await insertAuditEntry(connection, {
     actor: citizen,
     action: "ISSUE_REPORTED",
@@ -160,21 +164,4 @@ async function saveReport(
     evidenceRefs: `photo:${photoId}`,
   });
   return issueId;
-}
-
-async function raiseFlag(
-  connection: Connection,
-  issueId: number,
-  type: SystemFlag,
-  reason: string,
-): Promise<void> {
-  const flagId = await insertSystemFlag(connection, issueId, type, reason);
-  await insertAuditEntry(connection, {
-    action: "FLAG_RAISED",
-    entityType: "ISSUE_FLAG",
-    entityId: flagId,
-    issueId,
-    newValue: type,
-    reason,
-  });
 }

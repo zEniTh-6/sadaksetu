@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { z } from "zod";
+import type { LocationCheckConfig } from "./domain/locationCheck";
 
 const port = z.coerce.number().int().min(1).max(65535);
 
@@ -19,6 +20,10 @@ const envSchema = z.object({
   REPORTS_PER_HOUR: z.coerce.number().int().positive().default(10),
   DUPLICATE_RADIUS_M: z.coerce.number().positive().max(1000).default(50),
   BOUNDARY_MARGIN_M: z.coerce.number().min(0).default(500),
+  JOB_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(5),
+  LOCATION_MISMATCH_M: z.coerce.number().positive().default(100),
+  LOCATION_ACCURACY_FACTOR: z.coerce.number().min(0).default(1.5),
+  GOOD_ACCURACY_M: z.coerce.number().min(0).default(50),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
 });
 
@@ -39,6 +44,7 @@ export interface ReportConfig {
   reportsPerHour: number;
   duplicateRadiusM: number;
   boundaryMarginM: number;
+  jobMaxAttempts: number;
 }
 
 export interface Config {
@@ -47,6 +53,7 @@ export interface Config {
   trustProxyHops: number;
   auth: AuthConfig;
   reports: ReportConfig;
+  locationCheck: LocationCheckConfig;
   db: DbConfig;
 }
 
@@ -84,6 +91,12 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       reportsPerHour: values.REPORTS_PER_HOUR,
       duplicateRadiusM: values.DUPLICATE_RADIUS_M,
       boundaryMarginM: values.BOUNDARY_MARGIN_M,
+      jobMaxAttempts: values.JOB_MAX_ATTEMPTS,
+    },
+    locationCheck: {
+      mismatchM: values.LOCATION_MISMATCH_M,
+      accuracyFactor: values.LOCATION_ACCURACY_FACTOR,
+      goodAccuracyM: values.GOOD_ACCURACY_M,
     },
     db: {
       user: values.DB_USER,
