@@ -4,7 +4,7 @@ Pothole reporting and repair tracking for Sangli-Miraj-Kupwad City Municipal Cor
 
 | Folder     | Contents                                                 |
 | ---------- | -------------------------------------------------------- |
-| `backend/` | Express API, database access, migrations, tests          |
+| `backend/` | Express API, worker, database access, migrations, tests  |
 | `web/`     | Dashboard for Officers and Admins (not started)          |
 | `mobile/`  | App for Citizens, Contractors and Officers (not started) |
 | `ai/`      | Photo checking service (not started)                     |
@@ -69,6 +69,12 @@ You need Node.js 24 and Oracle XE running on your machine. The commands are for 
 
    It should show `ok` as `True` and `database` as `up`.
 
+6. In another window, start the worker. It checks new reports in the background, and reports are accepted without it too.
+
+   ```powershell
+   npm run worker
+   ```
+
 ## Test
 
 From `backend/`:
@@ -88,5 +94,7 @@ npm run build
 node dist/migrate.js
 npm start
 ```
+
+Start the worker as a second process with `node dist/worker.js`.
 
 Set `NODE_ENV=production` so that error responses leave out internal details. If the API runs behind a reverse proxy such as IIS, set `TRUST_PROXY_HOPS=1`.

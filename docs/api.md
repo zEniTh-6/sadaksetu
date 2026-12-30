@@ -124,7 +124,7 @@ Citizen only. Returns `issues`, newest first, without `timeline`.
 
 ### GET /issues/:id
 
-The reporter, an Officer or an Admin. Returns `issue`. Officers and Admins also get `reporter`, `photo` (times and phone location) and the open `flags`.
+The reporter, an Officer or an Admin. Returns `issue`. Officers and Admins also get `reporter`, `photo` (times and phone location) and the open `flags`. A flag has `id`, `type`, `reason`, `raisedAt`, `confirmation` and `relatedIssueId`, which is the issue with the same photo for `PHOTO_REUSED`.
 
 ### GET /issues/:id/photo
 

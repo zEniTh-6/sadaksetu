@@ -112,6 +112,7 @@ issue_flags
   raised_source      VARCHAR2(10) : USER, AI, SYSTEM
   raised_by          NUMBER(12) null -> users
   reason             VARCHAR2(1000 CHAR)
+  related_issue_id   NUMBER(12) null -> issues
   cleared_source     VARCHAR2(10) null : USER, SYSTEM
   cleared_by         NUMBER(12) null -> users
   cleared_at         TSTZ null
@@ -403,27 +404,29 @@ Login limits are 10 logins per 15 minutes and 5 registrations per hour for one n
 
 A separate worker process (`npm run worker`) polls `jobs` every 5 seconds.
 
-| Job type          | Created by                      | What it does                                                                            | Max attempts |
-| ----------------- | ------------------------------- | --------------------------------------------------------------------------------------- | ------------ |
-| `AI_CHECK_PHOTO`  | New report or repair submission | Sends one photo to the AI service, then raises `AI_INVALID` or `AI_UNCERTAIN` if needed | 20           |
-| `FIND_RELATED`    | New report                      | Looks for nearby issues and stores link suggestions                                     | 5            |
-| `CHECK_DEADLINES` | Worker, hourly                  | Alerts staff about overdue jobs                                                         | 3            |
-| `CHECK_PROGRESS`  | Worker, daily                   | Alerts staff about jobs without a photo that day                                        | 3            |
-| `DELETE_OLD_ROWS` | Worker, daily                   | Deletes finished jobs, idempotency keys and expired refresh tokens older than 30 days   | 3            |
+| Job type           | Created by                      | What it does                                                                                    | State         |
+| ------------------ | ------------------------------- | ----------------------------------------------------------------------------------------------- | ------------- |
+| `LOCATION_CHECK`   | New report                      | Compares the chosen place with the phone location. Raises `LOCATION_MISMATCH` and `SUSPICIOUS`. | built         |
+| `PHOTO_HASH_CHECK` | New report                      | Raises `PHOTO_REUSED` if an earlier report from any account has exactly the same photo          | built         |
+| `AI_CHECK`         | New report or repair submission | Sends one photo to the AI service, then raises `AI_INVALID` or `AI_UNCERTAIN` if needed         | placeholder   |
+| `FIND_RELATED`     | New report                      | Looks for nearby issues and stores link suggestions                                             | queued, later |
+| `CHECK_DEADLINES`  | Worker, hourly                  | Alerts staff about overdue jobs                                                                 | later         |
+| `CHECK_PROGRESS`   | Worker, daily                   | Alerts staff about jobs without a photo that day                                                | later         |
+| `DELETE_OLD_ROWS`  | Worker, daily                   | Deletes finished jobs, idempotency keys and expired refresh tokens older than 30 days           | later         |
 
 Scheduled jobs use a `dedupe_key` such as `CHECK_DEADLINES:2027-01-04T10`, so each run is created only once.
 
-**Taking a job.** Oracle does not allow `FETCH FIRST` together with `FOR UPDATE`, so the worker reads the next due id and then claims it:
+The worker takes only job types it has a handler for, so the others stay queued. For the photo jobs, `entity_id` is the photo id.
 
-```sql
-UPDATE jobs
-SET state = 'RUNNING', attempts = attempts + 1, locked_until = :lease_end
-WHERE id = :id AND state = 'QUEUED'
-```
+**Taking a job.** The worker selects the next due job with `FOR UPDATE SKIP LOCKED` and marks it `RUNNING` in a short transaction. A second worker skips the locked row instead of waiting for it. Oracle does not allow `FETCH FIRST` together with `FOR UPDATE`, so the worker opens a cursor and fetches one row.
 
-If no row was updated, another worker took it. The lease is 5 minutes. A `RUNNING` job past `locked_until` belonged to a crashed worker and goes back to `QUEUED`, or to `FAILED` if it has no attempts left. A job can therefore run twice, so every handler must be safe to repeat.
+**Finishing a job.** What a handler changes and the `DONE` state are saved in one transaction, so a job never counts twice. The lease is 5 minutes. A `RUNNING` job past `locked_until` belonged to a crashed worker and is taken again, or marked `FAILED` if it has no attempts left. A worker that comes back after its lease has passed to another one saves nothing.
 
-**Retries.** After failure number `n`, the job waits `2^(n-1)` minutes, up to 6 hours. For AI jobs, 20 attempts cover about 68 hours, which is enough for a weekend outage. After the last attempt the job is `FAILED` and is kept for staff to look at. `last_error` holds an error code and no personal data.
+**Retries.** After failure number `n`, the job waits `2^(n-1)` minutes, up to 6 hours. After `JOB_MAX_ATTEMPTS` it is `FAILED` and is kept for staff to look at. The issue is not affected. `last_error` and the log hold an error code and the place in the code, and no personal data.
+
+**Location check.** The report is flagged when the distance is more than `LOCATION_MISMATCH_M` and also more than `LOCATION_ACCURACY_FACTOR` times the reported accuracy. If the accuracy is `GOOD_ACCURACY_M` or better, it is `SUSPICIOUS` as well. No phone location raises nothing. If the phone sent a location without an accuracy, only `LOCATION_MISMATCH` is possible.
+
+A check raises its flag once per issue. If a person cleared the flag, it stays cleared.
 
 **When the AI service fails:**
 
@@ -432,7 +435,7 @@ If no row was updated, another worker took it. The lease is 5 minutes. A `RUNNIN
 3. If it fails or takes longer than 30 seconds, the job is retried. The flag is already there, so there is nothing else to do.
 4. If every attempt fails, the flag stays open. An Officer can review the issue and clear the flag at any time, because flags never block.
 
-The AI job never touches `issues.status`. Until the AI service exists, `AI_SERVICE_URL` is empty and the worker leaves AI jobs queued without using up attempts.
+The AI job never touches `issues.status`. The AI service does not exist yet, so `AI_CHECK` only makes sure that `VALIDATION_PENDING` was raised, and ends as `DONE`. When the service is added, reports that still have the flag need a new `AI_CHECK` job, and this job type needs about 20 attempts to get through a weekend outage.
 
 ## 5. Nearby search
 
@@ -486,15 +489,17 @@ SMKC has not decided these, so we use the defaults below. All of them are enviro
 
 The rules do not list these, but the code needs a value for them too:
 
-| Decision                                                    | Variable                 | Default                                     |
-| ----------------------------------------------------------- | ------------------------ | ------------------------------------------- |
-| How far back to look for a recurrence                       | `RECURRENCE_WINDOW_DAYS` | 180 days                                    |
-| When a GPS difference raises a flag                         | `LOCATION_MISMATCH_M`    | 100 m beyond the accuracy the phone reports |
-| Photo size limit                                            | `MAX_PHOTO_MB`           | 5 MB, JPEG or PNG, one per report           |
-| Reports per citizen per hour                                | `REPORTS_PER_HOUR`       | 10                                          |
-| How far outside the city outline a report is still accepted | `BOUNDARY_MARGIN_M`      | 500 m                                       |
-| How long an access token lasts                              | `ACCESS_TOKEN_MINUTES`   | 15 minutes                                  |
-| How long a login lasts                                      | `REFRESH_TOKEN_DAYS`     | 30 days                                     |
+| Decision                                                    | Variable                                          | Default                                                       |
+| ----------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------- |
+| How far back to look for a recurrence                       | `RECURRENCE_WINDOW_DAYS`                          | 180 days                                                      |
+| When a GPS difference raises a flag                         | `LOCATION_MISMATCH_M`, `LOCATION_ACCURACY_FACTOR` | More than 100 m and more than 1.5 times the reported accuracy |
+| Accuracy that makes a GPS difference suspicious             | `GOOD_ACCURACY_M`                                 | 50 m or better                                                |
+| Attempts before a job is FAILED                             | `JOB_MAX_ATTEMPTS`                                | 5                                                             |
+| Photo size limit                                            | `MAX_PHOTO_MB`                                    | 5 MB, JPEG or PNG, one per report                             |
+| Reports per citizen per hour                                | `REPORTS_PER_HOUR`                                | 10                                                            |
+| How far outside the city outline a report is still accepted | `BOUNDARY_MARGIN_M`                               | 500 m                                                         |
+| How long an access token lasts                              | `ACCESS_TOKEN_MINUTES`                            | 15 minutes                                                    |
+| How long a login lasts                                      | `REFRESH_TOKEN_DAYS`                              | 30 days                                                       |
 
 ## 7. Contradictions and gaps in the rules
 
