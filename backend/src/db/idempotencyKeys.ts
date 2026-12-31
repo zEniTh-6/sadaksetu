@@ -1,7 +1,8 @@
 import type { Connection } from "oracledb";
 import { queryOn } from "./pool";
 
-type EntityType = "ISSUE" | "INFO_REQUEST";
+type EntityType =
+  "ISSUE" | "INFO_REQUEST" | "PROGRESS_UPDATE" | "REPAIR_SUBMISSION";
 
 export async function findEntityByRequestId(
   connection: Connection,
@@ -22,6 +23,20 @@ export async function findEntityByRequestId(
     },
   );
   return row?.ENTITY_ID;
+}
+
+export async function isRequestIdUsed(
+  connection: Connection,
+  userId: number,
+  clientRequestId: string,
+): Promise<boolean> {
+  const rows = await queryOn(
+    connection,
+    `SELECT id FROM idempotency_keys
+     WHERE user_id = :user_id AND client_request_id = :client_request_id`,
+    { user_id: userId, client_request_id: clientRequestId },
+  );
+  return rows.length > 0;
 }
 
 export async function insertRequestId(

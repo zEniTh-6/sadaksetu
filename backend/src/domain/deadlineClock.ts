@@ -10,21 +10,48 @@ import {
 export type DeadlineEventType =
   "STARTED" | "PAUSED" | "RESUMED" | "EXTENDED" | "SHORTENED";
 
+// A repair submission that waits for the Officer pauses the clock, and so can an
+// Officer. Both can be true at the same time.
+export type PauseCause = "OFFICER" | "SUBMISSION";
+
 export interface DeadlineEvent {
   type: DeadlineEventType;
   at: Date;
   // The deadline after this event. It lasts until the end of the day.
   deadline: Day;
   reason: string | null;
+  // Only for PAUSED and RESUMED.
+  pauseCause: PauseCause | null;
 }
 
 export interface ClockReading {
   deadline: Day;
   isPaused: boolean;
+  pausedBy: PauseCause[];
   // Working days left after today. While the clock is paused, after the day of
   // the pause. Negative if the deadline has passed.
   remainingDays: number;
   isOverdue: boolean;
+}
+
+interface Pause {
+  since: Date;
+  causes: PauseCause[];
+}
+
+// The clock runs again when the last cause has ended.
+export function currentPause(events: DeadlineEvent[]): Pause | null {
+  let causes: PauseCause[] = [];
+  let since: Date | undefined;
+  for (const { type, at, pauseCause } of events) {
+    if (type === "PAUSED") {
+      since = causes.length === 0 ? at : since;
+      causes = [...causes, pauseCause!];
+    } else if (type === "RESUMED") {
+      causes = causes.filter((cause) => cause !== pauseCause);
+    }
+  }
+  return since && causes.length > 0 ? { since, causes } : null;
 }
 
 // The events are in the order in which they happened, the first one is STARTED.
@@ -34,15 +61,40 @@ export function readClock(
   priority: Priority,
   calendar: WorkCalendar,
 ): ClockReading {
-  const last = events.findLast((event) => event.at <= time) ?? events[0];
-  const isPaused = last.type === "PAUSED";
-  const day = dayInCity(isPaused ? last.at : time);
+  const past = events.filter((event) => event.at <= time);
+  const last = past.at(-1) ?? events[0];
+  const pause = currentPause(past);
+  const day = dayInCity(pause?.since ?? time);
   return {
     deadline: last.deadline,
-    isPaused,
+    isPaused: pause !== null,
+    pausedBy: pause?.causes ?? [],
     remainingDays: countWorkingDays(day, last.deadline, priority, calendar),
     isOverdue: day > last.deadline,
   };
+}
+
+// The deadline after one cause of the pause has ended. It stays as it is while
+// there is another one.
+export function deadlineAfterResume(
+  events: DeadlineEvent[],
+  cause: PauseCause,
+  time: Date,
+  priority: Priority,
+  calendar: WorkCalendar,
+): Day | null {
+  const { deadline } = events.at(-1)!;
+  const pause = currentPause(events);
+  if (!pause || pause.causes.some((other) => other !== cause)) {
+    return deadline;
+  }
+  return deadlineAfterPause(
+    deadline,
+    dayInCity(pause.since),
+    dayInCity(time),
+    priority,
+    calendar,
+  );
 }
 
 // The deadline moves by the working days of the pause. A job that was in time

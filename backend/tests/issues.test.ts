@@ -389,7 +389,7 @@ describe("POST /issues", () => {
     jest.spyOn(console, "error").mockImplementation();
     const fields = reportFields();
     const failing = jest
-      .spyOn(issuePhotos, "insertReportPhoto")
+      .spyOn(issuePhotos, "insertPhoto")
       .mockImplementation(async (connection) => {
         const inserted = await connection.execute("SELECT id FROM issues");
         expect(inserted.rows).toHaveLength(1);

@@ -51,6 +51,8 @@ const envSchema = z
     SLA_WORKING_DAYS_HIGH: workingDays.default(2),
     SLA_WORKING_DAYS_NORMAL: workingDays.default(7),
     SLA_WORKING_DAYS_LOW: workingDays.default(15),
+    PROGRESS_CHECK_HOUR: z.coerce.number().int().min(0).max(23).default(20),
+    MAX_REPAIR_PHOTOS: z.coerce.number().int().min(1).max(10).default(5),
     WEEKLY_DAYS_OFF: weekdayList.prefault("SUNDAY"),
     PRIORITY_NAME_HIGH: priorityName.default("High"),
     PRIORITY_NAME_NORMAL: priorityName.default("Normal"),
@@ -109,6 +111,12 @@ export interface DeadlineConfig {
   weeklyDaysOff: Weekday[];
 }
 
+export interface ContractorConfig {
+  // The hour in India when the worker looks for missed progress photos.
+  progressCheckHour: number;
+  maxRepairPhotos: number;
+}
+
 export interface Config {
   isProduction: boolean;
   port: number;
@@ -118,6 +126,7 @@ export interface Config {
   locationCheck: LocationCheckConfig;
   priority: PriorityConfig;
   deadlines: DeadlineConfig;
+  contractor: ContractorConfig;
   db: DbConfig;
 }
 
@@ -191,6 +200,10 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
         LOW: values.SLA_WORKING_DAYS_LOW,
       },
       weeklyDaysOff: values.WEEKLY_DAYS_OFF,
+    },
+    contractor: {
+      progressCheckHour: values.PROGRESS_CHECK_HOUR,
+      maxRepairPhotos: values.MAX_REPAIR_PHOTOS,
     },
     db: {
       user: values.DB_USER,

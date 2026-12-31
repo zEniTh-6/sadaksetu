@@ -17,19 +17,45 @@ export interface CheckedPhoto {
 }
 
 export function uploadPhoto(maxBytes: number): RequestHandler {
-  const upload = multer({
-    storage: multer.memoryStorage(),
-    limits: { fileSize: maxBytes, files: 1, fields: 20, fieldSize: 10_000 },
-  }).single("photo");
+  return handleUpload(
+    createUpload(maxBytes, 1).single("photo"),
+    maxBytes,
+    "Send one photo and only the listed fields.",
+  );
+}
 
+export function uploadPhotos(maxBytes: number, maxPhotos: number) {
+  return handleUpload(
+    createUpload(maxBytes, maxPhotos).array("photos"),
+    maxBytes,
+    `Send up to ${maxPhotos} photos and only the listed fields.`,
+  );
+}
+
+function createUpload(maxBytes: number, files: number) {
+  return multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: maxBytes, files, fields: 20, fieldSize: 10_000 },
+  });
+}
+
+function handleUpload(
+  upload: RequestHandler,
+  maxBytes: number,
+  wrongFields: string,
+): RequestHandler {
   return (req, res, next) => {
-    upload(req, res, (error: unknown) => {
-      next(error && toHttpError(error, maxBytes));
+    void upload(req, res, (error: unknown) => {
+      next(error && toHttpError(error, maxBytes, wrongFields));
     });
   };
 }
 
-function toHttpError(error: unknown, maxBytes: number): unknown {
+function toHttpError(
+  error: unknown,
+  maxBytes: number,
+  wrongFields: string,
+): unknown {
   if (!(error instanceof multer.MulterError)) {
     return new HttpError(400, "The upload could not be read. Try again.");
   }
@@ -41,14 +67,14 @@ function toHttpError(error: unknown, maxBytes: number): unknown {
       "PHOTO_TOO_LARGE",
     );
   }
-  return new HttpError(400, "Send one photo and only the listed fields.");
+  return new HttpError(400, wrongFields);
 }
 
 export async function checkPhoto(
   content: Buffer | undefined,
 ): Promise<CheckedPhoto> {
   if (!content?.length) {
-    throw new HttpError(400, "Add a photo of the pothole.", "PHOTO_INVALID");
+    throw new HttpError(400, "Add a photo.", "PHOTO_INVALID");
   }
   const mimeType = detectType(content);
   if (!mimeType) {

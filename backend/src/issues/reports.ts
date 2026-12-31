@@ -2,7 +2,7 @@ import type { Connection } from "oracledb";
 import type { ReportConfig } from "../config";
 import { insertAuditEntry } from "../db/auditLog";
 import { findEntityByRequestId, insertRequestId } from "../db/idempotencyKeys";
-import { insertReportPhoto } from "../db/issuePhotos";
+import { insertPhoto } from "../db/issuePhotos";
 import {
   countReportsInLastHour,
   insertStatusChange,
@@ -129,7 +129,8 @@ async function saveReport(
     latitude: form.lat,
     longitude: form.lng,
   });
-  const photoId = await insertReportPhoto(connection, {
+  const photoId = await insertPhoto(connection, {
+    kind: "REPORT",
     ...photo,
     issueId,
     uploadedBy: citizen.id,

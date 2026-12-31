@@ -50,6 +50,15 @@ export function nextDay(day: Day): Day {
   return new Date(Date.parse(day) + DAY_MS).toISOString().slice(0, 10);
 }
 
+export function previousDay(day: Day): Day {
+  return new Date(Date.parse(day) - DAY_MS).toISOString().slice(0, 10);
+}
+
+// India has no daylight saving time.
+export function timeInCity(day: Day, hour: number): Date {
+  return new Date(`${day}T${String(hour).padStart(2, "0")}:00:00+05:30`);
+}
+
 export function isInPeriod(day: Day, period: CalendarPeriod): boolean {
   return period.firstDay <= day && day <= period.lastDay;
 }
@@ -70,6 +79,17 @@ function periodsWithoutWork(
 
 function isDayOff(day: Day, calendar: WorkCalendar): boolean {
   return calendar.weeklyDaysOff.includes(WEEKDAYS[new Date(day).getUTCDay()]);
+}
+
+export function isWorkingDay(
+  day: Day,
+  priority: Priority,
+  calendar: WorkCalendar,
+): boolean {
+  return (
+    !isDayOff(day, calendar) &&
+    periodsWithoutWork(day, priority, calendar).length === 0
+  );
 }
 
 // The first day does not count. Returns null if the calendar leaves too few
@@ -111,10 +131,7 @@ export function countWorkingDays(
   let count = 0;
   for (let day = after; day < until;) {
     day = nextDay(day);
-    if (
-      !isDayOff(day, calendar) &&
-      periodsWithoutWork(day, priority, calendar).length === 0
-    ) {
+    if (isWorkingDay(day, priority, calendar)) {
       count++;
     }
   }

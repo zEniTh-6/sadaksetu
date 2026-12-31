@@ -131,8 +131,7 @@ export async function changeStatus(
 ): Promise<Issue> {
   const issue = await lockExistingIssue(connection, issueId);
   const assignment = await findOpenAssignment(connection, issueId);
-  // Repair submissions have no table yet. Until they do, no issue can be
-  // resolved.
+  // Nobody can approve a repair yet. Until then, no issue can be resolved.
   const repair = {
     assignedContractorId: assignment?.contractor.id ?? null,
     approvedRepair: null,

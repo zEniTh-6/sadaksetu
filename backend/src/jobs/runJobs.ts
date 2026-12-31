@@ -18,17 +18,22 @@ type JobHandler = (connection: Connection, entityId: number) => Promise<string>;
 
 export type JobHandlers = Partial<Record<JobType, JobHandler>>;
 
+// Adds the jobs that are due at a certain time.
+type Schedule = () => Promise<void>;
+
 const POLL_MS = 5000;
 const MAX_DELAY_MINUTES = 6 * 60;
 
 export async function runJobs(
   handlers: JobHandlers,
+  schedule: Schedule,
   signal: AbortSignal,
   pollMs = POLL_MS,
 ): Promise<void> {
   while (!signal.aborted) {
     let foundJob = false;
     try {
+      await schedule();
       foundJob = await runNextJob(handlers);
     } catch (error) {
       console.error(`worker: ${describeError(error)}`);

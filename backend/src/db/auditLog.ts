@@ -31,7 +31,10 @@ export type AuditAction =
   | "DEADLINE_PAUSED"
   | "DEADLINE_RESUMED"
   | "DEADLINE_EXTENDED"
-  | "DEADLINE_SHORTENED";
+  | "DEADLINE_SHORTENED"
+  | "WORK_STARTED"
+  | "PROGRESS_ADDED"
+  | "REPAIR_SUBMITTED";
 
 export interface AuditEntry {
   // Left out when the system acts, or when nobody is logged in.
@@ -46,7 +49,9 @@ export interface AuditEntry {
     | "PRIORITY_DECISION"
     | "CONTRACTOR"
     | "CALENDAR_PERIOD"
-    | "ASSIGNMENT";
+    | "ASSIGNMENT"
+    | "PROGRESS_UPDATE"
+    | "REPAIR_SUBMISSION";
   entityId?: number;
   issueId?: number;
   oldValue?: string;
