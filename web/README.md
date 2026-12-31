@@ -1,6 +1,6 @@
 # Web dashboard
 
-Next.js dashboard for Officers and Admins. Officers have the review queue, the page of a report with all review actions, and a page to set priorities. Admins have a placeholder.
+Next.js dashboard for Officers and Admins. Officers have the review queue, the page of a report with all review actions, a page to set priorities, and a page to assign contractors and change deadlines. Admins have a placeholder.
 
 The backend has to be running first, and the worker too, or reports get no flags from the checks. See the [main README](../README.md).
 

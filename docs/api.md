@@ -71,11 +71,29 @@ Body: `refreshToken`. Always returns 204. Ends the login on this device only. Th
 
 ### POST /admin/users
 
-Admin only. Body: `role` (`OFFICER`, `CONTRACTOR` or `ADMIN`), `fullName`, `phone`, `password`, and `companyName` for a contractor. Returns 201 with `user`, or 409 if the number is already registered.
+Admin only. Body: `role` (`OFFICER` or `ADMIN`), `fullName`, `phone` and `password`. Contractors have their own endpoint below. Returns 201 with `user`, or 409 if the number is already registered.
 
 ### PATCH /admin/users/:id
 
-Admin only. Body: `isActive`, `role` (`OFFICER` or `ADMIN`), or both. Returns `user`. Returns 409 for the admin's own account, or when changing the role of a citizen or contractor.
+Admin only. Body: `isActive`, `role` (`OFFICER` or `ADMIN`), or both. Returns `user`. Returns 409 for the admin's own account, when changing the role of a citizen or contractor, or when disabling a contractor here.
+
+### /admin/contractors
+
+Admin only. A contractor is a company with one account.
+
+- `GET` returns `contractors`, each with `id`, `companyName`, `contactPhone`, `isActive`, `openJobs` and `account` (`id`, `fullName`, `phone`).
+- `POST` creates the company and its account. Body: `companyName`, `fullName`, `phone`, `password` and optional `contactPhone`. Returns 201 with `contractor`, or 409 if the number is already registered.
+- `PATCH /admin/contractors/:id` changes `companyName`, `contactPhone` or `isActive`. Setting `isActive` to `false` also ends the login. Returns 409 while the company has open jobs.
+
+### /admin/calendar
+
+Admin only. The days without road work.
+
+- `GET` returns `periods`, each with `id`, `name`, `type`, `firstDay`, `lastDay` and `appliesToHigh`.
+- `POST`, and `PUT /admin/calendar/:id`, take the same fields without `id`. `type` is `HOLIDAY` or `RESTRICTED`, days look like `2027-01-26`, and `appliesToHigh` is only for `RESTRICTED`.
+- `DELETE /admin/calendar/:id` returns 204.
+
+Deadlines that are already set do not move.
 
 ## Issues
 
@@ -154,7 +172,7 @@ Citizen only, no body. Returns `supportCount`, with 201 the first time and 200 w
 
 ## Officer review
 
-Officer only. Except for the queue and the priorities, every endpoint returns `issue` as described under `GET /officer/issues/:id`. A change that does not fit the current status gets 409.
+Officer only. Except for the queue, the priorities and the assignments, every endpoint returns `issue` as described under `GET /officer/issues/:id`. A change that does not fit the current status gets 409.
 
 Paginated lists take `page` (from 1) and `pageSize` (20 by default, 100 at most) and return `page`, `pageSize` and `total` next to the list.
 
@@ -182,7 +200,7 @@ No body. REPORTED becomes ACKNOWLEDGED.
 
 ### POST /officer/issues/:id/reject
 
-Closes a REPORTED or ACKNOWLEDGED issue. Body: `reason` and optional `details` (900 characters). The citizen reads both, in English: `The photo is not clear enough: Too dark`.
+Closes a REPORTED or ACKNOWLEDGED issue that is not assigned. Body: `reason` and optional `details` (900 characters). The citizen reads both, in English: `The photo is not clear enough: Too dark`.
 
 `reason` is one of `NOT_A_POTHOLE`, `UNCLEAR_PHOTO`, `WRONG_LOCATION`, `NOT_CITY_ROAD`, `ALREADY_REPAIRED` and `OTHER`. `OTHER` needs `details`.
 
@@ -235,6 +253,66 @@ Body: `priority`, `suggestedPriority` (the level the Officer saw) and `reason` (
 
 Returns 409 if the issue is not ACKNOWLEDGED, is closed or already has this priority, and 409 with the code `SUGGESTION_CHANGED` if the suggested level is now another one.
 
+If the issue is assigned, `job` has the open job as described below. `job.suggestedDeadline` is the default deadline of the new priority. It is not applied.
+
+### GET /officer/assignments
+
+Returns `issues` and `priorityNames`, paginated: ACKNOWLEDGED issues with a priority, and assigned IN_PROGRESS issues. Unassigned issues come first, then by priority, then the oldest. Each has the fields of `GET /issues/mine`, `priority` and `job`, which is `null` or:
+
+| Field                                     | Meaning                                                   |
+| ----------------------------------------- | --------------------------------------------------------- |
+| `contractor`                              | `id`, `companyName` and `contactPhone`                    |
+| `instructions`, `assignedAt`, `startedAt` | `startedAt` is `null` until this contractor starts        |
+| `deadline`                                | A date such as `2027-01-26`, until the end of that day    |
+| `remainingDays`, `isOverdue`, `isPaused`  | Working days after today. They stand still during a pause |
+| `suggestedDeadline`                       | After a change of the priority, or `null`                 |
+| `events`                                  | Each with `type`, `at`, `deadline` and `reason`           |
+
+### GET /officer/contractors
+
+Returns the active `contractors` with `id`, `companyName`, `contactPhone` and `openJobs`.
+
+### GET /officer/issues/:id/assignment
+
+Returns `priorityNames` and `issue`, with the same fields as in the list and:
+
+| Field               | Meaning                                                                                 |
+| ------------------- | --------------------------------------------------------------------------------------- |
+| `today`             | The date in India                                                                       |
+| `defaultDeadline`   | `deadline`, `workingDays` and the `skipped` periods, or `null` before a priority is set |
+| `restrictedPeriods` | Restricted periods that have not ended                                                  |
+| `earlierJobs`       | Jobs that were reassigned, with `endedAt` and `endReason`                               |
+
+Returns 404 for an issue that is closed, REPORTED or RESOLVED. The endpoints below return the same.
+
+### POST /officer/issues/:id/assign
+
+Body: `contractorId`, `deadline` and optional `instructions` (1000 characters). Returns 201. Returns 409 if the issue is not ACKNOWLEDGED, has no priority or is already assigned, or if the contractor is not active. The status stays ACKNOWLEDGED.
+
+### POST /officer/issues/:id/reassign
+
+The same body and `reason`. Ends the current job and starts a new one for another contractor. The status stays as it is.
+
+### POST /officer/issues/:id/deadline
+
+Body: `deadline` and `reason`. Moves the deadline later or earlier. Returns 409 during a pause.
+
+### POST /officer/issues/:id/deadline/pause and /deadline/resume
+
+Body: `reason`.
+
+## Contractor jobs
+
+Contractor only. Another company's job, or one that was reassigned, gives 404.
+
+### GET /me/assignments
+
+Returns `assignments`, the open jobs of the own company. Each has `id`, `issueId`, `reference`, `status`, `priority`, `description`, `latitude`, `longitude`, `photoUrl`, and the fields of `job` above without `contractor` and `suggestedDeadline`.
+
+### GET /me/assignments/:id and /me/assignments/:id/photo
+
+One `assignment` with the same fields, and the photo of the report.
+
 ## GET /me/notifications
 
 Any role. Returns `notifications`, newest first, paginated:
@@ -249,4 +327,4 @@ Any role. Returns `notifications`, newest first, paginated:
 }
 ```
 
-`eventType` is `ISSUE_ACCEPTED`, `ISSUE_REJECTED`, `ISSUE_DUPLICATE` or `INFO_REQUESTED`. `message` holds the reason or the question, and is `null` for `ISSUE_ACCEPTED`.
+`eventType` is `ISSUE_ACCEPTED`, `ISSUE_REJECTED`, `ISSUE_DUPLICATE` or `INFO_REQUESTED` for a citizen, and `JOB_ASSIGNED`, `JOB_TAKEN_AWAY`, `JOB_PRIORITY_CHANGED`, `DEADLINE_CHANGED`, `DEADLINE_PAUSED` or `DEADLINE_RESUMED` for a contractor. `message` holds the reason, the question or the instructions, and is `null` if there is none.
