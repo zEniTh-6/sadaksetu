@@ -15,14 +15,21 @@ export type AuditAction =
   | "INFO_REQUESTED"
   | "FLAG_RAISED"
   | "FLAG_CLEARED"
-  | "FLAG_CONFIRMED";
+  | "FLAG_CONFIRMED"
+  | "PRIORITY_SET"
+  | "PRIORITY_CHANGED";
 
 export interface AuditEntry {
   // Left out when the system acts, or when nobody is logged in.
   actor?: User;
   action: AuditAction;
   entityType:
-    "USER" | "ISSUE" | "ISSUE_SUPPORT" | "ISSUE_FLAG" | "INFO_REQUEST";
+    | "USER"
+    | "ISSUE"
+    | "ISSUE_SUPPORT"
+    | "ISSUE_FLAG"
+    | "INFO_REQUEST"
+    | "PRIORITY_DECISION";
   entityId?: number;
   issueId?: number;
   oldValue?: string;

@@ -1,7 +1,11 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
 
 export type ErrorCode =
-  "OUTSIDE_CITY" | "PHOTO_INVALID" | "PHOTO_TOO_LARGE" | "TOO_MANY_REPORTS";
+  | "OUTSIDE_CITY"
+  | "PHOTO_INVALID"
+  | "PHOTO_TOO_LARGE"
+  | "TOO_MANY_REPORTS"
+  | "SUGGESTION_CHANGED";
 
 export class HttpError extends Error {
   constructor(

@@ -3,9 +3,12 @@ import { findOpenFlags } from "../db/issueFlags";
 import { findDuplicateLinks } from "../db/issueLinks";
 import type { Issue } from "../db/issues";
 import { findSupportSignals } from "../db/issueSupports";
+import { withConnection } from "../db/pool";
 import { distanceM } from "../domain/geo";
+import type { PriorityConfig } from "../domain/priority";
 import { findActiveIssuesNear } from "../issues/nearby";
 import { issueSummary, staffView } from "../issues/views";
+import { findSuggestions } from "./priorities";
 
 export async function queueView(issues: Issue[]) {
   const ids = issues.map((issue) => issue.id);
@@ -15,6 +18,17 @@ export async function queueView(issues: Issue[]) {
     ...issueSummary(issue),
     ...supports.get(issue.id),
     flags: flags.get(issue.id),
+  }));
+}
+
+export async function priorityView(issues: Issue[], config: PriorityConfig) {
+  const suggestions = await withConnection((connection) =>
+    findSuggestions(connection, issues, config),
+  );
+  return issues.map((issue) => ({
+    ...issueSummary(issue),
+    priority: issue.priority,
+    suggestion: suggestions.get(issue.id)!,
   }));
 }
 
