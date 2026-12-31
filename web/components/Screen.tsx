@@ -1,5 +1,8 @@
 import type { IconName } from "@sadaksetu/tokens";
+import Link from "next/link";
 import type { ReactNode } from "react";
+import { messages } from "@/messages";
+import { Button } from "./Button";
 import { Icon } from "./Icon";
 import { Illustration } from "./Illustration";
 import styles from "./Screen.module.css";
@@ -16,10 +19,23 @@ interface Props {
   note?: string;
   nav: NavItem[];
   currentHref: string;
+  back?: { label: string; href: string };
+  account?: { name: string; role: string; onSignOut: () => void };
+  // Beside the title.
+  actions?: ReactNode;
   children: ReactNode;
 }
 
-export function Screen({ title, note, nav, currentHref, children }: Props) {
+export function Screen({
+  title,
+  note,
+  nav,
+  currentHref,
+  back,
+  account,
+  actions,
+  children,
+}: Props) {
   return (
     <div className={styles.screen}>
       <aside className={styles.sidebar}>
@@ -28,13 +44,13 @@ export function Screen({ title, note, nav, currentHref, children }: Props) {
             <Icon name="accountBalance" size={20} />
           </span>
           <div>
-            <p className={styles.name}>SadakSetu</p>
-            <p className={styles.city}>SMKC • सांगली</p>
+            <p className={styles.name}>{messages.app.name}</p>
+            <p className={styles.city}>{messages.app.city}</p>
           </div>
         </div>
-        <nav className={styles.nav} aria-label="Main">
+        <nav className={styles.nav} aria-label={messages.app.navigation}>
           {nav.map(({ label, href, icon, count }) => (
-            <a
+            <Link
               key={href}
               href={href}
               className={styles.link}
@@ -45,17 +61,40 @@ export function Screen({ title, note, nav, currentHref, children }: Props) {
               {count !== undefined && (
                 <span className={styles.count}>{count}</span>
               )}
-            </a>
+            </Link>
           ))}
         </nav>
         <div className={styles.trees}>
           <Illustration />
         </div>
+        {account && (
+          <div className={styles.account}>
+            <div>
+              <p className={styles.accountName}>{account.name}</p>
+              <p className={styles.city}>{account.role}</p>
+            </div>
+            <Button
+              label={messages.account.signOut}
+              icon="logout"
+              kind="secondary"
+              onClick={account.onSignOut}
+            />
+          </div>
+        )}
       </aside>
       <main className={styles.main}>
-        <header>
-          <h1 className={styles.title}>{title}</h1>
-          {note && <p className={styles.note}>{note}</p>}
+        <header className={styles.header}>
+          <div>
+            {back && (
+              <Link href={back.href} className={styles.back}>
+                <Icon name="arrowBack" size={16} />
+                {back.label}
+              </Link>
+            )}
+            <h1 className={styles.title}>{title}</h1>
+            {note && <p className={styles.note}>{note}</p>}
+          </div>
+          {actions}
         </header>
         {children}
       </main>

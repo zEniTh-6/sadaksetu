@@ -54,6 +54,9 @@
 }
 
 .open {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
   padding: 0;
   background: none;
   border: 0;
@@ -61,4 +64,5 @@
   font: var(--text-label-strong);
   letter-spacing: var(--tracking-label-strong);
   white-space: nowrap;
+  text-decoration: none;
 }

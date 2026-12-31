@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import styles from "./DataTable.module.css";
 
@@ -13,7 +14,9 @@ interface Props<Row> {
   rows: Row[];
   rowKey: (row: Row) => string;
   selectedKey?: string;
+  // Opens the row in this page, or on its own page with rowHref.
   onSelect: (row: Row) => void;
+  rowHref?: (row: Row) => string;
 }
 
 export function DataTable<Row>({
@@ -23,6 +26,7 @@ export function DataTable<Row>({
   rowKey,
   selectedKey,
   onSelect,
+  rowHref,
 }: Props<Row>) {
   return (
     <div className={styles.frame}>
@@ -48,12 +52,20 @@ export function DataTable<Row>({
               >
                 {columns.map(({ heading, cell }, index) => (
                   <td key={heading}>
-                    {index === 0 ? (
+                    {index > 0 ? (
+                      cell(row)
+                    ) : rowHref ? (
+                      <Link
+                        href={rowHref(row)}
+                        className={styles.open}
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        {cell(row)}
+                      </Link>
+                    ) : (
                       <button type="button" className={styles.open}>
                         {cell(row)}
                       </button>
-                    ) : (
-                      cell(row)
                     )}
                   </td>
                 ))}

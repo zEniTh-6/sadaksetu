@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   agentRules: false,
+  // The default corner covers the sign-out button.
+  devIndicators: { position: "bottom-right" },
   experimental: { agentUpgrade: false },
   transpilePackages: ["@sadaksetu/tokens"],
   // The shared tokens are outside this folder.

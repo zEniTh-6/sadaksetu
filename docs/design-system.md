@@ -97,21 +97,26 @@ Flags are never red, because a flag is not a rejection.
 | `Card`                   | One thing with its details                                                                                                                                                                 |
 | `PhotoCard`              | A report or a verified repair with its photo, or a before and after pair                                                                                                                   |
 | `ScreenHeader`           | Top bar with a back button, for screens opened from another one (mobile)                                                                                                                   |
-| `TextField`              | Any text input, with its label, hint and error (mobile)                                                                                                                                    |
+| `TextField`              | Any text input, with its label, hint and error                                                                                                                                             |
 | `Checkbox`               | Something the person has to agree to (mobile)                                                                                                                                              |
 | `StepProgress`           | "Step 1 of 4" at the top of a flow (mobile)                                                                                                                                                |
-| `Timeline`               | The status steps of one report (mobile)                                                                                                                                                    |
+| `Timeline`               | The status steps of one report                                                                                                                                                             |
 | `ReportRow`              | A report in a list (mobile)                                                                                                                                                                |
-| `Message`                | A problem or a note inside a screen, with at most one action (mobile)                                                                                                                      |
-| `IssueImage`             | A photo from the API, which needs the login (mobile)                                                                                                                                       |
+| `Message`                | A problem or a note inside a screen, with at most one action                                                                                                                               |
+| `IssueImage`             | A photo from the API, which needs the login                                                                                                                                                |
 | `MapPicker`              | A map with one pin to drag (mobile)                                                                                                                                                        |
+| `SelectField`            | One choice from a fixed list (web)                                                                                                                                                         |
+| `OptionList`             | One choice from a few reports (web)                                                                                                                                                        |
+| `Dialog`                 | A form for one action, over the page. Closed with Escape, but not while it is sending (web)                                                                                                |
+| `Pagination`             | Previous and next page of a table (web)                                                                                                                                                    |
+| `ReportMap`              | The place of a report, the place of the phone and its accuracy (web)                                                                                                                       |
 | `Button`                 | `primary` once per screen or panel, `secondary` for the rest, `positive` for a friendly yes, `danger` to reject or delete. On mobile, `size="large"` for the main action of a form or step |
 | `StatusPill`, `FlagChip` | See above                                                                                                                                                                                  |
 | `OfflineBanner`          | No connection                                                                                                                                                                              |
 | `EmptyState`             | Nothing to show, loading and errors                                                                                                                                                        |
 | `Illustration`           | The row of trees                                                                                                                                                                           |
 | `Leaves`                 | Pale leaves behind a long list (mobile)                                                                                                                                                    |
-| `DataTable`, `SidePanel` | Lists on the web. A row opens in the panel next to the table                                                                                                                               |
+| `DataTable`, `SidePanel` | Lists on the web. A row opens in the panel next to the table, or on its own page                                                                                                           |
 
 ## States
 
@@ -119,6 +124,10 @@ Flags are never red, because a flag is not a rejection.
 - Loading: `EmptyState kind="loading"`, or `loading` on the button that was pressed.
 - Error: `EmptyState kind="error"` with what happened and a way to try again. No trees.
 - Offline: `OfflineBanner` above the content. Saved content stays visible, and on mobile it says how many reports are waiting.
+
+## Text on the web
+
+All text of the dashboard is in `web/messages/en.ts`, so that Marathi and Hindi can be added there. The names of statuses and flags are in `packages/tokens/src/status.ts`, because both apps use them. Messages from the API are shown as they are, in English.
 
 ## Illustration
 

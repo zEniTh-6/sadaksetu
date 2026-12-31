@@ -1,0 +1,85 @@
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  align-items: start;
+  gap: var(--space-md);
+}
+
+.review,
+.evidence {
+  display: grid;
+  gap: var(--space-md);
+}
+
+.section {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+/* First in the page, so that the keyboard reaches the buttons early. */
+.review {
+  position: sticky;
+  top: var(--space-md);
+  grid-column: 2;
+  max-height: calc(100vh - 2 * var(--space-md));
+  overflow-y: auto;
+}
+
+.evidence {
+  grid-row: 1;
+  grid-column: 1;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+.text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.flag {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-xs);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--color-border-soft);
+}
+
+.link {
+  color: var(--color-text-dark);
+  font: var(--text-label-strong);
+}
+
+.duplicate > div {
+  flex: 1;
+}
+
+.duplicate {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+@media (max-width: 1100px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .review {
+    position: static;
+    grid-column: 1;
+    max-height: none;
+  }
+
+  .evidence {
+    grid-row: 2;
+  }
+}

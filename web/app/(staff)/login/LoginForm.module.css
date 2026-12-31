@@ -1,0 +1,30 @@
+.page {
+  display: grid;
+  align-content: center;
+  gap: var(--space-md);
+  width: 100%;
+  max-width: 400px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: var(--space-md);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-md);
+}
+
+.app {
+  color: var(--color-text-green);
+  font: var(--text-label-strong);
+}
+
+.title {
+  color: var(--color-text-dark);
+  font: var(--text-display);
+  letter-spacing: var(--tracking-display);
+}
+
+.note {
+  color: var(--color-text-muted);
+}

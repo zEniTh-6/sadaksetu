@@ -1,0 +1,40 @@
+.list {
+  display: grid;
+  gap: var(--space-xs);
+  max-height: 260px;
+  margin: 0;
+  padding: 2px;
+  overflow-y: auto;
+  border: 0;
+}
+
+.legend {
+  padding: 0 0 var(--space-xxs);
+  color: var(--color-text-dark);
+  font: var(--text-label-strong);
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+}
+
+.option:has(input:checked) {
+  background: var(--color-green-pale);
+  border-color: var(--color-primary-border);
+}
+
+.option input {
+  flex-shrink: 0;
+  accent-color: var(--color-primary);
+}
+
+.error {
+  color: var(--color-danger);
+  font: var(--text-meta);
+}

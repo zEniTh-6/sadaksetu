@@ -1,15 +1,16 @@
 import type { IconName, IssueStatus } from "@sadaksetu/tokens";
 import Image, { type StaticImageData } from "next/image";
 import type { ReactNode } from "react";
+import { messages } from "@/messages";
 import { Card } from "./Card";
 import { Icon } from "./Icon";
 import styles from "./PhotoCard.module.css";
 import { StatusPill } from "./StatusPill";
 
 const LABELS = {
-  location: "Location recorded",
-  before: "BEFORE",
-  after: "AFTER",
+  location: messages.photo.locationRecorded,
+  before: messages.photo.before,
+  after: messages.photo.after,
 };
 
 interface PhotoProps {
