@@ -1,9 +1,8 @@
 import type { ReactNode } from "react";
 import { Dialog } from "@/components/Dialog";
-import { Message } from "@/components/Message";
 import type { ReviewIssue } from "@/lib/issues";
-import { useAction, type ActionError } from "@/lib/useAction";
-import { messages } from "@/messages";
+import { useAction } from "@/lib/useAction";
+import { ActionFailed } from "../../ActionFailed";
 
 export interface ActionProps {
   issue: ReviewIssue;
@@ -51,26 +50,5 @@ export function ActionDialog({
       {children(busy)}
       {error && <ActionFailed error={error} onReload={onReload} />}
     </Dialog>
-  );
-}
-
-export function ActionFailed({
-  error,
-  onReload,
-}: {
-  error: ActionError;
-  onReload: () => void;
-}) {
-  return (
-    <Message
-      title={messages.actions.failed}
-      message={
-        error.isOutdated
-          ? `${error.message} ${messages.errors.outdated}`
-          : error.message
-      }
-      actionLabel={error.isOutdated ? messages.errors.reload : undefined}
-      onAction={onReload}
-    />
   );
 }

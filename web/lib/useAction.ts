@@ -3,6 +3,7 @@ import { ApiError, errorMessage } from "./api";
 
 export interface ActionError {
   message: string;
+  code?: string;
   // The report changed since this page loaded it.
   isOutdated: boolean;
 }
@@ -26,6 +27,7 @@ export function useAction() {
     } catch (failure) {
       setError({
         message: errorMessage(failure),
+        code: failure instanceof ApiError ? failure.code : undefined,
         isOutdated:
           failure instanceof ApiError && [404, 409].includes(failure.status),
       });

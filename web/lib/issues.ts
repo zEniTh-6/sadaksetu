@@ -11,7 +11,7 @@ export interface Flag {
   confirmation: { reason: string; confirmedAt: string } | null;
 }
 
-interface IssueSummary {
+export interface IssueSummary {
   id: number;
   reference: string;
   status: IssueStatus;

@@ -11,6 +11,7 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -142,6 +143,7 @@ async function readJson(response: Response): Promise<unknown> {
     throw new ApiError(
       response.status,
       body?.error?.message ?? messages.errors.unexpected,
+      body?.error?.code,
     );
   }
   return body;
