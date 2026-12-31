@@ -1,5 +1,8 @@
 import oracledb, { type Connection } from "oracledb";
-import { idList, query } from "./pool";
+import type { SupportEvidence } from "../domain/priority";
+import { idList, query, queryOn } from "./pool";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export async function insertSupport(
   connection: Connection,
@@ -74,6 +77,67 @@ export async function findSupportSignals(
     });
   }
   return signals;
+}
+
+// Everyone who reported or supported the issues or their linked duplicates.
+// A person counts once, from the first time.
+export async function findSupportEvidence(
+  connection: Connection,
+  issueIds: number[],
+  newAccountDays: number,
+): Promise<Map<number, SupportEvidence>> {
+  if (issueIds.length === 0) {
+    return new Map();
+  }
+  const ids = idList(issueIds);
+  const rows = await queryOn<{
+    MAIN_ID: number;
+    PEOPLE: number;
+    NEW_ACCOUNTS: number;
+    FIRST_AT: Date | null;
+    LAST_AT: Date | null;
+  }>(
+    connection,
+    `WITH linked AS (
+       SELECT id AS main_id, id AS issue_id FROM issues
+       WHERE id IN (${ids.sql})
+       UNION ALL
+       SELECT main_issue_id, issue_id FROM issue_links
+       WHERE main_issue_id IN (${ids.sql})
+         AND link_type = 'DUPLICATE' AND state = 'CONFIRMED'
+     ), involved AS (
+       SELECT l.main_id, i.reporter_id AS user_id, i.created_at
+       FROM linked l JOIN issues i ON i.id = l.issue_id
+       UNION ALL
+       SELECT l.main_id, s.user_id, s.created_at
+       FROM linked l JOIN issue_supports s ON s.issue_id = l.issue_id
+     ), people AS (
+       SELECT p.main_id, p.user_id, MIN(p.created_at) AS first_at,
+              CASE WHEN MIN(p.created_at) < MIN(u.created_at)
+                        + NUMTODSINTERVAL(:new_days, 'DAY')
+                   THEN 1 ELSE 0 END AS is_new
+       FROM involved p JOIN users u ON u.id = p.user_id
+       GROUP BY p.main_id, p.user_id
+     )
+     SELECT main_id, COUNT(*) AS people, SUM(is_new) AS new_accounts,
+            MIN(CASE WHEN is_new = 0 THEN first_at END) AS first_at,
+            MAX(CASE WHEN is_new = 0 THEN first_at END) AS last_at
+     FROM people GROUP BY main_id`,
+    { ...ids.binds, new_days: newAccountDays },
+  );
+  return new Map(
+    rows.map((row) => [
+      row.MAIN_ID,
+      {
+        people: row.PEOPLE,
+        newAccounts: row.NEW_ACCOUNTS,
+        spreadDays:
+          row.FIRST_AT && row.LAST_AT
+            ? (row.LAST_AT.getTime() - row.FIRST_AT.getTime()) / DAY_MS
+            : 0,
+      },
+    ]),
+  );
 }
 
 // The reporter of the duplicate counts from the time of the report. Whoever

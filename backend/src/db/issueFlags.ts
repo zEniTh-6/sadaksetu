@@ -134,6 +134,25 @@ export async function findOpenFlags(
   return flags;
 }
 
+export async function findIssuesWithOpenFlag(
+  connection: Connection,
+  issueIds: number[],
+  type: "RECURRING",
+): Promise<Set<number>> {
+  if (issueIds.length === 0) {
+    return new Set();
+  }
+  const ids = idList(issueIds);
+  const rows = await queryOn<{ ISSUE_ID: number }>(
+    connection,
+    `SELECT issue_id FROM issue_flags
+     WHERE issue_id IN (${ids.sql}) AND flag_type = :flag_type
+       AND cleared_at IS NULL`,
+    { ...ids.binds, flag_type: type },
+  );
+  return new Set(rows.map((row) => row.ISSUE_ID));
+}
+
 export async function lockOpenFlag(
   connection: Connection,
   issueId: number,

@@ -90,6 +90,77 @@ export const en = {
     supportSpan: (days: number) =>
       days === 0 ? "on one day" : `over ${count(days, "day", "days")}`,
   },
+  prioritise: {
+    title: "Prioritise",
+    note: "Accepted reports. Those without a priority come first.",
+    caption: "Accepted reports with their suggested priority",
+    waiting: (value: number) =>
+      count(value, "accepted report", "accepted reports"),
+    empty: "No accepted reports",
+    emptyNote: "Reports appear here after an Officer accepts them.",
+    failed: "The reports could not be loaded",
+    columns: {
+      report: "REPORT",
+      description: "DESCRIPTION",
+      reported: "REPORTED",
+      suggested: "SUGGESTED",
+      priority: "PRIORITY",
+    },
+    points: (value: number) => count(value, "point", "points"),
+    pointsOf: (points: number, most: number) => `${points} of ${most}`,
+    notSet: "Not set",
+    openReport: "Open the report",
+    accepted: "Accepted report",
+    suggested: "Suggested",
+    current: "Priority now",
+    withoutAiRisk: "Suggested without AI risk",
+    placeholder: "Uses placeholder data",
+    placeholderNote:
+      "The sensitive place near this report is made up. SMKC still has to provide the real places.",
+    raised: (name: string) =>
+      `Raised to ${name}, the lowest priority near sensitive places`,
+    factors: "Why this priority",
+    factor: "FACTOR",
+    pointsHeading: "POINTS",
+    total: "Total",
+    priority: "Priority",
+    choose: "Choose a priority",
+    unchanged: "The report already has this priority",
+    reason: "Reason",
+    reasonOptional: "Reason (optional)",
+    reasonDiffers: "Needed, because this differs from the suggestion.",
+    reasonChange: "Needed, because the report already has a priority.",
+    save: "Save priority",
+    saved: "Priority saved",
+  },
+  factors: {
+    names: {
+      AI_RISK: "AI risk",
+      SUPPORTERS: "People affected",
+      TIME_SPREAD: "Time spread",
+      SENSITIVE_PLACE: "Sensitive place",
+      RECURRING: "Recurring",
+    },
+    notAvailable: "Not available",
+    percent: (value: number) => `${Math.round(value * 100)}%`,
+    people: (value: number) =>
+      `${count(value, "person", "people")} reported or supported this`,
+    newAccounts: (value: number) => `${value} with a new account`,
+    lowDiversity: (counted: number) =>
+      `Low diversity, counted as ${count(counted, "person", "people")}`,
+    days: (value: number) =>
+      `${count(value, "day", "days")} between the first and the last person, without new accounts`,
+    place: (name: string, type: string, metres: number) =>
+      `${name} (${type}), ${metres} m away`,
+    placeTypes: {
+      SCHOOL: "school",
+      HOSPITAL: "hospital",
+      MAJOR_ROAD: "major road",
+    },
+    noPlace: "None nearby",
+    recurring: "Flagged as recurring",
+    notRecurring: "Not flagged",
+  },
   pagination: {
     label: "Pages",
     previous: "Previous",

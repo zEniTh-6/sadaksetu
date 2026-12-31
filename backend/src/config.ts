@@ -2,30 +2,65 @@ import { existsSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { z } from "zod";
 import type { LocationCheckConfig } from "./domain/locationCheck";
+import { PRIORITIES, type PriorityConfig } from "./domain/priority";
 
 const port = z.coerce.number().int().min(1).max(65535);
 
-const envSchema = z.object({
-  NODE_ENV: z.enum(["development", "test", "production"]),
-  PORT: port,
-  DB_HOST: z.string().min(1),
-  DB_PORT: port,
-  DB_SERVICE: z.string().min(1),
-  DB_USER: z.string().min(1),
-  DB_PASSWORD: z.string().min(1),
-  JWT_SECRET: z.string().min(32),
-  ACCESS_TOKEN_MINUTES: z.coerce.number().int().positive().default(15),
-  REFRESH_TOKEN_DAYS: z.coerce.number().int().positive().default(30),
-  MAX_PHOTO_MB: z.coerce.number().positive().max(20).default(5),
-  REPORTS_PER_HOUR: z.coerce.number().int().positive().default(10),
-  DUPLICATE_RADIUS_M: z.coerce.number().positive().max(1000).default(50),
-  BOUNDARY_MARGIN_M: z.coerce.number().min(0).default(500),
-  JOB_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(5),
-  LOCATION_MISMATCH_M: z.coerce.number().positive().default(100),
-  LOCATION_ACCURACY_FACTOR: z.coerce.number().min(0).default(1.5),
-  GOOD_ACCURACY_M: z.coerce.number().min(0).default(50),
-  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
-});
+const points = z.coerce.number().min(0).max(1000);
+const priorityName = z.string().trim().min(1).max(30);
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(["development", "test", "production"]),
+    PORT: port,
+    DB_HOST: z.string().min(1),
+    DB_PORT: port,
+    DB_SERVICE: z.string().min(1),
+    DB_USER: z.string().min(1),
+    DB_PASSWORD: z.string().min(1),
+    JWT_SECRET: z.string().min(32),
+    ACCESS_TOKEN_MINUTES: z.coerce.number().int().positive().default(15),
+    REFRESH_TOKEN_DAYS: z.coerce.number().int().positive().default(30),
+    MAX_PHOTO_MB: z.coerce.number().positive().max(20).default(5),
+    REPORTS_PER_HOUR: z.coerce.number().int().positive().default(10),
+    DUPLICATE_RADIUS_M: z.coerce.number().positive().max(1000).default(50),
+    BOUNDARY_MARGIN_M: z.coerce.number().min(0).default(500),
+    JOB_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(5),
+    LOCATION_MISMATCH_M: z.coerce.number().positive().default(100),
+    LOCATION_ACCURACY_FACTOR: z.coerce.number().min(0).default(1.5),
+    GOOD_ACCURACY_M: z.coerce.number().min(0).default(50),
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
+    PRIORITY_NAME_HIGH: priorityName.default("High"),
+    PRIORITY_NAME_NORMAL: priorityName.default("Normal"),
+    PRIORITY_NAME_LOW: priorityName.default("Low"),
+    PRIORITY_HIGH_FROM: points.default(50),
+    PRIORITY_NORMAL_FROM: points.default(20),
+    PRIORITY_POINTS_AI_RISK: points.default(50),
+    PRIORITY_POINTS_SUPPORTERS: points.default(25),
+    PRIORITY_POINTS_TIME_SPREAD: points.default(15),
+    PRIORITY_POINTS_SENSITIVE: points.default(30),
+    PRIORITY_POINTS_RECURRING: points.default(20),
+    PRIORITY_FULL_SUPPORTERS: z.coerce.number().int().positive().default(20),
+    PRIORITY_FULL_SPREAD_DAYS: z.coerce.number().positive().default(7),
+    NEW_ACCOUNT_DAYS: z.coerce.number().min(0).default(7),
+    NEW_ACCOUNT_LIMIT: z.coerce.number().int().min(0).default(5),
+    SENSITIVE_RADIUS_M: z.coerce.number().min(0).max(1000).default(150),
+    SENSITIVE_MIN_PRIORITY: z.enum(["", ...PRIORITIES]).default(""),
+  })
+  .refine((env) => env.PRIORITY_NORMAL_FROM < env.PRIORITY_HIGH_FROM, {
+    path: ["PRIORITY_NORMAL_FROM"],
+    message: "Must be lower than PRIORITY_HIGH_FROM",
+  })
+  .refine(
+    (env) =>
+      env.PRIORITY_POINTS_SUPPORTERS + env.PRIORITY_POINTS_TIME_SPREAD <
+      env.PRIORITY_HIGH_FROM,
+    {
+      path: ["PRIORITY_POINTS_SUPPORTERS"],
+      message:
+        "With PRIORITY_POINTS_TIME_SPREAD it must stay below PRIORITY_HIGH_FROM, because support alone may not suggest the highest priority",
+    },
+  );
 
 export interface DbConfig {
   user: string;
@@ -54,6 +89,7 @@ export interface Config {
   auth: AuthConfig;
   reports: ReportConfig;
   locationCheck: LocationCheckConfig;
+  priority: PriorityConfig;
   db: DbConfig;
 }
 
@@ -97,6 +133,28 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       mismatchM: values.LOCATION_MISMATCH_M,
       accuracyFactor: values.LOCATION_ACCURACY_FACTOR,
       goodAccuracyM: values.GOOD_ACCURACY_M,
+    },
+    priority: {
+      names: {
+        HIGH: values.PRIORITY_NAME_HIGH,
+        NORMAL: values.PRIORITY_NAME_NORMAL,
+        LOW: values.PRIORITY_NAME_LOW,
+      },
+      highFrom: values.PRIORITY_HIGH_FROM,
+      normalFrom: values.PRIORITY_NORMAL_FROM,
+      maxPoints: {
+        aiRisk: values.PRIORITY_POINTS_AI_RISK,
+        supporters: values.PRIORITY_POINTS_SUPPORTERS,
+        timeSpread: values.PRIORITY_POINTS_TIME_SPREAD,
+        sensitivePlace: values.PRIORITY_POINTS_SENSITIVE,
+        recurring: values.PRIORITY_POINTS_RECURRING,
+      },
+      fullSupporters: values.PRIORITY_FULL_SUPPORTERS,
+      fullSpreadDays: values.PRIORITY_FULL_SPREAD_DAYS,
+      newAccountDays: values.NEW_ACCOUNT_DAYS,
+      newAccountLimit: values.NEW_ACCOUNT_LIMIT,
+      sensitiveRadiusM: values.SENSITIVE_RADIUS_M,
+      sensitiveMinimum: values.SENSITIVE_MIN_PRIORITY || null,
     },
     db: {
       user: values.DB_USER,

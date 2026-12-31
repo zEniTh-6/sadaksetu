@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PRIORITIES } from "../domain/priority";
 import { MAX_ID } from "../validation";
 
 // The citizen reads this text, so it says what is wrong with the report.
@@ -57,3 +58,16 @@ export const infoRequestForm = z.strictObject({
 });
 
 export const flagForm = z.strictObject({ reason });
+
+const priority = z.enum(PRIORITIES, `Choose one of ${PRIORITIES.join(", ")}`);
+
+export const priorityForm = z.strictObject({
+  priority,
+  suggestedPriority: priority,
+  reason: z
+    .string()
+    .trim()
+    .max(1000, "Use at most 1000 characters")
+    .transform((text) => text || undefined)
+    .optional(),
+});

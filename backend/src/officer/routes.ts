@@ -1,9 +1,17 @@
 import { Router, type RequestHandler } from "express";
 import { currentUser, requireAuth, requireRole } from "../auth/middleware";
 import type { AuthConfig, ReportConfig } from "../config";
-import { countReviewQueue, findIssue, findReviewQueue } from "../db/issues";
+import {
+  countIssuesToPrioritise,
+  countReviewQueue,
+  findIssue,
+  findIssuesToPrioritise,
+  findReviewQueue,
+} from "../db/issues";
+import type { PriorityConfig } from "../domain/priority";
 import { HttpError } from "../errors";
 import { idField, pageQuery, parseInput } from "../validation";
+import { needsPriority, setPriority } from "./priorities";
 import {
   acceptIssue,
   clearIssueFlag,
@@ -16,19 +24,22 @@ import {
   duplicateForm,
   flagForm,
   infoRequestForm,
+  priorityForm,
   rejectForm,
 } from "./reviewForms";
-import { queueView, reviewView } from "./views";
+import { priorityView, queueView, reviewView } from "./views";
 
 export function officerRoutes(config: {
   auth: AuthConfig;
   reports: ReportConfig;
+  priority: PriorityConfig;
 }): Router {
   const router = Router();
   const radiusM = config.reports.duplicateRadiusM;
 
   router.use(requireAuth(config.auth), requireRole("OFFICER"));
   router.get("/queue", getQueue);
+  router.get("/priorities", getPriorities(config.priority));
   router.get("/issues/:id", async (req, res) => {
     res.json({ issue: await loadReview(req.params.id, radiusM) });
   });
@@ -75,6 +86,16 @@ export function officerRoutes(config: {
     await confirmIssueFlag(currentUser(req), id, flagId, reason);
     res.json({ issue: await loadReview(id, radiusM) });
   });
+  router.get("/issues/:id/priority", async (req, res) => {
+    const id = parseInput(idField, req.params.id);
+    res.json({ issue: await loadPriority(id, config.priority) });
+  });
+  router.post("/issues/:id/priority", async (req, res) => {
+    const choice = parseInput(priorityForm, req.body ?? {});
+    const id = parseInput(idField, req.params.id);
+    await setPriority(currentUser(req), id, choice, config.priority);
+    res.json({ issue: await loadPriority(id, config.priority) });
+  });
   return router;
 }
 
@@ -88,6 +109,32 @@ const getQueue: RequestHandler = async (req, res) => {
     total: await countReviewQueue(),
   });
 };
+
+function getPriorities(config: PriorityConfig): RequestHandler {
+  return async (req, res) => {
+    const { page, pageSize } = parseInput(pageQuery, req.query);
+    const issues = await findIssuesToPrioritise(
+      (page - 1) * pageSize,
+      pageSize,
+    );
+    res.json({
+      issues: await priorityView(issues, config),
+      priorityNames: config.names,
+      page,
+      pageSize,
+      total: await countIssuesToPrioritise(),
+    });
+  };
+}
+
+async function loadPriority(id: number, config: PriorityConfig) {
+  const issue = await findIssue(id);
+  if (!issue || !needsPriority(issue)) {
+    throw new HttpError(404, "Not found");
+  }
+  const [view] = await priorityView([issue], config);
+  return view;
+}
 
 async function loadReview(idParam: unknown, radiusM: number) {
   const issue = await findIssue(parseInput(idField, idParam));

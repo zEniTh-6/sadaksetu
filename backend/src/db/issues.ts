@@ -1,6 +1,7 @@
 import oracledb, { type Connection } from "oracledb";
 import type { Box } from "../domain/geo";
 import type { IssueStatus } from "../domain/issueStatus";
+import type { Priority } from "../domain/priority";
 import { query, queryOn } from "./pool";
 import type { User } from "./users";
 
@@ -14,6 +15,7 @@ export interface Issue {
   id: number;
   reporterId: number;
   status: IssueStatus;
+  priority: Priority | null;
   description: string;
   latitude: number;
   longitude: number;
@@ -42,6 +44,7 @@ interface IssueRow {
   ID: number;
   REPORTER_ID: number;
   STATUS: IssueStatus;
+  PRIORITY: Priority | null;
   DESCRIPTION: string;
   LATITUDE: number;
   LONGITUDE: number;
@@ -55,8 +58,8 @@ interface IssueRow {
 }
 
 const SELECT_ISSUE = `
-  SELECT i.id, i.reporter_id, i.status, i.description, i.latitude, i.longitude,
-         i.closure_type, i.closure_reason, i.closed_at, i.repair_round, i.created_at,
+  SELECT i.id, i.reporter_id, i.status, i.priority, i.description,
+         i.latitude, i.longitude, i.closure_type, i.closure_reason, i.closed_at, i.repair_round, i.created_at,
          (SELECT COUNT(*) FROM issue_supports s WHERE s.issue_id = i.id)
            AS support_count,
          (SELECT MAX(h.created_at) FROM issue_status_history h
@@ -68,6 +71,7 @@ function toIssue(row: IssueRow): Issue {
     id: row.ID,
     reporterId: row.REPORTER_ID,
     status: row.STATUS,
+    priority: row.PRIORITY,
     description: row.DESCRIPTION,
     latitude: row.LATITUDE,
     longitude: row.LONGITUDE,
@@ -122,6 +126,40 @@ export async function countReviewQueue(): Promise<number> {
     `SELECT COUNT(*) AS total FROM issues i WHERE ${IN_REVIEW}`,
   );
   return row.TOTAL;
+}
+
+const NEEDS_PRIORITY = "i.status = 'ACKNOWLEDGED' AND i.closure_type IS NULL";
+
+// Issues without a priority come first.
+export async function findIssuesToPrioritise(
+  offset: number,
+  limit: number,
+): Promise<Issue[]> {
+  const rows = await query<IssueRow>(
+    `${SELECT_ISSUE} WHERE ${NEEDS_PRIORITY}
+     ORDER BY CASE WHEN i.priority IS NULL THEN 0 ELSE 1 END, i.created_at, i.id
+     OFFSET :first ROWS FETCH NEXT :page_size ROWS ONLY`,
+    { first: offset, page_size: limit },
+  );
+  return rows.map(toIssue);
+}
+
+export async function countIssuesToPrioritise(): Promise<number> {
+  const [row] = await query<{ TOTAL: number }>(
+    `SELECT COUNT(*) AS total FROM issues i WHERE ${NEEDS_PRIORITY}`,
+  );
+  return row.TOTAL;
+}
+
+export async function updatePriority(
+  connection: Connection,
+  issueId: number,
+  priority: Priority,
+): Promise<void> {
+  await connection.execute(
+    "UPDATE issues SET priority = :priority WHERE id = :id",
+    { id: issueId, priority },
+  );
 }
 
 export async function findIssuesByReporter(

@@ -11,7 +11,14 @@ import { useSession } from "./SessionProvider";
 type StaffRole = "OFFICER" | "ADMIN";
 
 const NAV: Record<StaffRole, NavItem[]> = {
-  OFFICER: [{ label: messages.queue.title, href: "/review", icon: "inbox" }],
+  OFFICER: [
+    { label: messages.queue.title, href: "/review", icon: "inbox" },
+    {
+      label: messages.prioritise.title,
+      href: "/prioritise",
+      icon: "assignment",
+    },
+  ],
   ADMIN: [
     { label: messages.overview.title, href: "/overview", icon: "explore" },
   ],
@@ -27,9 +34,11 @@ interface Props extends Pick<
   "title" | "note" | "back" | "actions" | "children"
 > {
   role: StaffRole;
+  // The menu item of this page, if it is not the first page of the role.
+  currentHref?: string;
 }
 
-export function StaffScreen({ role, ...screen }: Props) {
+export function StaffScreen({ role, currentHref, ...screen }: Props) {
   const { signOut } = useSession();
   const user = useStaffUser(role);
   if (!user) {
@@ -39,7 +48,7 @@ export function StaffScreen({ role, ...screen }: Props) {
     <Screen
       {...screen}
       nav={NAV[role]}
-      currentHref={homePath(user)}
+      currentHref={currentHref ?? homePath(user)}
       account={{
         name: user.fullName,
         role: ROLE_NAMES[role],
