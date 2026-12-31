@@ -36,6 +36,24 @@ test("reads the settings from the environment", () => {
       accuracyFactor: 1.5,
       goodAccuracyM: 50,
     },
+    priority: {
+      names: { HIGH: "High", NORMAL: "Normal", LOW: "Low" },
+      highFrom: 50,
+      normalFrom: 20,
+      maxPoints: {
+        aiRisk: 50,
+        supporters: 25,
+        timeSpread: 15,
+        sensitivePlace: 30,
+        recurring: 20,
+      },
+      fullSupporters: 20,
+      fullSpreadDays: 7,
+      newAccountDays: 7,
+      newAccountLimit: 5,
+      sensitiveRadiusM: 150,
+      sensitiveMinimum: null,
+    },
     db: {
       user: "SADAKSETU",
       password: "app-password",
@@ -52,6 +70,24 @@ test("names every missing variable", () => {
 
 test.each(["abc", "0", "70000"])("rejects %s as a port", (PORT) => {
   expect(() => loadConfig({ ...env, PORT })).toThrow(/PORT/);
+});
+
+test("rejects settings with which support alone suggests HIGH", () => {
+  expect(() =>
+    loadConfig({ ...env, PRIORITY_POINTS_SUPPORTERS: "35" }),
+  ).toThrow(/PRIORITY_POINTS_SUPPORTERS/);
+  expect(() => loadConfig({ ...env, PRIORITY_NORMAL_FROM: "50" })).toThrow(
+    /PRIORITY_NORMAL_FROM/,
+  );
+});
+
+test("reads a minimum priority for sensitive places", () => {
+  const minimum = (SENSITIVE_MIN_PRIORITY: string) =>
+    loadConfig({ ...env, SENSITIVE_MIN_PRIORITY }).priority.sensitiveMinimum;
+
+  expect(minimum("HIGH")).toBe("HIGH");
+  expect(minimum("")).toBeNull();
+  expect(() => minimum("URGENT")).toThrow(/SENSITIVE_MIN_PRIORITY/);
 });
 
 test("rejects a short JWT secret", () => {

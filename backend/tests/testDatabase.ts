@@ -3,6 +3,26 @@ import { loadConfig, readEnv, type Config } from "../src/config";
 import { runMigrations } from "../src/db/migrations";
 import { openPool, withTransaction } from "../src/db/pool";
 
+// So that the settings of a developer do not change the results.
+const PRIORITY_ENV = {
+  PRIORITY_NAME_HIGH: "High",
+  PRIORITY_NAME_NORMAL: "Normal",
+  PRIORITY_NAME_LOW: "Low",
+  PRIORITY_HIGH_FROM: "50",
+  PRIORITY_NORMAL_FROM: "20",
+  PRIORITY_POINTS_AI_RISK: "50",
+  PRIORITY_POINTS_SUPPORTERS: "25",
+  PRIORITY_POINTS_TIME_SPREAD: "15",
+  PRIORITY_POINTS_SENSITIVE: "30",
+  PRIORITY_POINTS_RECURRING: "20",
+  PRIORITY_FULL_SUPPORTERS: "20",
+  PRIORITY_FULL_SPREAD_DAYS: "7",
+  NEW_ACCOUNT_DAYS: "7",
+  NEW_ACCOUNT_LIMIT: "5",
+  SENSITIVE_RADIUS_M: "150",
+  SENSITIVE_MIN_PRIORITY: "",
+};
+
 export function testConfig(env: NodeJS.ProcessEnv): Config {
   const { DB_USER, DB_TEST_USER, DB_TEST_PASSWORD } = env;
   if (!DB_TEST_USER || !DB_TEST_PASSWORD) {
@@ -28,6 +48,7 @@ export function testConfig(env: NodeJS.ProcessEnv): Config {
     LOCATION_MISMATCH_M: "100",
     LOCATION_ACCURACY_FACTOR: "1.5",
     GOOD_ACCURACY_M: "50",
+    ...PRIORITY_ENV,
   });
 }
 
@@ -46,6 +67,7 @@ export async function deleteTestData(): Promise<void> {
     await connection.execute("DELETE FROM jobs");
     await connection.execute("DELETE FROM idempotency_keys");
     await connection.execute("DELETE FROM notifications");
+    await connection.execute("DELETE FROM priority_decisions");
     await connection.execute("DELETE FROM issue_links");
     await connection.execute("DELETE FROM info_requests");
     await connection.execute("DELETE FROM issue_supports");

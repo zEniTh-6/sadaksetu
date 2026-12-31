@@ -1,0 +1,39 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Placeholder school",
+        "type": "SCHOOL",
+        "placeholder": true
+      },
+      "geometry": { "type": "Point", "coordinates": [74.572, 16.862] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Placeholder hospital",
+        "type": "HOSPITAL",
+        "placeholder": true
+      },
+      "geometry": { "type": "Point", "coordinates": [74.6431, 16.8272] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Placeholder major road",
+        "type": "MAJOR_ROAD",
+        "placeholder": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [74.598, 16.846],
+          [74.608, 16.843],
+          [74.62, 16.838]
+        ]
+      }
+    }
+  ]
+}
