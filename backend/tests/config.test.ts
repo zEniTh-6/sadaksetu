@@ -54,6 +54,10 @@ test("reads the settings from the environment", () => {
       sensitiveRadiusM: 150,
       sensitiveMinimum: null,
     },
+    deadlines: {
+      workingDays: { HIGH: 2, NORMAL: 7, LOW: 15 },
+      weeklyDaysOff: ["SUNDAY"],
+    },
     db: {
       user: "SADAKSETU",
       password: "app-password",
@@ -88,6 +92,15 @@ test("reads a minimum priority for sensitive places", () => {
   expect(minimum("HIGH")).toBe("HIGH");
   expect(minimum("")).toBeNull();
   expect(() => minimum("URGENT")).toThrow(/SENSITIVE_MIN_PRIORITY/);
+});
+
+test("reads the days of the week without work", () => {
+  const daysOff = (WEEKLY_DAYS_OFF: string) =>
+    loadConfig({ ...env, WEEKLY_DAYS_OFF }).deadlines.weeklyDaysOff;
+
+  expect(daysOff("SATURDAY, SUNDAY")).toEqual(["SATURDAY", "SUNDAY"]);
+  expect(daysOff("")).toEqual([]);
+  expect(() => daysOff("Sun")).toThrow(/WEEKLY_DAYS_OFF/);
 });
 
 test("rejects a short JWT secret", () => {

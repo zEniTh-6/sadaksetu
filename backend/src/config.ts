@@ -2,12 +2,30 @@ import { existsSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { z } from "zod";
 import type { LocationCheckConfig } from "./domain/locationCheck";
-import { PRIORITIES, type PriorityConfig } from "./domain/priority";
+import {
+  PRIORITIES,
+  type Priority,
+  type PriorityConfig,
+} from "./domain/priority";
+import { WEEKDAYS, type Weekday } from "./domain/workingDays";
 
 const port = z.coerce.number().int().min(1).max(65535);
 
 const points = z.coerce.number().min(0).max(1000);
 const priorityName = z.string().trim().min(1).max(30);
+
+const workingDays = z.coerce.number().int().min(1).max(365);
+
+// Such as "SATURDAY,SUNDAY", or empty.
+const weekdayList = z
+  .string()
+  .transform((text) =>
+    text
+      .split(",")
+      .map((day) => day.trim())
+      .filter(Boolean),
+  )
+  .pipe(z.array(z.enum(WEEKDAYS)).max(6));
 
 const envSchema = z
   .object({
@@ -30,6 +48,10 @@ const envSchema = z
     LOCATION_ACCURACY_FACTOR: z.coerce.number().min(0).default(1.5),
     GOOD_ACCURACY_M: z.coerce.number().min(0).default(50),
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
+    SLA_WORKING_DAYS_HIGH: workingDays.default(2),
+    SLA_WORKING_DAYS_NORMAL: workingDays.default(7),
+    SLA_WORKING_DAYS_LOW: workingDays.default(15),
+    WEEKLY_DAYS_OFF: weekdayList.prefault("SUNDAY"),
     PRIORITY_NAME_HIGH: priorityName.default("High"),
     PRIORITY_NAME_NORMAL: priorityName.default("Normal"),
     PRIORITY_NAME_LOW: priorityName.default("Low"),
@@ -82,6 +104,11 @@ export interface ReportConfig {
   jobMaxAttempts: number;
 }
 
+export interface DeadlineConfig {
+  workingDays: Record<Priority, number>;
+  weeklyDaysOff: Weekday[];
+}
+
 export interface Config {
   isProduction: boolean;
   port: number;
@@ -90,6 +117,7 @@ export interface Config {
   reports: ReportConfig;
   locationCheck: LocationCheckConfig;
   priority: PriorityConfig;
+  deadlines: DeadlineConfig;
   db: DbConfig;
 }
 
@@ -155,6 +183,14 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       newAccountLimit: values.NEW_ACCOUNT_LIMIT,
       sensitiveRadiusM: values.SENSITIVE_RADIUS_M,
       sensitiveMinimum: values.SENSITIVE_MIN_PRIORITY || null,
+    },
+    deadlines: {
+      workingDays: {
+        HIGH: values.SLA_WORKING_DAYS_HIGH,
+        NORMAL: values.SLA_WORKING_DAYS_NORMAL,
+        LOW: values.SLA_WORKING_DAYS_LOW,
+      },
+      weeklyDaysOff: values.WEEKLY_DAYS_OFF,
     },
     db: {
       user: values.DB_USER,
