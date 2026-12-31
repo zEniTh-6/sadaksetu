@@ -8,6 +8,7 @@ export type NotificationEvent =
   | "INFO_REQUESTED"
   | "JOB_ASSIGNED"
   | "JOB_TAKEN_AWAY"
+  | "JOB_CANCELLED"
   | "JOB_PRIORITY_CHANGED"
   | "DEADLINE_PAUSED"
   | "DEADLINE_RESUMED"

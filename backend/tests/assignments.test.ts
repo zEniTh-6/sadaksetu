@@ -638,19 +638,61 @@ describe("reassigning", () => {
   });
 });
 
-test("an assigned issue cannot be closed", async () => {
-  const id = await addIssue();
-  const main = await addIssue();
-  await assign(id, krishna);
+describe("closing an assigned issue", () => {
+  test.each([
+    ["reject", "The photo does not show a pothole"],
+    ["link-duplicate", "Same hole"],
+  ])("%s ends the job and tells the contractor", async (action, reason) => {
+    const id = await addIssue();
+    const mainIssueId = await addIssue();
+    await assign(id, krishna);
 
-  const reject = await act(id, "reject", { reason: "NOT_A_POTHOLE" });
-  expect(reject.status).toBe(409);
-  expect(reject.body.error.message).toMatch(/assigned to a contractor/);
-  expect(
-    (await act(id, "link-duplicate", { mainIssueId: main, reason: "Same" }))
-      .status,
-  ).toBe(409);
-  expect((await load(id)).closure).toBeNull();
+    const response = await act(
+      id,
+      action,
+      action === "reject"
+        ? { reason: "NOT_A_POTHOLE" }
+        : { mainIssueId, reason },
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body.issue.closure).toMatchObject({ reason });
+    expect(await ownJobs(krishna)).toEqual([]);
+    expect(
+      await query(
+        "SELECT end_reason FROM assignments WHERE ended_at IS NOT NULL",
+      ),
+    ).toEqual([{ END_REASON: reason }]);
+    expect((await audit("JOB")).at(-1)).toMatchObject({
+      ACTION: "JOB_CANCELLED",
+      ISSUE_ID: id,
+      OLD_VALUE: "Krishna Roadworks",
+      REASON: reason,
+    });
+    expect((await notified(krishna)).at(-1)).toEqual({
+      EVENT_TYPE: "JOB_CANCELLED",
+      ISSUE_ID: id,
+      MESSAGE: reason,
+    });
+  });
+
+  test("is refused once work has started", async () => {
+    const id = await addIssue();
+    const mainIssueId = await addIssue();
+    await assign(id, krishna);
+    await withTransaction((connection) =>
+      changeStatus(connection, krishna, id, "IN_PROGRESS"),
+    );
+
+    for (const [action, body] of [
+      ["reject", { reason: "NOT_A_POTHOLE" }],
+      ["link-duplicate", { mainIssueId, reason: "Same" }],
+    ] as const) {
+      expect((await act(id, action, body)).status).toBe(409);
+    }
+    expect(await ownJobs(krishna)).toHaveLength(1);
+    expect((await load(id)).closure).toBeNull();
+  });
 });
 
 test("a contractor with open jobs cannot be deactivated", async () => {

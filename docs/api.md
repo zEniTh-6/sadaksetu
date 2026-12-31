@@ -200,13 +200,13 @@ No body. REPORTED becomes ACKNOWLEDGED.
 
 ### POST /officer/issues/:id/reject
 
-Closes a REPORTED or ACKNOWLEDGED issue that is not assigned. Body: `reason` and optional `details` (900 characters). The citizen reads both, in English: `The photo is not clear enough: Too dark`.
+Closes a REPORTED or ACKNOWLEDGED issue. An open job of a contractor ends, and the contractor is notified. Body: `reason` and optional `details` (900 characters). The citizen reads both, in English: `The photo is not clear enough: Too dark`.
 
 `reason` is one of `NOT_A_POTHOLE`, `UNCLEAR_PHOTO`, `WRONG_LOCATION`, `NOT_CITY_ROAD`, `ALREADY_REPAIRED` and `OTHER`. `OTHER` needs `details`.
 
 ### POST /officer/issues/:id/link-duplicate
 
-Closes a REPORTED or ACKNOWLEDGED issue as a duplicate. Body: `mainIssueId` and `reason`. Its reporter and supporters become supporters of the main issue, once per person. Returns 409 if the main issue is not active, or if other reports are linked to the issue being closed.
+Closes a REPORTED or ACKNOWLEDGED issue as a duplicate, and ends an open job in the same way. Body: `mainIssueId` and `reason`. Its reporter and supporters become supporters of the main issue, once per person. Returns 409 if the main issue is not active, or if other reports are linked to the issue being closed.
 
 ### POST /officer/issues/:id/request-info
 
@@ -327,4 +327,4 @@ Any role. Returns `notifications`, newest first, paginated:
 }
 ```
 
-`eventType` is `ISSUE_ACCEPTED`, `ISSUE_REJECTED`, `ISSUE_DUPLICATE` or `INFO_REQUESTED` for a citizen, and `JOB_ASSIGNED`, `JOB_TAKEN_AWAY`, `JOB_PRIORITY_CHANGED`, `DEADLINE_CHANGED`, `DEADLINE_PAUSED` or `DEADLINE_RESUMED` for a contractor. `message` holds the reason, the question or the instructions, and is `null` if there is none.
+`eventType` is `ISSUE_ACCEPTED`, `ISSUE_REJECTED`, `ISSUE_DUPLICATE` or `INFO_REQUESTED` for a citizen, and `JOB_ASSIGNED`, `JOB_TAKEN_AWAY`, `JOB_CANCELLED`, `JOB_PRIORITY_CHANGED`, `DEADLINE_CHANGED`, `DEADLINE_PAUSED` or `DEADLINE_RESUMED` for a contractor. `message` holds the reason, the question or the instructions, and is `null` if there is none.

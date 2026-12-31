@@ -1,5 +1,9 @@
 import type { Connection } from "oracledb";
-import { findOpenAssignment, startAssignment } from "../db/assignments";
+import {
+  endAssignment,
+  findOpenAssignment,
+  startAssignment,
+} from "../db/assignments";
 import { insertAuditEntry } from "../db/auditLog";
 import {
   insertStatusChange,
@@ -9,6 +13,7 @@ import {
   type Closure,
   type Issue,
 } from "../db/issues";
+import { insertNotification } from "../db/notifications";
 import type { Role, User } from "../db/users";
 import { HttpError } from "../errors";
 
@@ -169,12 +174,6 @@ export async function closeIssue(
 ): Promise<Issue> {
   const issue = await lockExistingIssue(connection, issueId);
   checkClosing(actor, issue, reason);
-  if (await findOpenAssignment(connection, issueId)) {
-    throw new HttpError(
-      409,
-      "This issue is assigned to a contractor, so it cannot be closed.",
-    );
-  }
 
   await updateClosure(connection, issueId, type, reason, actor.id);
   await insertAuditEntry(connection, {
@@ -188,7 +187,36 @@ export async function closeIssue(
     reason,
     evidenceRefs,
   });
+  await cancelJob(connection, actor, issueId, reason);
   return issue;
+}
+
+async function cancelJob(
+  connection: Connection,
+  actor: User,
+  issueId: number,
+  reason: string,
+): Promise<void> {
+  const job = await findOpenAssignment(connection, issueId);
+  if (!job) {
+    return;
+  }
+  await endAssignment(connection, job.id, reason);
+  await insertAuditEntry(connection, {
+    actor,
+    action: "JOB_CANCELLED",
+    entityType: "ASSIGNMENT",
+    entityId: job.id,
+    issueId,
+    oldValue: job.contractor.companyName,
+    reason,
+  });
+  await insertNotification(connection, {
+    userId: job.contractor.userId,
+    issueId,
+    eventType: "JOB_CANCELLED",
+    message: reason,
+  });
 }
 
 async function lockExistingIssue(
