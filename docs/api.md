@@ -8,12 +8,13 @@ Requests and responses are JSON, except where noted. Errors look like this:
 
 Errors that an app has to tell apart also have a `code`:
 
-| Code               | Status | Meaning                                                |
-| ------------------ | ------ | ------------------------------------------------------ |
-| `OUTSIDE_CITY`     | 400    | The place of the report is outside the city            |
-| `PHOTO_INVALID`    | 400    | The photo is missing, damaged or not a JPEG or PNG     |
-| `PHOTO_TOO_LARGE`  | 413    | The photo is over the size limit                       |
-| `TOO_MANY_REPORTS` | 429    | The citizen has sent too many reports in the last hour |
+| Code                 | Status | Meaning                                                     |
+| -------------------- | ------ | ----------------------------------------------------------- |
+| `OUTSIDE_CITY`       | 400    | The place of the report is outside the city                 |
+| `PHOTO_INVALID`      | 400    | The photo is missing, damaged or not a JPEG or PNG          |
+| `PHOTO_TOO_LARGE`    | 413    | The photo is over the size limit                            |
+| `TOO_MANY_REPORTS`   | 429    | The citizen has sent too many reports in the last hour      |
+| `SUGGESTION_CHANGED` | 409    | The suggested priority is no longer the one the Officer saw |
 
 Outside production, unexpected errors also include a `stack` field.
 
@@ -153,7 +154,7 @@ Citizen only, no body. Returns `supportCount`, with 201 the first time and 200 w
 
 ## Officer review
 
-Officer only. Except for the queue, every endpoint returns `issue` as described under `GET /officer/issues/:id`. A change that does not fit the current status gets 409.
+Officer only. Except for the queue and the priorities, every endpoint returns `issue` as described under `GET /officer/issues/:id`. A change that does not fit the current status gets 409.
 
 Paginated lists take `page` (from 1) and `pageSize` (20 by default, 100 at most) and return `page`, `pageSize` and `total` next to the list.
 
@@ -200,6 +201,39 @@ Body: `reason`. Closes the flag. Returns 404 if it is not open, and 403 for `ESC
 ### POST /officer/issues/:id/flags/:flagId/confirm
 
 Body: `reason`. Records that the flag is right. It stays open, with `confirmation` filled in. Returns 409 if it is already confirmed, or for `VALIDATION_PENDING`.
+
+### GET /officer/priorities
+
+Returns `issues`: ACKNOWLEDGED issues that are not closed, those without a priority first, then oldest first, paginated. `priorityNames` has the name to show for `HIGH`, `NORMAL` and `LOW`. Each issue has the fields of `GET /issues/mine`, its `priority` or `null`, and `suggestion`:
+
+| Field               | Meaning                                                     |
+| ------------------- | ----------------------------------------------------------- |
+| `priority`          | `HIGH`, `NORMAL` or `LOW`                                   |
+| `score`             | The sum of the points of all factors                        |
+| `factors`           | Each with `type`, `value`, `points` and `maxPoints`         |
+| `isWithoutAiRisk`   | There is no AI result, so that factor has 0 points          |
+| `isRaisedToMinimum` | The points gave less than the minimum near sensitive places |
+| `usesPlaceholder`   | The sensitive place is made up                              |
+
+| Factor `type`     | `value`                                                    |
+| ----------------- | ---------------------------------------------------------- |
+| `AI_RISK`         | 0 to 1, or `null` if not available                         |
+| `SUPPORTERS`      | `people`, `newAccounts`, `counted` and `isLowDiversity`    |
+| `TIME_SPREAD`     | `days`                                                     |
+| `SENSITIVE_PLACE` | `name`, `type`, `distanceM` and `isPlaceholder`, or `null` |
+| `RECURRING`       | `true` or `false`                                          |
+
+How the points are calculated is in [backend-plan.md](backend-plan.md#priority).
+
+### GET /officer/issues/:id/priority
+
+Returns one `issue` with the same fields. Returns 404 if it is not in the list above.
+
+### POST /officer/issues/:id/priority
+
+Body: `priority`, `suggestedPriority` (the level the Officer saw) and `reason` (1000 characters). The reason is needed if the priority differs from the suggestion or changes one that was already set. Returns the same `issue`.
+
+Returns 409 if the issue is not ACKNOWLEDGED, is closed or already has this priority, and 409 with the code `SUGGESTION_CHANGED` if the suggested level is now another one.
 
 ## GET /me/notifications
 

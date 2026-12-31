@@ -6,11 +6,11 @@ Read section 7 first if you are short on time. It lists where the rules contradi
 
 ## Build order
 
-| Part | Contents                                                                | Tables added                                                                                                                                                                                                |
-| ---- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Accounts, login, reporting, support, background jobs, officer review    | users, contractors, refresh_tokens, issues, issue_photos, issue_flags, issue_status_history, issue_supports, issue_links, info_requests, site_inspections, notifications, audit_log, jobs, idempotency_keys |
-| 2    | Assignment, deadlines, progress photos, repair submission, verification | assignments, sla_pauses, sla_extensions, progress_updates, repair_submissions                                                                                                                               |
-| 3    | Feedback, disputes, reopening, recurrence                               | feedback                                                                                                                                                                                                    |
+| Part | Contents                                                                          | Tables added                                                                                                                                                                                                |
+| ---- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Accounts, login, reporting, support, background jobs, officer review              | users, contractors, refresh_tokens, issues, issue_photos, issue_flags, issue_status_history, issue_supports, issue_links, info_requests, site_inspections, notifications, audit_log, jobs, idempotency_keys |
+| 2    | Priority, assignment, deadlines, progress photos, repair submission, verification | priority_decisions, assignments, sla_pauses, sla_extensions, progress_updates, repair_submissions                                                                                                           |
+| 3    | Feedback, disputes, reopening, recurrence                                         | feedback                                                                                                                                                                                                    |
 
 Each part gets its own migrations. Columns that point to a later table are added in that later part.
 
@@ -19,8 +19,9 @@ Each part gets its own migrations. Columns that point to a later table are added
 The first slice works from end to end: a citizen reports a pothole in the mobile app, the worker checks the report, an Officer accepts it in the web dashboard, and the citizen sees the new status. `backend/tests/e2e/firstSlice.test.ts` runs through it.
 
 - Part 1 of the backend, except site checks (`site_inspections`), raising a flag by hand, answers to an information request, undoing a closure, link suggestions, marking notifications as read, reading the audit log, changing a password, and the AI check itself.
+- Setting a priority, from part 2.
 - In the mobile app, the citizen's screens for sign-in, reporting and My reports. The Inbox does not show notifications yet, and Officers and contractors see a placeholder.
-- In the web dashboard, sign-in, the review queue and the page of a report with all Officer actions. Admins see a placeholder.
+- In the web dashboard, sign-in, the review queue, the page of a report with all Officer actions, and the page to set priorities. Admins see a placeholder.
 
 Tables, columns and settings below that belong to other features do not exist yet.
 
@@ -81,7 +82,7 @@ A login returns a short access JWT and a refresh token, and only the hash of the
 issues
   reporter_id        NUMBER(12) -> users
   status             VARCHAR2(20) : REPORTED, ACKNOWLEDGED, IN_PROGRESS, RESOLVED
-  priority           VARCHAR2(10) null : LOW, MEDIUM, HIGH, URGENT
+  priority           VARCHAR2(10) null : HIGH, NORMAL, LOW
   description        VARCHAR2(1000 CHAR)
   latitude           NUMBER(9,6)
   longitude          NUMBER(9,6)
@@ -184,6 +185,17 @@ info_requests
 ### Repair work
 
 ```
+priority_decisions
+  issue_id           NUMBER(12) -> issues
+  suggested_priority VARCHAR2(10) : HIGH, NORMAL, LOW
+  score              NUMBER(6,1)
+  suggestion         CLOB
+  priority           VARCHAR2(10) : HIGH, NORMAL, LOW
+  reason             VARCHAR2(1000 CHAR) null
+  decided_by         NUMBER(12) -> users
+  check (priority = suggested_priority OR reason IS NOT NULL)
+  index priority_dec_issue_ix (issue_id)
+
 assignments
   issue_id           NUMBER(12) -> issues
   contractor_id      NUMBER(12) -> contractors
@@ -344,7 +356,7 @@ These actions leave the status alone but are also audited:
 
 | Action                                                 | Who                                       | Notified                           |
 | ------------------------------------------------------ | ----------------------------------------- | ---------------------------------- |
-| Set or change priority (reason needed for a change)    | Officer                                   | Assigned contractor, if any        |
+| Set or change priority (see [Priority](#priority))     | Officer                                   | Assigned contractor, if any        |
 | Request information                                    | Officer                                   | Reporter                           |
 | Request a site check                                   | Officer                                   | All officers                       |
 | Assign a contractor (priority must be set)             | Officer                                   | Contractor                         |
@@ -386,7 +398,9 @@ A wrong role gets 403. A record the user may not see gets 404, so that ids revea
 | `POST /links/:id/dismiss`                                     |       |     |       | yes |       | Dismisses a suggestion                                                                         |
 | `POST /officer/issues/:id/request-info`                       | yes   |     |       | yes |       | REPORTED only                                                                                  |
 | `POST /issues/:id/site-checks`                                |       |     |       | yes |       |                                                                                                |
-| `PUT /issues/:id/priority`                                    |       |     |       | yes |       |                                                                                                |
+| `GET /officer/priorities`                                     | yes   |     |       | yes |       | ACKNOWLEDGED issues that are not closed                                                        |
+| `GET /officer/issues/:id/priority`                            | yes   |     |       | yes |       | The same for one issue                                                                         |
+| `POST /officer/issues/:id/priority`                           | yes   |     |       | yes |       | ACKNOWLEDGED only                                                                              |
 | `POST /issues/:id/flags`                                      |       |     |       | yes | yes   |                                                                                                |
 | `POST /officer/issues/:id/flags/:flagId/clear`, `.../confirm` | yes   |     |       | yes | later | Only Admin decides about ESCALATED and DISPUTED                                                |
 | `POST /issues/:id/assignments`                                |       |     |       | yes |       | Also used to reassign                                                                          |
@@ -501,32 +515,63 @@ The outline is approximate. It covers 105 sq km, while the [official area](https
 - The test is point-in-polygon in TypeScript, followed by the distance to the nearest edge for points outside.
 - To use a better outline later, replace the file. No code changes.
 
+### Priority
+
+The backend suggests a priority for an ACKNOWLEDGED issue and the Officer decides. `backend/src/domain/priority.ts` gives points for five factors and returns each one with its value:
+
+| Factor          | Most points | How                                                              |
+| --------------- | ----------- | ---------------------------------------------------------------- |
+| AI risk         | 50          | The risk from 0 to 1. Not available until the AI service exists. |
+| People affected | 25          | All points at 20 people                                          |
+| Time spread     | 15          | All points at 7 days between the first and the last person       |
+| Sensitive place | 30          | A school, hospital or major road within 150 m                    |
+| Recurring       | 20          | An open `RECURRING` flag. Nothing raises it yet.                 |
+
+HIGH is suggested from 50 points, NORMAL from 20, and LOW below that.
+
+- Everyone who reported or supported the issue or one of its linked duplicates counts once, from the first time.
+- An account that was less than 7 days old at that time is new. All new accounts together count as 5 people at most and add nothing to the time spread, so many fake accounts change little. The Officer then sees "Low diversity".
+- Support alone never suggests HIGH. The backend does not start with settings that would allow it.
+- `SENSITIVE_MIN_PRIORITY` raises a lower suggestion near a sensitive place. The points stay the same.
+- The Officer gives a reason for another priority than suggested, and for changing a priority that was set before.
+- The suggestion is calculated again when the Officer saves. If its level changed, nothing is saved and the Officer checks it again. If only the points changed, the new ones are stored.
+- `priority_decisions` keeps every decision with the suggestion and its factors as JSON text. The issue, the decision and the audit entry are saved in one transaction.
+
+`backend/data/sensitive-places.geojson` holds the sensitive places: points for schools and hospitals, lines for major roads. The three in it now are made up and have `"placeholder": true`, which the Officer sees when one of them counts. Replace them with the real places from SMKC and restart the backend.
+
 ## 6. Settings SMKC may want to change
 
 SMKC has not decided these, so we use the defaults below. All of them are environment variables and can change without a code change.
 
-| Decision                                          | Variable                                       | Default                                                                                                                                                                                                                                                                      |
-| ------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Duplicate search radius                           | `DUPLICATE_RADIUS_M`                           | 50 m                                                                                                                                                                                                                                                                         |
-| SLA duration per priority                         | `SLA_HOURS_URGENT`, `_HIGH`, `_MEDIUM`, `_LOW` | 24, 72, 168 and 360 hours                                                                                                                                                                                                                                                    |
-| Feedback window                                   | `FEEDBACK_WINDOW_DAYS`                         | 7 days. The end date is stored when the issue is resolved, so later changes do not affect it.                                                                                                                                                                                |
-| May the assigning Officer also verify the repair? | `ASSIGNER_MAY_VERIFY`                          | Yes, because a small team could otherwise get stuck. The audit log shows when it happens.                                                                                                                                                                                    |
-| What is public                                    | `PUBLIC_DETAILS_FROM_STATUS`                   | `ACKNOWLEDGED`. Before that, other citizens see only the location, status, date and a small photo. After it, also priority, support count, report photo and approved repair photos. Never names or descriptions. Not used yet: other citizens can only open the nearby list. |
+| Decision                                          | Variable                                   | Default                                                                                                                                                                                                                                                                      |
+| ------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Duplicate search radius                           | `DUPLICATE_RADIUS_M`                       | 50 m                                                                                                                                                                                                                                                                         |
+| SLA duration per priority                         | `SLA_WORKING_DAYS_HIGH`, `_NORMAL`, `_LOW` | 2, 7 and 15 working days (proposed, SMKC to confirm)                                                                                                                                                                                                                         |
+| Names of the priorities                           | `PRIORITY_NAME_HIGH`, `_NORMAL`, `_LOW`    | High, Normal and Low. The database and the API always use `HIGH`, `NORMAL` and `LOW`.                                                                                                                                                                                        |
+| Lowest priority near a sensitive place            | `SENSITIVE_MIN_PRIORITY`                   | None. An administrator of the server sets it in `backend/.env`.                                                                                                                                                                                                              |
+| Feedback window                                   | `FEEDBACK_WINDOW_DAYS`                     | 7 days. The end date is stored when the issue is resolved, so later changes do not affect it.                                                                                                                                                                                |
+| May the assigning Officer also verify the repair? | `ASSIGNER_MAY_VERIFY`                      | Yes, because a small team could otherwise get stuck. The audit log shows when it happens.                                                                                                                                                                                    |
+| What is public                                    | `PUBLIC_DETAILS_FROM_STATUS`               | `ACKNOWLEDGED`. Before that, other citizens see only the location, status, date and a small photo. After it, also priority, support count, report photo and approved repair photos. Never names or descriptions. Not used yet: other citizens can only open the nearby list. |
 
 The rules do not list these, but the code needs a value for them too:
 
-| Decision                                                    | Variable                                          | Default                                                       |
-| ----------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------- |
-| How far back to look for a recurrence                       | `RECURRENCE_WINDOW_DAYS`                          | 180 days                                                      |
-| When a GPS difference raises a flag                         | `LOCATION_MISMATCH_M`, `LOCATION_ACCURACY_FACTOR` | More than 100 m and more than 1.5 times the reported accuracy |
-| Accuracy that makes a GPS difference suspicious             | `GOOD_ACCURACY_M`                                 | 50 m or better                                                |
-| Attempts before a job is FAILED                             | `JOB_MAX_ATTEMPTS`                                | 5                                                             |
-| Photo size limit                                            | `MAX_PHOTO_MB`                                    | 5 MB, JPEG or PNG, one per report                             |
-| Reports per citizen per hour                                | `REPORTS_PER_HOUR`                                | 10                                                            |
-| How far outside the city outline a report is still accepted | `BOUNDARY_MARGIN_M`                               | 500 m                                                         |
-| How long an access token lasts                              | `ACCESS_TOKEN_MINUTES`                            | 15 minutes                                                    |
-| Time without activity before staff are signed out (web)     | `SESSION_IDLE_MINUTES` in `web/.env`              | 30 minutes                                                    |
-| How long a login lasts                                      | `REFRESH_TOKEN_DAYS`                              | 30 days                                                       |
+| Decision                                                    | Variable                                                                             | Default                                                       |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| How far back to look for a recurrence                       | `RECURRENCE_WINDOW_DAYS`                                                             | 180 days                                                      |
+| When a GPS difference raises a flag                         | `LOCATION_MISMATCH_M`, `LOCATION_ACCURACY_FACTOR`                                    | More than 100 m and more than 1.5 times the reported accuracy |
+| Accuracy that makes a GPS difference suspicious             | `GOOD_ACCURACY_M`                                                                    | 50 m or better                                                |
+| Attempts before a job is FAILED                             | `JOB_MAX_ATTEMPTS`                                                                   | 5                                                             |
+| Photo size limit                                            | `MAX_PHOTO_MB`                                                                       | 5 MB, JPEG or PNG, one per report                             |
+| Reports per citizen per hour                                | `REPORTS_PER_HOUR`                                                                   | 10                                                            |
+| How far outside the city outline a report is still accepted | `BOUNDARY_MARGIN_M`                                                                  | 500 m                                                         |
+| How long an access token lasts                              | `ACCESS_TOKEN_MINUTES`                                                               | 15 minutes                                                    |
+| Time without activity before staff are signed out (web)     | `SESSION_IDLE_MINUTES` in `web/.env`                                                 | 30 minutes                                                    |
+| How long a login lasts                                      | `REFRESH_TOKEN_DAYS`                                                                 | 30 days                                                       |
+| Points from which a priority is suggested                   | `PRIORITY_HIGH_FROM`, `PRIORITY_NORMAL_FROM`                                         | 50 and 20                                                     |
+| The most points per factor                                  | `PRIORITY_POINTS_AI_RISK`, `_SUPPORTERS`, `_TIME_SPREAD`, `_SENSITIVE`, `_RECURRING` | 50, 25, 15, 30 and 20                                         |
+| What gives the most points for support                      | `PRIORITY_FULL_SUPPORTERS`, `PRIORITY_FULL_SPREAD_DAYS`                              | 20 people and 7 days                                          |
+| New accounts                                                | `NEW_ACCOUNT_DAYS`, `NEW_ACCOUNT_LIMIT`                                              | Younger than 7 days, counted as 5 people at most              |
+| How near a sensitive place has to be                        | `SENSITIVE_RADIUS_M`                                                                 | 150 m                                                         |
 
 ## 7. Contradictions and gaps in the rules
 
@@ -549,12 +594,12 @@ The rules do not list these, but the code needs a value for them too:
 9. **On-site verification** is in the introduction but not in the status table. _Decision: approval requires an inspection done by the approving Officer._
 10. **`ESCALATED` has no trigger.** _Decision: an Officer raises it by hand. A missed deadline only sends an alert._
 11. **What counts as a dispute.** _Decision: feedback with "not satisfied" raises `DISPUTED`. The Admin reopens the issue or clears the flag with a reason._
-12. **"Override" is not defined.** _Decision: it means clearing a flag, undoing a closure, or changing a priority that was already set._
+12. **"Override" is not defined.** _Decision: it means clearing a flag, undoing a closure, choosing another priority than suggested, or changing a priority that was already set._
 13. **One account per contractor company** means the audit log shows which company acted, not which person. _Decision: accepted._
 14. **The first Admin.** Only an Admin can create an Admin. _Decision: a command-line script on the server creates the first one. It is not written yet, and `npm run seed` refuses to run in production._
 15. **Forgotten passwords and phone checks.** Verifying a phone number needs an SMS service, which the rules do not allow. _Decision: numbers are not verified. An Admin can reset staff and contractor passwords. Citizens have no reset for now._
 16. **Audio** is mentioned as a stored file type, but no feature uses it. _Decision: not planned._
-17. **Priority names** are not given. _Decision: LOW, MEDIUM, HIGH, URGENT._
+17. **Priority names** are not given. _Decision: HIGH, NORMAL and LOW. What people see is a setting._
 18. **Officers have no area or ward.** _Decision: every Officer sees every issue._
 
 ### Known gaps in the mobile app
