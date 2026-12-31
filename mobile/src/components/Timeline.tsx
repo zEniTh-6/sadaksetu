@@ -4,23 +4,20 @@ import { formatDateTime } from "../lib/dates";
 import type { TimelineStep } from "../report/timeline";
 import { AppText } from "./AppText";
 import { Icon } from "./Icon";
+import { IssueImage } from "./IssueImage";
 
 export function Timeline({ steps }: { steps: TimelineStep[] }) {
   return (
     <View>
       {steps.map((step, index) => (
-        <Step
-          key={step.title}
-          step={step}
-          isLast={index === steps.length - 1}
-        />
+        <Step key={index} step={step} isLast={index === steps.length - 1} />
       ))}
     </View>
   );
 }
 
 function Step({ step, isLast }: { step: TimelineStep; isLast: boolean }) {
-  const { title, state, at, text } = step;
+  const { title, state, at, text, photos } = step;
   const isUpcoming = state === "upcoming";
   return (
     <View style={styles.step}>
@@ -57,6 +54,14 @@ function Step({ step, isLast }: { step: TimelineStep; isLast: boolean }) {
         {text && (
           <AppText color={isUpcoming ? "textMuted" : "text"}>{text}</AppText>
         )}
+        {photos?.map(({ path, description }) => (
+          <IssueImage
+            key={path}
+            path={path}
+            description={description}
+            height={140}
+          />
+        ))}
       </View>
     </View>
   );

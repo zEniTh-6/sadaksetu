@@ -45,6 +45,11 @@ const mapScript = `
       map.setView([latitude, longitude], 17);
     }
   };
+  window.fixPin = function () {
+    marker.dragging.disable();
+    map.dragging.disable();
+    map.off("click");
+  };
   window.showPhone = function (latitude, longitude, accuracyM) {
     if (phone) { phone.remove(); }
     phone = L.circle([latitude, longitude], {

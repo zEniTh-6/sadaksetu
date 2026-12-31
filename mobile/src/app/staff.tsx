@@ -12,7 +12,7 @@ export default function StaffScreen() {
         <EmptyState
           icon="badge"
           title={`Hello, ${session?.user.fullName ?? ""}`}
-          message="The screens for Officers and contractors are not ready yet."
+          message="There are no screens for you in the app yet. Use the web dashboard."
         />
         <Button
           kind="secondary"

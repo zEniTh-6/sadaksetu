@@ -5,6 +5,7 @@ import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { config } from "../config";
 import { mapPage } from "../map/mapPage";
 import {
+  FIX_PIN_SCRIPT,
   readMapMessage,
   showPhoneScript,
   showPinScript,
@@ -13,25 +14,30 @@ import type { Coordinates, PhoneLocation } from "../report/draft";
 
 interface Props {
   pin?: Coordinates;
-  phoneLocation: PhoneLocation;
-  onPin: (pin: Coordinates) => void;
-  onTilesFailed: () => void;
+  phoneLocation?: PhoneLocation;
+  // Without it, the pin stays where it is and the map cannot be dragged.
+  onPin?: (pin: Coordinates) => void;
+  onTilesFailed?: () => void;
 }
 
 export function MapPicker({ pin, phoneLocation, onPin, onTilesFailed }: Props) {
   const webView = useRef<WebView<object>>(null);
   const [isReady, setReady] = useState(false);
+  const isFixed = onPin === undefined;
   const pinFromMap = useRef<Coordinates>(undefined);
 
   useEffect(() => {
     // The map already shows a pin that was placed on it.
     if (isReady && pin && pin !== pinFromMap.current) {
       webView.current?.injectJavaScript(showPinScript(pin));
+      if (isFixed) {
+        webView.current?.injectJavaScript(FIX_PIN_SCRIPT);
+      }
     }
-  }, [isReady, pin]);
+  }, [isReady, pin, isFixed]);
 
   useEffect(() => {
-    if (isReady) {
+    if (isReady && phoneLocation) {
       webView.current?.injectJavaScript(showPhoneScript(phoneLocation));
     }
   }, [isReady, phoneLocation]);
@@ -41,18 +47,22 @@ export function MapPicker({ pin, phoneLocation, onPin, onTilesFailed }: Props) {
     if (message?.type === "ready") {
       setReady(true);
     } else if (message?.type === "tilesFailed") {
-      onTilesFailed();
+      onTilesFailed?.();
     } else if (message?.type === "pin") {
       const { latitude, longitude } = message;
       pinFromMap.current = { latitude, longitude };
-      onPin(pinFromMap.current);
+      onPin?.(pinFromMap.current);
     }
   }
 
   return (
     <View
       style={styles.frame}
-      accessibilityLabel="Map. Tap a place or drag the pin to the road problem."
+      accessibilityLabel={
+        isFixed
+          ? "Map with the place of the road problem"
+          : "Map. Tap a place or drag the pin to the road problem."
+      }
     >
       <WebView<object>
         ref={webView}

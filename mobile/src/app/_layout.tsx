@@ -17,7 +17,8 @@ export default function RootLayout() {
   if ((!areFontsLoaded && !fontError) || session === undefined) {
     return null;
   }
-  const isCitizen = session?.user.role === "CITIZEN";
+  const role = session?.user.role;
+  const hasOwnScreens = role === "CITIZEN" || role === "CONTRACTOR";
   return (
     <Stack
       screenOptions={{
@@ -28,10 +29,13 @@ export default function RootLayout() {
       <Stack.Protected guard={session === null}>
         <Stack.Screen name="(auth)" />
       </Stack.Protected>
-      <Stack.Protected guard={isCitizen}>
+      <Stack.Protected guard={role === "CITIZEN"}>
         <Stack.Screen name="(citizen)" />
       </Stack.Protected>
-      <Stack.Protected guard={session !== null && !isCitizen}>
+      <Stack.Protected guard={role === "CONTRACTOR"}>
+        <Stack.Screen name="(contractor)" />
+      </Stack.Protected>
+      <Stack.Protected guard={session !== null && !hasOwnScreens}>
         <Stack.Screen name="staff" />
       </Stack.Protected>
       <Stack.Screen name="privacy" />
