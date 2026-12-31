@@ -10,6 +10,8 @@ import { revokeUserRefreshTokens } from "../db/refreshTokens";
 import { lockUser, updateUser, type User } from "../db/users";
 import { HttpError } from "../errors";
 import { idField, parseInput } from "../validation";
+import { calendarRoutes } from "./calendar";
+import { contractorRoutes } from "./contractors";
 
 const accountFields = {
   fullName: nameField,
@@ -17,14 +19,10 @@ const accountFields = {
   password: passwordField,
 };
 
-const newAccountBody = z.discriminatedUnion("role", [
-  z.strictObject({ role: z.enum(["OFFICER", "ADMIN"]), ...accountFields }),
-  z.strictObject({
-    role: z.literal("CONTRACTOR"),
-    ...accountFields,
-    companyName: z.string().trim().min(2).max(200),
-  }),
-]);
+const newAccountBody = z.strictObject({
+  role: z.enum(["OFFICER", "ADMIN"]),
+  ...accountFields,
+});
 
 const accountChangeBody = z
   .strictObject({
@@ -40,6 +38,8 @@ export function adminRoutes(auth: AuthConfig): Router {
   router.use(requireAuth(auth), requireRole("ADMIN"));
   router.post("/users", createUser);
   router.patch("/users/:id", changeUser);
+  router.use("/contractors", contractorRoutes());
+  router.use("/calendar", calendarRoutes());
   return router;
 }
 
@@ -68,6 +68,9 @@ function changeAccount(
     const before = await lockUser(connection, id);
     if (!before) {
       throw new HttpError(404, "Not found");
+    }
+    if (before.role === "CONTRACTOR" && change.isActive !== undefined) {
+      throw new HttpError(409, "Use /admin/contractors for a contractor");
     }
     const after: User = { ...before, ...change };
     const roleChanged = after.role !== before.role;

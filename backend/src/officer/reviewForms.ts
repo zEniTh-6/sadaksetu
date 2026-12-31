@@ -14,7 +14,7 @@ const REJECT_REASONS = {
 
 type RejectReason = keyof typeof REJECT_REASONS;
 
-const reason = z
+export const reasonField = z
   .string("Give a reason")
   .trim()
   .min(1, "Give a reason")
@@ -45,7 +45,7 @@ export const rejectForm = z
 
 export const duplicateForm = z.strictObject({
   mainIssueId: z.int().positive().max(MAX_ID),
-  reason,
+  reason: reasonField,
 });
 
 export const infoRequestForm = z.strictObject({
@@ -57,7 +57,7 @@ export const infoRequestForm = z.strictObject({
   clientRequestId: z.uuid("Send a UUID").transform((id) => id.toLowerCase()),
 });
 
-export const flagForm = z.strictObject({ reason });
+export const flagForm = z.strictObject({ reason: reasonField });
 
 const priority = z.enum(PRIORITIES, `Choose one of ${PRIORITIES.join(", ")}`);
 

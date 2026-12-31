@@ -1,4 +1,4 @@
-import { Router, type RequestHandler, type Response } from "express";
+import { Router, type RequestHandler } from "express";
 import { currentUser, requireAuth, requireRole } from "../auth/middleware";
 import type { AuthConfig, ReportConfig } from "../config";
 import { insertAuditEntry } from "../db/auditLog";
@@ -18,6 +18,7 @@ import { idField, parseInput } from "../validation";
 import { findActiveIssuesNear } from "./nearby";
 import { uploadPhoto } from "./photo";
 import { nearbyQuery, reportForm } from "./reportForm";
+import { sendImage } from "./sendImage";
 import { submitReport } from "./reports";
 import { issueSummary, nearbyView, reporterView, staffView } from "./views";
 
@@ -167,13 +168,4 @@ async function findReadableIssue(idParam: unknown, user: User): Promise<Issue> {
     throw new HttpError(404, "Not found");
   }
   return issue;
-}
-
-function sendImage(res: Response, content: Buffer, mimeType: string): void {
-  res.set({
-    "Content-Type": mimeType,
-    "Cache-Control": "private",
-    "X-Content-Type-Options": "nosniff",
-  });
-  res.send(content);
 }

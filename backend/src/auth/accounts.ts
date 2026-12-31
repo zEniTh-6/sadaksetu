@@ -12,6 +12,7 @@ export interface AccountDetails {
   phone: string;
   password: string;
   companyName?: string;
+  contactPhone?: string;
   privacyNoticeVersion?: string;
 }
 
@@ -61,5 +62,9 @@ async function createCompany(
   if (!details.companyName) {
     throw new HttpError(400, "companyName: Required for a contractor");
   }
-  return insertContractor(connection, details.companyName);
+  return insertContractor(
+    connection,
+    details.companyName,
+    details.contactPhone,
+  );
 }

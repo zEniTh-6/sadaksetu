@@ -1,4 +1,5 @@
 import type { Connection } from "oracledb";
+import { findOpenAssignment, startAssignment } from "../db/assignments";
 import { insertAuditEntry } from "../db/auditLog";
 import {
   insertStatusChange,
@@ -124,9 +125,19 @@ export async function changeStatus(
   reason?: string,
 ): Promise<Issue> {
   const issue = await lockExistingIssue(connection, issueId);
-  checkStatusChange({ actor, issue, to, reason, repair: findRepairFacts() });
+  const assignment = await findOpenAssignment(connection, issueId);
+  // Repair submissions have no table yet. Until they do, no issue can be
+  // resolved.
+  const repair = {
+    assignedContractorId: assignment?.contractor.id ?? null,
+    approvedRepair: null,
+  };
+  checkStatusChange({ actor, issue, to, reason, repair });
 
   await updateStatus(connection, issue, to);
+  if (assignment && actor.role === "CONTRACTOR") {
+    await startAssignment(connection, assignment.id);
+  }
   await insertStatusChange(connection, {
     issueId,
     from: issue.status,
@@ -158,6 +169,12 @@ export async function closeIssue(
 ): Promise<Issue> {
   const issue = await lockExistingIssue(connection, issueId);
   checkClosing(actor, issue, reason);
+  if (await findOpenAssignment(connection, issueId)) {
+    throw new HttpError(
+      409,
+      "This issue is assigned to a contractor, so it cannot be closed.",
+    );
+  }
 
   await updateClosure(connection, issueId, type, reason, actor.id);
   await insertAuditEntry(connection, {
@@ -172,12 +189,6 @@ export async function closeIssue(
     evidenceRefs,
   });
   return issue;
-}
-
-// Assignments and repair submissions have no tables yet. Until they do, work
-// cannot be started or resolved.
-function findRepairFacts(): RepairFacts {
-  return { assignedContractorId: null, approvedRepair: null };
 }
 
 async function lockExistingIssue(

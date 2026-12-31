@@ -2,7 +2,16 @@ import oracledb, { type Connection } from "oracledb";
 import { query } from "./pool";
 
 export type NotificationEvent =
-  "ISSUE_ACCEPTED" | "ISSUE_REJECTED" | "ISSUE_DUPLICATE" | "INFO_REQUESTED";
+  | "ISSUE_ACCEPTED"
+  | "ISSUE_REJECTED"
+  | "ISSUE_DUPLICATE"
+  | "INFO_REQUESTED"
+  | "JOB_ASSIGNED"
+  | "JOB_TAKEN_AWAY"
+  | "JOB_PRIORITY_CHANGED"
+  | "DEADLINE_PAUSED"
+  | "DEADLINE_RESUMED"
+  | "DEADLINE_CHANGED";
 
 export interface Notification {
   id: number;

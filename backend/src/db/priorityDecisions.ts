@@ -1,5 +1,6 @@
 import oracledb, { type Connection } from "oracledb";
 import type { Priority, PrioritySuggestion } from "../domain/priority";
+import { idList, queryOn } from "./pool";
 
 export async function insertPriorityDecision(
   connection: Connection,
@@ -35,4 +36,22 @@ export async function insertPriorityDecision(
     },
   );
   return result.outBinds!.id[0];
+}
+
+// When the priority of each issue was last set.
+export async function findPriorityTimes(
+  connection: Connection,
+  issueIds: number[],
+): Promise<Map<number, Date>> {
+  if (issueIds.length === 0) {
+    return new Map();
+  }
+  const ids = idList(issueIds);
+  const rows = await queryOn<{ ISSUE_ID: number; SET_AT: Date }>(
+    connection,
+    `SELECT issue_id, MAX(created_at) AS set_at FROM priority_decisions
+     WHERE issue_id IN (${ids.sql}) GROUP BY issue_id`,
+    ids.binds,
+  );
+  return new Map(rows.map((row) => [row.ISSUE_ID, row.SET_AT]));
 }
