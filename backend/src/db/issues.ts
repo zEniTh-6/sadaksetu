@@ -151,6 +151,37 @@ export async function countIssuesToPrioritise(): Promise<number> {
   return row.TOTAL;
 }
 
+const IS_ASSIGNED = `EXISTS (SELECT 1 FROM assignments a
+                             WHERE a.issue_id = i.id AND a.ended_at IS NULL)`;
+
+// Work that has started stays in the list, because it can be reassigned.
+const TO_ASSIGN = `i.closure_type IS NULL AND i.priority IS NOT NULL
+  AND (i.status = 'ACKNOWLEDGED'
+       OR (i.status = 'IN_PROGRESS' AND ${IS_ASSIGNED}))`;
+
+// Unassigned issues come first, then by priority, then the oldest.
+export async function findIssuesToAssign(
+  offset: number,
+  limit: number,
+): Promise<Issue[]> {
+  const rows = await query<IssueRow>(
+    `${SELECT_ISSUE} WHERE ${TO_ASSIGN}
+     ORDER BY CASE WHEN ${IS_ASSIGNED} THEN 1 ELSE 0 END,
+              CASE i.priority WHEN 'HIGH' THEN 0 WHEN 'NORMAL' THEN 1 ELSE 2 END,
+              i.created_at, i.id
+     OFFSET :first ROWS FETCH NEXT :page_size ROWS ONLY`,
+    { first: offset, page_size: limit },
+  );
+  return rows.map(toIssue);
+}
+
+export async function countIssuesToAssign(): Promise<number> {
+  const [row] = await query<{ TOTAL: number }>(
+    `SELECT COUNT(*) AS total FROM issues i WHERE ${TO_ASSIGN}`,
+  );
+  return row.TOTAL;
+}
+
 export async function updatePriority(
   connection: Connection,
   issueId: number,

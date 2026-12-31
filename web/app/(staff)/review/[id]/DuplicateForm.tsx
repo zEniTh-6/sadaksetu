@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { OptionList } from "@/components/OptionList";
 import { TextField } from "@/components/TextField";
-import { linkDuplicate } from "@/lib/issues";
+import { linkDuplicate, type ReviewIssue } from "@/lib/issues";
 import { messages } from "@/messages";
-import { ActionDialog, type FormProps } from "./ActionDialog";
+import { ActionDialog, type FormProps } from "../../ActionDialog";
 import { DuplicateSummary } from "./DuplicateList";
 
 const { actions, duplicate } = messages;
 
-export function DuplicateForm({ issue, ...rest }: FormProps) {
+export function DuplicateForm({ issue, ...rest }: FormProps<ReviewIssue>) {
   const [mainIssueId, setMainIssueId] = useState<number | null>(null);
   const [reason, setReason] = useState("");
   const [isChecked, setIsChecked] = useState(false);

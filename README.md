@@ -54,7 +54,7 @@ You need Node.js 24 and Oracle XE running on your machine. The commands are for 
    npm run seed
    ```
 
-   This creates an admin (9000000001), an officer (9000000002) and a contractor (9000000003) with the passwords from `.env`. Running it again changes nothing.
+   This creates an admin (9000000001), an officer (9000000002) and three contractors (9000000003 to 9000000005) with the passwords from `.env`, and a few holidays. Running it again changes nothing.
 
 5. Start the API:
 

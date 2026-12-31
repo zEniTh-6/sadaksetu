@@ -1,0 +1,244 @@
+import oracledb, { type Connection } from "oracledb";
+import type { DeadlineEvent, DeadlineEventType } from "../domain/deadlineClock";
+import type { Day } from "../domain/workingDays";
+import { idList, queryOn } from "./pool";
+
+export interface Assignment {
+  id: number;
+  issueId: number;
+  contractor: {
+    id: number;
+    companyName: string;
+    contactPhone: string | null;
+    userId: number;
+  };
+  instructions: string | null;
+  defaultDeadline: Day;
+  assignedAt: Date;
+  startedAt: Date | null;
+  endedAt: Date | null;
+  endReason: string | null;
+  events: DeadlineEvent[];
+}
+
+interface AssignmentRow {
+  ID: number;
+  ISSUE_ID: number;
+  CONTRACTOR_ID: number;
+  COMPANY_NAME: string;
+  CONTACT_PHONE: string | null;
+  USER_ID: number;
+  INSTRUCTIONS: string | null;
+  DEFAULT_DEADLINE: Day;
+  CREATED_AT: Date;
+  STARTED_AT: Date | null;
+  ENDED_AT: Date | null;
+  END_REASON: string | null;
+}
+
+interface EventRow {
+  ASSIGNMENT_ID: number;
+  EVENT_TYPE: DeadlineEventType;
+  DEADLINE: Day;
+  REASON: string | null;
+  CREATED_AT: Date;
+}
+
+const SELECT_ASSIGNMENT = `
+  SELECT a.id, a.issue_id, a.contractor_id, c.company_name, c.contact_phone,
+         u.id AS user_id, a.instructions,
+         TO_CHAR(a.default_deadline_on, 'YYYY-MM-DD') AS default_deadline,
+         a.created_at, a.started_at, a.ended_at, a.end_reason
+  FROM assignments a
+  JOIN contractors c ON c.id = a.contractor_id
+  JOIN users u ON u.contractor_id = c.id`;
+
+async function findAssignments(
+  connection: Connection,
+  condition: string,
+  binds: Record<string, number>,
+): Promise<Assignment[]> {
+  const rows = await queryOn<AssignmentRow>(
+    connection,
+    `${SELECT_ASSIGNMENT} WHERE ${condition} ORDER BY a.created_at, a.id`,
+    binds,
+  );
+  const events = await findDeadlineEvents(
+    connection,
+    rows.map((row) => row.ID),
+  );
+  return rows.map((row) => ({
+    id: row.ID,
+    issueId: row.ISSUE_ID,
+    contractor: {
+      id: row.CONTRACTOR_ID,
+      companyName: row.COMPANY_NAME,
+      contactPhone: row.CONTACT_PHONE,
+      userId: row.USER_ID,
+    },
+    instructions: row.INSTRUCTIONS,
+    defaultDeadline: row.DEFAULT_DEADLINE,
+    assignedAt: row.CREATED_AT,
+    startedAt: row.STARTED_AT,
+    endedAt: row.ENDED_AT,
+    endReason: row.END_REASON,
+    events: events.get(row.ID) ?? [],
+  }));
+}
+
+async function findDeadlineEvents(
+  connection: Connection,
+  assignmentIds: number[],
+): Promise<Map<number, DeadlineEvent[]>> {
+  const events = new Map<number, DeadlineEvent[]>();
+  // Oracle allows 1000 values in one IN list.
+  for (let start = 0; start < assignmentIds.length; start += 1000) {
+    const ids = idList(assignmentIds.slice(start, start + 1000));
+    const rows = await queryOn<EventRow>(
+      connection,
+      `SELECT assignment_id, event_type,
+              TO_CHAR(deadline_on, 'YYYY-MM-DD') AS deadline, reason, created_at
+       FROM deadline_events WHERE assignment_id IN (${ids.sql})
+       ORDER BY created_at, id`,
+      ids.binds,
+    );
+    for (const row of rows) {
+      const event = {
+        type: row.EVENT_TYPE,
+        at: row.CREATED_AT,
+        deadline: row.DEADLINE,
+        reason: row.REASON,
+      };
+      const known = events.get(row.ASSIGNMENT_ID);
+      if (known) {
+        known.push(event);
+      } else {
+        events.set(row.ASSIGNMENT_ID, [event]);
+      }
+    }
+  }
+  return events;
+}
+
+export function findIssueAssignments(
+  connection: Connection,
+  issueId: number,
+): Promise<Assignment[]> {
+  return findAssignments(connection, "a.issue_id = :issue_id", {
+    issue_id: issueId,
+  });
+}
+
+export async function findOpenAssignments(
+  connection: Connection,
+  issueIds: number[],
+): Promise<Map<number, Assignment>> {
+  if (issueIds.length === 0) {
+    return new Map();
+  }
+  const ids = idList(issueIds);
+  const open = await findAssignments(
+    connection,
+    `a.issue_id IN (${ids.sql}) AND a.ended_at IS NULL`,
+    ids.binds,
+  );
+  return new Map(open.map((assignment) => [assignment.issueId, assignment]));
+}
+
+export async function findOpenAssignment(
+  connection: Connection,
+  issueId: number,
+): Promise<Assignment | undefined> {
+  return (await findOpenAssignments(connection, [issueId])).get(issueId);
+}
+
+export function findContractorJobs(
+  connection: Connection,
+  contractorId: number,
+): Promise<Assignment[]> {
+  return findAssignments(
+    connection,
+    "a.contractor_id = :contractor_id AND a.ended_at IS NULL",
+    { contractor_id: contractorId },
+  );
+}
+
+export async function insertAssignment(
+  connection: Connection,
+  assignment: {
+    issueId: number;
+    contractorId: number;
+    assignedBy: number;
+    repairRound: number;
+    instructions?: string;
+    defaultDeadline: Day;
+  },
+): Promise<number> {
+  const result = await connection.execute<{ id: number[] }>(
+    `INSERT INTO assignments (issue_id, contractor_id, assigned_by, repair_round,
+                              instructions, default_deadline_on, created_at)
+     VALUES (:issue_id, :contractor_id, :assigned_by, :repair_round,
+             :instructions, TO_DATE(:default_deadline, 'YYYY-MM-DD'),
+             SYSTIMESTAMP AT TIME ZONE 'UTC')
+     RETURNING id INTO :id`,
+    {
+      issue_id: assignment.issueId,
+      contractor_id: assignment.contractorId,
+      assigned_by: assignment.assignedBy,
+      repair_round: assignment.repairRound,
+      instructions: assignment.instructions ?? null,
+      default_deadline: assignment.defaultDeadline,
+      id: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
+    },
+  );
+  return result.outBinds!.id[0];
+}
+
+export async function startAssignment(
+  connection: Connection,
+  id: number,
+): Promise<void> {
+  await connection.execute(
+    `UPDATE assignments SET started_at = SYSTIMESTAMP AT TIME ZONE 'UTC'
+     WHERE id = :id`,
+    { id },
+  );
+}
+
+export async function endAssignment(
+  connection: Connection,
+  id: number,
+  reason: string,
+): Promise<void> {
+  await connection.execute(
+    `UPDATE assignments
+     SET ended_at = SYSTIMESTAMP AT TIME ZONE 'UTC', end_reason = :reason
+     WHERE id = :id`,
+    { id, reason },
+  );
+}
+
+export async function insertDeadlineEvent(
+  connection: Connection,
+  event: {
+    assignmentId: number;
+    type: DeadlineEventType;
+    deadline: Day;
+    reason?: string;
+    createdBy: number;
+  },
+): Promise<void> {
+  await connection.execute(
+    `INSERT INTO deadline_events (assignment_id, event_type, deadline_on, reason,
+                                  created_by, created_at)
+     VALUES (:assignment_id, :event_type, TO_DATE(:deadline, 'YYYY-MM-DD'),
+             :reason, :created_by, SYSTIMESTAMP AT TIME ZONE 'UTC')`,
+    {
+      assignment_id: event.assignmentId,
+      event_type: event.type,
+      deadline: event.deadline,
+      reason: event.reason ?? null,
+      created_by: event.createdBy,
+    },
+  );
+}

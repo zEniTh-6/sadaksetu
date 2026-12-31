@@ -1,6 +1,6 @@
 import { Router, type RequestHandler } from "express";
 import { currentUser, requireAuth, requireRole } from "../auth/middleware";
-import type { AuthConfig, ReportConfig } from "../config";
+import type { AuthConfig, DeadlineConfig, ReportConfig } from "../config";
 import {
   countIssuesToPrioritise,
   countReviewQueue,
@@ -11,6 +11,7 @@ import {
 import type { PriorityConfig } from "../domain/priority";
 import { HttpError } from "../errors";
 import { idField, pageQuery, parseInput } from "../validation";
+import { assignmentRoutes } from "./assignmentRoutes";
 import { needsPriority, setPriority } from "./priorities";
 import {
   acceptIssue,
@@ -33,13 +34,14 @@ export function officerRoutes(config: {
   auth: AuthConfig;
   reports: ReportConfig;
   priority: PriorityConfig;
+  deadlines: DeadlineConfig;
 }): Router {
   const router = Router();
   const radiusM = config.reports.duplicateRadiusM;
 
   router.use(requireAuth(config.auth), requireRole("OFFICER"));
   router.get("/queue", getQueue);
-  router.get("/priorities", getPriorities(config.priority));
+  router.get("/priorities", getPriorities(config));
   router.get("/issues/:id", async (req, res) => {
     res.json({ issue: await loadReview(req.params.id, radiusM) });
   });
@@ -88,14 +90,15 @@ export function officerRoutes(config: {
   });
   router.get("/issues/:id/priority", async (req, res) => {
     const id = parseInput(idField, req.params.id);
-    res.json({ issue: await loadPriority(id, config.priority) });
+    res.json({ issue: await loadPriority(id, config) });
   });
   router.post("/issues/:id/priority", async (req, res) => {
     const choice = parseInput(priorityForm, req.body ?? {});
     const id = parseInput(idField, req.params.id);
     await setPriority(currentUser(req), id, choice, config.priority);
-    res.json({ issue: await loadPriority(id, config.priority) });
+    res.json({ issue: await loadPriority(id, config) });
   });
+  router.use(assignmentRoutes(config.deadlines, config.priority.names));
   return router;
 }
 
@@ -110,7 +113,15 @@ const getQueue: RequestHandler = async (req, res) => {
   });
 };
 
-function getPriorities(config: PriorityConfig): RequestHandler {
+interface PrioritySettings {
+  priority: PriorityConfig;
+  deadlines: DeadlineConfig;
+}
+
+function getPriorities({
+  priority,
+  deadlines,
+}: PrioritySettings): RequestHandler {
   return async (req, res) => {
     const { page, pageSize } = parseInput(pageQuery, req.query);
     const issues = await findIssuesToPrioritise(
@@ -118,8 +129,8 @@ function getPriorities(config: PriorityConfig): RequestHandler {
       pageSize,
     );
     res.json({
-      issues: await priorityView(issues, config),
-      priorityNames: config.names,
+      issues: await priorityView(issues, priority, deadlines),
+      priorityNames: priority.names,
       page,
       pageSize,
       total: await countIssuesToPrioritise(),
@@ -127,12 +138,15 @@ function getPriorities(config: PriorityConfig): RequestHandler {
   };
 }
 
-async function loadPriority(id: number, config: PriorityConfig) {
+async function loadPriority(
+  id: number,
+  { priority, deadlines }: PrioritySettings,
+) {
   const issue = await findIssue(id);
   if (!issue || !needsPriority(issue)) {
     throw new HttpError(404, "Not found");
   }
-  const [view] = await priorityView([issue], config);
+  const [view] = await priorityView([issue], priority, deadlines);
   return view;
 }
 

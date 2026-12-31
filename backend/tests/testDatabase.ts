@@ -49,6 +49,10 @@ export function testConfig(env: NodeJS.ProcessEnv): Config {
     LOCATION_ACCURACY_FACTOR: "1.5",
     GOOD_ACCURACY_M: "50",
     ...PRIORITY_ENV,
+    SLA_WORKING_DAYS_HIGH: "2",
+    SLA_WORKING_DAYS_NORMAL: "7",
+    SLA_WORKING_DAYS_LOW: "15",
+    WEEKLY_DAYS_OFF: "SUNDAY",
   });
 }
 
@@ -67,6 +71,9 @@ export async function deleteTestData(): Promise<void> {
     await connection.execute("DELETE FROM jobs");
     await connection.execute("DELETE FROM idempotency_keys");
     await connection.execute("DELETE FROM notifications");
+    await connection.execute("DELETE FROM deadline_events");
+    await connection.execute("DELETE FROM assignments");
+    await connection.execute("DELETE FROM calendar_periods");
     await connection.execute("DELETE FROM priority_decisions");
     await connection.execute("DELETE FROM issue_links");
     await connection.execute("DELETE FROM info_requests");

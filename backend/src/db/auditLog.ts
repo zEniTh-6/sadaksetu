@@ -17,7 +17,21 @@ export type AuditAction =
   | "FLAG_CLEARED"
   | "FLAG_CONFIRMED"
   | "PRIORITY_SET"
-  | "PRIORITY_CHANGED";
+  | "PRIORITY_CHANGED"
+  | "CONTRACTOR_RENAMED"
+  | "CONTRACTOR_PHONE_CHANGED"
+  | "CONTRACTOR_DISABLED"
+  | "CONTRACTOR_ENABLED"
+  | "CALENDAR_ADDED"
+  | "CALENDAR_CHANGED"
+  | "CALENDAR_DELETED"
+  | "JOB_ASSIGNED"
+  | "JOB_REASSIGNED"
+  | "JOB_CANCELLED"
+  | "DEADLINE_PAUSED"
+  | "DEADLINE_RESUMED"
+  | "DEADLINE_EXTENDED"
+  | "DEADLINE_SHORTENED";
 
 export interface AuditEntry {
   // Left out when the system acts, or when nobody is logged in.
@@ -29,7 +43,10 @@ export interface AuditEntry {
     | "ISSUE_SUPPORT"
     | "ISSUE_FLAG"
     | "INFO_REQUEST"
-    | "PRIORITY_DECISION";
+    | "PRIORITY_DECISION"
+    | "CONTRACTOR"
+    | "CALENDAR_PERIOD"
+    | "ASSIGNMENT";
   entityId?: number;
   issueId?: number;
   oldValue?: string;

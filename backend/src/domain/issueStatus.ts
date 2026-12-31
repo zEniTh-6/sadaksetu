@@ -1,4 +1,9 @@
 import type { Connection } from "oracledb";
+import {
+  endAssignment,
+  findOpenAssignment,
+  startAssignment,
+} from "../db/assignments";
 import { insertAuditEntry } from "../db/auditLog";
 import {
   insertStatusChange,
@@ -8,6 +13,7 @@ import {
   type Closure,
   type Issue,
 } from "../db/issues";
+import { insertNotification } from "../db/notifications";
 import type { Role, User } from "../db/users";
 import { HttpError } from "../errors";
 
@@ -124,9 +130,19 @@ export async function changeStatus(
   reason?: string,
 ): Promise<Issue> {
   const issue = await lockExistingIssue(connection, issueId);
-  checkStatusChange({ actor, issue, to, reason, repair: findRepairFacts() });
+  const assignment = await findOpenAssignment(connection, issueId);
+  // Repair submissions have no table yet. Until they do, no issue can be
+  // resolved.
+  const repair = {
+    assignedContractorId: assignment?.contractor.id ?? null,
+    approvedRepair: null,
+  };
+  checkStatusChange({ actor, issue, to, reason, repair });
 
   await updateStatus(connection, issue, to);
+  if (assignment && actor.role === "CONTRACTOR") {
+    await startAssignment(connection, assignment.id);
+  }
   await insertStatusChange(connection, {
     issueId,
     from: issue.status,
@@ -171,13 +187,36 @@ export async function closeIssue(
     reason,
     evidenceRefs,
   });
+  await cancelJob(connection, actor, issueId, reason);
   return issue;
 }
 
-// Assignments and repair submissions have no tables yet. Until they do, work
-// cannot be started or resolved.
-function findRepairFacts(): RepairFacts {
-  return { assignedContractorId: null, approvedRepair: null };
+async function cancelJob(
+  connection: Connection,
+  actor: User,
+  issueId: number,
+  reason: string,
+): Promise<void> {
+  const job = await findOpenAssignment(connection, issueId);
+  if (!job) {
+    return;
+  }
+  await endAssignment(connection, job.id, reason);
+  await insertAuditEntry(connection, {
+    actor,
+    action: "JOB_CANCELLED",
+    entityType: "ASSIGNMENT",
+    entityId: job.id,
+    issueId,
+    oldValue: job.contractor.companyName,
+    reason,
+  });
+  await insertNotification(connection, {
+    userId: job.contractor.userId,
+    issueId,
+    eventType: "JOB_CANCELLED",
+    message: reason,
+  });
 }
 
 async function lockExistingIssue(

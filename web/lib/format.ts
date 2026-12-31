@@ -1,4 +1,5 @@
 import { messages } from "@/messages";
+import type { CalendarPeriod } from "./assignments";
 import type { Support } from "./issues";
 
 const MINUTE_MS = 60_000;
@@ -15,6 +16,27 @@ const dateTime = new Intl.DateTimeFormat("en-IN", {
 
 export function formatDateTime(iso: string): string {
   return dateTime.format(new Date(iso));
+}
+
+const date = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "UTC",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+// For a date without a time, such as 2027-01-26.
+export function formatDay(day: string): string {
+  return date.format(new Date(day));
+}
+
+export function formatPeriod(period: CalendarPeriod): string {
+  const { name, firstDay, lastDay } = period;
+  const days =
+    firstDay === lastDay
+      ? formatDay(firstDay)
+      : messages.assign.period(formatDay(firstDay), formatDay(lastDay));
+  return `${name} (${days})`;
 }
 
 export function formatAge(iso: string, now = Date.now()): string {

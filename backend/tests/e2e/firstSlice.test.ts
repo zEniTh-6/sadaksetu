@@ -175,6 +175,8 @@ test("a report goes from the citizen to the officer and back", async () => {
     step(...bySystem, "ACCOUNT_CREATED", null, "ADMIN"),
     step(...bySystem, "ACCOUNT_CREATED", null, "OFFICER"),
     step(...bySystem, "ACCOUNT_CREATED", null, "CONTRACTOR"),
+    step(...bySystem, "ACCOUNT_CREATED", null, "CONTRACTOR"),
+    step(...bySystem, "ACCOUNT_CREATED", null, "CONTRACTOR"),
     step(...byCitizen, "ACCOUNT_CREATED", null, "CITIZEN"),
     step(...byCitizen, "LOGIN", null, null),
     step(...byCitizen, "ISSUE_REPORTED", null, "REPORTED", issueId),

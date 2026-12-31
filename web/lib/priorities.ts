@@ -1,4 +1,5 @@
 import { getJson, postJson } from "./api";
+import type { Job } from "./assignments";
 import type { IssueSummary } from "./issues";
 
 export type Priority = "HIGH" | "NORMAL" | "LOW";
@@ -38,6 +39,8 @@ export interface PrioritySuggestion {
 export interface PriorityIssue extends IssueSummary {
   priority: Priority | null;
   suggestion: PrioritySuggestion;
+  // The open job, if a contractor already has one.
+  job: Job | null;
 }
 
 export type PriorityNames = Record<Priority, string>;

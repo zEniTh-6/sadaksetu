@@ -9,7 +9,7 @@ Read section 7 first if you are short on time. It lists where the rules contradi
 | Part | Contents                                                                          | Tables added                                                                                                                                                                                                |
 | ---- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1    | Accounts, login, reporting, support, background jobs, officer review              | users, contractors, refresh_tokens, issues, issue_photos, issue_flags, issue_status_history, issue_supports, issue_links, info_requests, site_inspections, notifications, audit_log, jobs, idempotency_keys |
-| 2    | Priority, assignment, deadlines, progress photos, repair submission, verification | priority_decisions, assignments, sla_pauses, sla_extensions, progress_updates, repair_submissions                                                                                                           |
+| 2    | Priority, assignment, deadlines, progress photos, repair submission, verification | priority_decisions, calendar_periods, assignments, deadline_events, progress_updates, repair_submissions                                                                                                    |
 | 3    | Feedback, disputes, reopening, recurrence                                         | feedback                                                                                                                                                                                                    |
 
 Each part gets its own migrations. Columns that point to a later table are added in that later part.
@@ -19,9 +19,10 @@ Each part gets its own migrations. Columns that point to a later table are added
 The first slice works from end to end: a citizen reports a pothole in the mobile app, the worker checks the report, an Officer accepts it in the web dashboard, and the citizen sees the new status. `backend/tests/e2e/firstSlice.test.ts` runs through it.
 
 - Part 1 of the backend, except site checks (`site_inspections`), raising a flag by hand, answers to an information request, undoing a closure, link suggestions, marking notifications as read, reading the audit log, changing a password, and the AI check itself.
-- Setting a priority, from part 2.
+- Setting a priority, assigning contractors and the deadline clock, from part 2. Contractors can read their jobs through the API, but cannot start work yet.
+- Admins manage contractors and the working calendar through the API only. Prompt 16 must add web pages for both, including a calendar page.
 - In the mobile app, the citizen's screens for sign-in, reporting and My reports. The Inbox does not show notifications yet, and Officers and contractors see a placeholder.
-- In the web dashboard, sign-in, the review queue, the page of a report with all Officer actions, and the page to set priorities. Admins see a placeholder.
+- In the web dashboard, sign-in, the review queue, the page of a report with all Officer actions, the page to set priorities, and the page to assign contractors and change deadlines. Admins see a placeholder.
 
 Tables, columns and settings below that belong to other features do not exist yet.
 
@@ -196,35 +197,36 @@ priority_decisions
   check (priority = suggested_priority OR reason IS NOT NULL)
   index priority_dec_issue_ix (issue_id)
 
+calendar_periods
+  name               VARCHAR2(100 CHAR)
+  period_type        VARCHAR2(10) : HOLIDAY, RESTRICTED
+  first_day          DATE
+  last_day           DATE
+  applies_to_high    NUMBER(1) : 0, 1
+  check (first_day <= last_day)
+
 assignments
   issue_id           NUMBER(12) -> issues
   contractor_id      NUMBER(12) -> contractors
   assigned_by        NUMBER(12) -> users
   repair_round       NUMBER(4)
-  first_deadline_at  TSTZ
-  deadline_at        TSTZ
+  instructions       VARCHAR2(1000 CHAR) null
+  default_deadline_on DATE
   started_at         TSTZ null
   ended_at           TSTZ null
   end_reason         VARCHAR2(1000 CHAR) null
   unique when ended_at IS NULL: assignments_open_ux (issue_id)
+  index assignments_issue_ix (issue_id)
   index assignments_contractor_ix (contractor_id, ended_at)
-  index assignments_deadline_ix (deadline_at)
 
-sla_pauses
+deadline_events
   assignment_id      NUMBER(12) -> assignments
-  submission_id      NUMBER(12) -> repair_submissions
-  paused_at          TSTZ
-  resumed_at         TSTZ null
-  unique (submission_id)
-  unique when resumed_at IS NULL: sla_pauses_open_ux (assignment_id)
-
-sla_extensions
-  assignment_id      NUMBER(12) -> assignments
-  old_deadline_at    TSTZ
-  new_deadline_at    TSTZ
-  reason             VARCHAR2(1000 CHAR)
-  extended_by        NUMBER(12) -> users
-  index sla_extensions_assign_ix (assignment_id)
+  event_type         VARCHAR2(10) : STARTED, PAUSED, RESUMED, EXTENDED, SHORTENED
+  deadline_on        DATE
+  reason             VARCHAR2(1000 CHAR) null
+  created_by         NUMBER(12) -> users
+  check (event_type NOT IN ('EXTENDED', 'SHORTENED') OR reason IS NOT NULL)
+  index deadline_events_assign_ix (assignment_id)
 
 progress_updates
   assignment_id      NUMBER(12) -> assignments
@@ -271,7 +273,7 @@ feedback
   unique (issue_id, user_id, repair_round)
 ```
 
-- Deadline clock: a submission opens a pause. If it is rejected, the pause closes and `deadline_at` moves forward by the length of the pause. If it is approved, the assignment ends. An overdue job is an open assignment with `deadline_at` in the past and no open pause. Time already lost before the submission is not given back.
+- Deadline clock: `deadline_events` keeps every change with the deadline after it, see [Deadlines](#deadlines). A submission will open a pause, and a rejection will end it. If the submission is approved, the assignment ends.
 - For a `SITE_CHECK`, `PASS` means the pothole was found and `FAIL` means it was not.
 - `work_date` is the calendar day in Asia/Kolkata, because "daily" means the local day.
 
@@ -346,7 +348,7 @@ Every audit row has actor, role, time, action, old and new status. The table lis
 
 Any other change returns 409. A role that may never set the target status gets 403. Open flags never prevent a change. Closing an issue and undoing a closure do not change `status`, so they appear in the audit log but not in `issue_status_history`.
 
-At the moment only the reporter is notified when an issue is accepted, rejected or linked as a duplicate. `assignments` and `repair_submissions` do not exist yet, so `issueStatus.ts` refuses every start of work and every RESOLVED until the repair feature reads them. Undoing a closure is not built yet either.
+At the moment only the reporter is notified when an issue is accepted, rejected or linked as a duplicate. `repair_submissions` does not exist yet, so `issueStatus.ts` refuses every RESOLVED. It allows the assigned contractor to start work, but there is no endpoint for that yet. An issue can be closed until work starts. Undoing a closure is not built yet either.
 
 An Officer can clear a flag, which closes it, or confirm it, which records that a person looked and agrees. A confirmed flag stays open and can be cleared later. `VALIDATION_PENDING` can be cleared but not confirmed. Only an Admin decides about `ESCALATED` and `DISPUTED`.
 
@@ -361,7 +363,9 @@ These actions leave the status alone but are also audited:
 | Request a site check                                   | Officer                                   | All officers                       |
 | Assign a contractor (priority must be set)             | Officer                                   | Contractor                         |
 | Reassign (reason needed, not while a submission waits) | Officer                                   | Old and new contractor             |
-| Extend the deadline (reason needed)                    | Officer                                   | Contractor                         |
+| Move the deadline, pause or resume it (reason needed)  | Officer                                   | Contractor                         |
+| Create, change or deactivate a contractor              | Admin                                     | Nobody                             |
+| Change the working calendar                            | Admin                                     | Nobody                             |
 | Submit a repair                                        | Contractor                                | Assigning officer                  |
 | Reject a repair (reason needed)                        | Officer                                   | Contractor, with the reason        |
 | Raise or clear a flag                                  | Officer, Admin, system or AI (raise only) | Admins, for ESCALATED and DISPUTED |
@@ -371,56 +375,59 @@ These actions leave the status alone but are also audited:
 
 A wrong role gets 403. A record the user may not see gets 404, so that ids reveal nothing. Everything except `/health`, register, login, refresh and logout needs a valid JWT and an active account. C = Citizen, K = Contractor, O = Officer, A = Admin. Only the endpoints marked as built exist, and [api.md](api.md) describes them.
 
-| Endpoint                                                      | Built | C   | K     | O   | A     | Ownership and notes                                                                            |
-| ------------------------------------------------------------- | ----- | --- | ----- | --- | ----- | ---------------------------------------------------------------------------------------------- |
-| `GET /health`                                                 | yes   |     |       |     |       | Open to all                                                                                    |
-| `POST /auth/register`                                         | yes   |     |       |     |       | Open to all, always creates a Citizen. Needs consent to the privacy notice. Rate-limited.      |
-| `POST /auth/login`                                            | yes   |     |       |     |       | Open to all. Rate-limited.                                                                     |
-| `POST /auth/refresh`, `POST /auth/logout`                     | yes   |     |       |     |       | Need the refresh token                                                                         |
-| `GET /me`, `POST /me/password`                                |       | yes | yes   | yes | yes   | Own account                                                                                    |
-| `GET /me/notifications`                                       | yes   | yes | yes   | yes | yes   | Own notifications                                                                              |
-| `POST /me/notifications/read`                                 |       | yes | yes   | yes | yes   | Own notifications                                                                              |
-| `POST /issues`                                                | yes   | yes |       |     |       | Multipart with one photo. Rate-limited.                                                        |
-| `GET /issues/mine`                                            | yes   | yes |       |     |       | Own reports                                                                                    |
-| `GET /issues/nearby`                                          | yes   | yes |       |     |       | Active issues only, without description or reporter. Staff access comes with the review queue. |
-| `GET /issues/verified-repairs`                                |       | yes |       | yes | yes   | Public fields, before and after photos                                                         |
-| `GET /officer/queue`                                          | yes   |     |       | yes |       | REPORTED issues, oldest first, paginated                                                       |
-| `GET /officer/issues/:id`                                     | yes   |     |       | yes |       | Everything for the review screen                                                               |
-| `GET /issues/:id`                                             | yes   | yes | later | yes | yes   | C: own only for now. K: only if assigned, without citizen identity.                            |
-| `GET /issues/:id/photo`                                       | yes   | yes | later | yes | yes   | The report photo. C: own only. Photos of repairs and progress get their own endpoint later.    |
-| `GET /issues/:id/thumbnail`                                   | yes   | yes |       | yes | yes   | C: own issues and all active issues, to answer "Is this the same problem?"                     |
-| `POST /issues/:id/support`                                    | yes   | yes |       |     |       | Not on own or closed issues. Repeating it changes nothing.                                     |
-| `POST /info-requests/:id/answer`                              |       | yes |       |     |       | Reporter only                                                                                  |
-| `POST /issues/:id/feedback`                                   |       | yes |       |     |       | Reporter, linked reporters and supporters, until `feedback_until`                              |
-| `POST /officer/issues/:id/accept`                             | yes   |     |       | yes |       |                                                                                                |
-| `POST /officer/issues/:id/reject`                             | yes   |     |       | yes |       | REPORTED or ACKNOWLEDGED                                                                       |
-| `POST /officer/issues/:id/link-duplicate`                     | yes   |     |       | yes |       | Closes the issue. Confirming a recurrence comes later.                                         |
-| `POST /links/:id/dismiss`                                     |       |     |       | yes |       | Dismisses a suggestion                                                                         |
-| `POST /officer/issues/:id/request-info`                       | yes   |     |       | yes |       | REPORTED only                                                                                  |
-| `POST /issues/:id/site-checks`                                |       |     |       | yes |       |                                                                                                |
-| `GET /officer/priorities`                                     | yes   |     |       | yes |       | ACKNOWLEDGED issues that are not closed                                                        |
-| `GET /officer/issues/:id/priority`                            | yes   |     |       | yes |       | The same for one issue                                                                         |
-| `POST /officer/issues/:id/priority`                           | yes   |     |       | yes |       | ACKNOWLEDGED only                                                                              |
-| `POST /issues/:id/flags`                                      |       |     |       | yes | yes   |                                                                                                |
-| `POST /officer/issues/:id/flags/:flagId/clear`, `.../confirm` | yes   |     |       | yes | later | Only Admin decides about ESCALATED and DISPUTED                                                |
-| `POST /issues/:id/assignments`                                |       |     |       | yes |       | Also used to reassign                                                                          |
-| `POST /assignments/:id/extensions`                            |       |     |       | yes |       |                                                                                                |
-| `GET /me/assignments`                                         |       |     | yes   |     |       | Own company's jobs                                                                             |
-| `POST /assignments/:id/start`                                 |       |     | yes   |     |       | Own open assignment                                                                            |
-| `POST /assignments/:id/progress`                              |       |     | yes   |     |       | Own open assignment, IN_PROGRESS                                                               |
-| `POST /assignments/:id/submissions`                           |       |     | yes   |     |       | Own open assignment, IN_PROGRESS, none already waiting                                         |
-| `POST /issues/:id/inspections`                                |       |     |       | yes |       | Mobile only, because photos come from the app camera                                           |
-| `POST /submissions/:id/approve`                               |       |     |       | yes |       | See section 2                                                                                  |
-| `POST /submissions/:id/reject`                                |       |     |       | yes |       |                                                                                                |
-| `GET /issues/:id/history`                                     |       |     |       | yes | yes   | Status changes and audit rows for one issue                                                    |
-| `POST /issues/:id/reopen`                                     |       |     |       |     | yes   | RESOLVED issues                                                                                |
-| `POST /issues/:id/undo-closure`                               |       |     |       |     | yes   | Rejected or duplicate issues                                                                   |
-| `GET /audit-log`                                              |       |     |       |     | yes   |                                                                                                |
-| `GET /admin/users`                                            |       |     |       |     | yes   |                                                                                                |
-| `POST /admin/users`                                           | yes   |     |       |     | yes   | Officer, Contractor and Admin. A contractor is created together with the company.              |
-| `PATCH /admin/users/:id`                                      | yes   |     |       |     | yes   | Disable, enable, or change between Officer and Admin. Not the own account.                     |
-| `GET /contractors`                                            |       |     |       | yes | yes   | Officers need the list to assign                                                               |
-| `PATCH /contractors/:id`                                      |       |     |       |     | yes   |                                                                                                |
+| Endpoint                                                                   | Built | C   | K     | O   | A     | Ownership and notes                                                                            |
+| -------------------------------------------------------------------------- | ----- | --- | ----- | --- | ----- | ---------------------------------------------------------------------------------------------- |
+| `GET /health`                                                              | yes   |     |       |     |       | Open to all                                                                                    |
+| `POST /auth/register`                                                      | yes   |     |       |     |       | Open to all, always creates a Citizen. Needs consent to the privacy notice. Rate-limited.      |
+| `POST /auth/login`                                                         | yes   |     |       |     |       | Open to all. Rate-limited.                                                                     |
+| `POST /auth/refresh`, `POST /auth/logout`                                  | yes   |     |       |     |       | Need the refresh token                                                                         |
+| `GET /me`, `POST /me/password`                                             |       | yes | yes   | yes | yes   | Own account                                                                                    |
+| `GET /me/notifications`                                                    | yes   | yes | yes   | yes | yes   | Own notifications                                                                              |
+| `POST /me/notifications/read`                                              |       | yes | yes   | yes | yes   | Own notifications                                                                              |
+| `POST /issues`                                                             | yes   | yes |       |     |       | Multipart with one photo. Rate-limited.                                                        |
+| `GET /issues/mine`                                                         | yes   | yes |       |     |       | Own reports                                                                                    |
+| `GET /issues/nearby`                                                       | yes   | yes |       |     |       | Active issues only, without description or reporter. Staff access comes with the review queue. |
+| `GET /issues/verified-repairs`                                             |       | yes |       | yes | yes   | Public fields, before and after photos                                                         |
+| `GET /officer/queue`                                                       | yes   |     |       | yes |       | REPORTED issues, oldest first, paginated                                                       |
+| `GET /officer/issues/:id`                                                  | yes   |     |       | yes |       | Everything for the review screen                                                               |
+| `GET /issues/:id`                                                          | yes   | yes | later | yes | yes   | C: own only for now. K: only if assigned, without citizen identity.                            |
+| `GET /issues/:id/photo`                                                    | yes   | yes | later | yes | yes   | The report photo. C: own only. Photos of repairs and progress get their own endpoint later.    |
+| `GET /issues/:id/thumbnail`                                                | yes   | yes |       | yes | yes   | C: own issues and all active issues, to answer "Is this the same problem?"                     |
+| `POST /issues/:id/support`                                                 | yes   | yes |       |     |       | Not on own or closed issues. Repeating it changes nothing.                                     |
+| `POST /info-requests/:id/answer`                                           |       | yes |       |     |       | Reporter only                                                                                  |
+| `POST /issues/:id/feedback`                                                |       | yes |       |     |       | Reporter, linked reporters and supporters, until `feedback_until`                              |
+| `POST /officer/issues/:id/accept`                                          | yes   |     |       | yes |       |                                                                                                |
+| `POST /officer/issues/:id/reject`                                          | yes   |     |       | yes |       | REPORTED or ACKNOWLEDGED                                                                       |
+| `POST /officer/issues/:id/link-duplicate`                                  | yes   |     |       | yes |       | Closes the issue. Confirming a recurrence comes later.                                         |
+| `POST /links/:id/dismiss`                                                  |       |     |       | yes |       | Dismisses a suggestion                                                                         |
+| `POST /officer/issues/:id/request-info`                                    | yes   |     |       | yes |       | REPORTED only                                                                                  |
+| `POST /issues/:id/site-checks`                                             |       |     |       | yes |       |                                                                                                |
+| `GET /officer/priorities`                                                  | yes   |     |       | yes |       | ACKNOWLEDGED issues that are not closed                                                        |
+| `GET /officer/issues/:id/priority`                                         | yes   |     |       | yes |       | The same for one issue                                                                         |
+| `POST /officer/issues/:id/priority`                                        | yes   |     |       | yes |       | ACKNOWLEDGED only                                                                              |
+| `POST /issues/:id/flags`                                                   |       |     |       | yes | yes   |                                                                                                |
+| `POST /officer/issues/:id/flags/:flagId/clear`, `.../confirm`              | yes   |     |       | yes | later | Only Admin decides about ESCALATED and DISPUTED                                                |
+| `GET /officer/assignments`                                                 | yes   |     |       | yes |       | Issues with a priority, to assign or already assigned                                          |
+| `GET /officer/contractors`                                                 | yes   |     |       | yes |       | Active contractors with the number of open jobs                                                |
+| `GET /officer/issues/:id/assignment`                                       | yes   |     |       | yes |       | ACKNOWLEDGED or IN_PROGRESS                                                                    |
+| `POST /officer/issues/:id/assign`, `/reassign`                             | yes   |     |       | yes |       |                                                                                                |
+| `POST /officer/issues/:id/deadline`, `/deadline/pause`, `/deadline/resume` | yes   |     |       | yes |       | Open assignment                                                                                |
+| `GET /me/assignments`, `/:id`, `/:id/photo`                                | yes   |     | yes   |     |       | Own company's open jobs, without citizen identity                                              |
+| `POST /assignments/:id/start`                                              |       |     | yes   |     |       | Own open assignment                                                                            |
+| `POST /assignments/:id/progress`                                           |       |     | yes   |     |       | Own open assignment, IN_PROGRESS                                                               |
+| `POST /assignments/:id/submissions`                                        |       |     | yes   |     |       | Own open assignment, IN_PROGRESS, none already waiting                                         |
+| `POST /issues/:id/inspections`                                             |       |     |       | yes |       | Mobile only, because photos come from the app camera                                           |
+| `POST /submissions/:id/approve`                                            |       |     |       | yes |       | See section 2                                                                                  |
+| `POST /submissions/:id/reject`                                             |       |     |       | yes |       |                                                                                                |
+| `GET /issues/:id/history`                                                  |       |     |       | yes | yes   | Status changes and audit rows for one issue                                                    |
+| `POST /issues/:id/reopen`                                                  |       |     |       |     | yes   | RESOLVED issues                                                                                |
+| `POST /issues/:id/undo-closure`                                            |       |     |       |     | yes   | Rejected or duplicate issues                                                                   |
+| `GET /audit-log`                                                           |       |     |       |     | yes   |                                                                                                |
+| `GET /admin/users`                                                         |       |     |       |     | yes   |                                                                                                |
+| `POST /admin/users`                                                        | yes   |     |       |     | yes   | Officer and Admin                                                                              |
+| `PATCH /admin/users/:id`                                                   | yes   |     |       |     | yes   | Disable, enable, or change between Officer and Admin. Not the own account.                     |
+| `GET`, `POST /admin/contractors`, `PATCH /admin/contractors/:id`           | yes   |     |       |     | yes   | A company is created together with its account                                                 |
+| `GET`, `POST /admin/calendar`, `PUT`, `DELETE /admin/calendar/:id`         | yes   |     |       |     | yes   | Holidays and restricted periods                                                                |
 
 Every mobile `POST` that creates a record needs a `client_request_id` field with a UUID. Register is the exception: there is no user yet, and the unique phone number already prevents a second account.
 
@@ -539,6 +546,26 @@ HIGH is suggested from 50 points, NORMAL from 20, and LOW below that.
 
 `backend/data/sensitive-places.geojson` holds the sensitive places: points for schools and hospitals, lines for major roads. The three in it now are made up and have `"placeholder": true`, which the Officer sees when one of them counts. Replace them with the real places from SMKC and restart the backend.
 
+### Deadlines
+
+A deadline is a date and lasts until the end of that day in India. When an Officer assigns an issue, the default is counted in working days from the day after, with the number of days for the priority. The Officer can choose another date from today on. The default is stored next to it.
+
+These days are not working days:
+
+- The days in `WEEKLY_DAYS_OFF` and every `HOLIDAY` in the calendar, for all jobs.
+- A `RESTRICTED` period, such as the monsoon, for the priorities NORMAL and LOW. It counts for HIGH only if the period has `applies_to_high`. The Officer sees a warning if the deadline of a HIGH job is in a restricted period. This rule is proposed, SMKC to confirm.
+
+The clock is a series of events in `deadline_events`, each with the deadline after it. `backend/src/domain/deadlineClock.ts` reads the remaining working days at any moment from them.
+
+- An Officer can pause and resume the clock, or move the deadline later or earlier, but not into the past and not during a pause. Each needs a reason, and the contractor is notified. Pauses while a repair submission waits come with that feature.
+- After a pause the deadline moves by the working days of the pause. A job that was in time gets at least the next working day. An overdue job stays as late as it was.
+- A change of the calendar does not move deadlines that are already set.
+- When the priority of an assigned issue changes, the Officer sees the new default deadline, counted from today, until the deadline is changed. It is never applied automatically.
+- Reassigning ends the assignment, keeps it with its events, and starts a new one with a new clock. The status does not change. `started_at` shows whether the contractor of an assignment has started, so an IN_PROGRESS issue can have a contractor who has not.
+- A contractor with open jobs cannot be deactivated. Deactivating also disables the account.
+
+`npm run seed` adds holidays with a fixed date for this year and the next. SMKC has to provide the real calendar.
+
 ## 6. Settings SMKC may want to change
 
 SMKC has not decided these, so we use the defaults below. All of them are environment variables and can change without a code change.
@@ -547,6 +574,7 @@ SMKC has not decided these, so we use the defaults below. All of them are enviro
 | ------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Duplicate search radius                           | `DUPLICATE_RADIUS_M`                       | 50 m                                                                                                                                                                                                                                                                         |
 | SLA duration per priority                         | `SLA_WORKING_DAYS_HIGH`, `_NORMAL`, `_LOW` | 2, 7 and 15 working days (proposed, SMKC to confirm)                                                                                                                                                                                                                         |
+| Days of the week without work                     | `WEEKLY_DAYS_OFF`                          | Sunday (proposed, SMKC to confirm)                                                                                                                                                                                                                                           |
 | Names of the priorities                           | `PRIORITY_NAME_HIGH`, `_NORMAL`, `_LOW`    | High, Normal and Low. The database and the API always use `HIGH`, `NORMAL` and `LOW`.                                                                                                                                                                                        |
 | Lowest priority near a sensitive place            | `SENSITIVE_MIN_PRIORITY`                   | None. An administrator of the server sets it in `backend/.env`.                                                                                                                                                                                                              |
 | Feedback window                                   | `FEEDBACK_WINDOW_DAYS`                     | 7 days. The end date is stored when the issue is resolved, so later changes do not affect it.                                                                                                                                                                                |
@@ -578,13 +606,13 @@ The rules do not list these, but the code needs a value for them too:
 ### Decided by the team
 
 1. **No push notifications for now.** They need Google's and Apple's services, which the rules do not allow. Users see updates in the app's notification list.
-2. **ACKNOWLEDGED issues can be closed.** The rules only allowed this for REPORTED issues, which left no exit for an accepted issue that turns out to be a duplicate.
+2. **ACKNOWLEDGED issues can be closed.** The rules only allowed this for REPORTED issues, which left no exit for an accepted issue that turns out to be a duplicate. This is possible until work starts, also if a contractor is assigned. The job then ends and the contractor is notified.
 3. **An Admin can undo a closure,** with a reason. The rules had no way back from a wrong rejection.
 
 ### Contradictions
 
 4. **`VALIDATION_PENDING` is not like other flags.** A flag means "a person should look", but this one means "the system is still working". _Decision: the worker may clear this one flag. People clear all the others._
-5. **The Officer sets the deadline, but SLA durations depend on priority.** _Decision: the priority gives a suggested deadline that the Officer can change when assigning. Changes after that are extensions._
+5. **The Officer sets the deadline, but SLA durations depend on priority.** _Decision: the priority gives a suggested deadline that the Officer can change when assigning. Later changes need a reason, see [Deadlines](#deadlines)._
 6. **Append-only audit log without triggers.** The database user that owns a table can always change it. _Decision: `db/` has no update or delete for `audit_log`. In production a separate user owns the tables, and the API user gets only `SELECT` and `INSERT` on this one. We write that setup script before the first deployment._
 7. **Rejection reasons and contractor names.** Citizens must see reasons but never contractor names, and an Officer could type a name into a reason. _Decision: the form warns that the citizen will read the text. The backend cannot reliably check it._
 

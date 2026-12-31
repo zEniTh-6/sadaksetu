@@ -2,7 +2,11 @@ import { z } from "zod";
 import { passwordField } from "./auth/accountFields";
 import { createAccount, type AccountDetails } from "./auth/accounts";
 import { loadConfig, readEnv } from "./config";
-import { closePool, openPool } from "./db/pool";
+import {
+  findCalendarPeriods,
+  insertCalendarPeriod,
+} from "./db/calendarPeriods";
+import { closePool, openPool, withTransaction } from "./db/pool";
 import { findLoginByPhone } from "./db/users";
 import { parseInput } from "./validation";
 
@@ -34,6 +38,21 @@ export function seedAccounts(env: NodeJS.ProcessEnv): AccountDetails[] {
       password: passwords.SEED_CONTRACTOR_PASSWORD,
       companyName: "Dev Roadworks",
     },
+    {
+      role: "CONTRACTOR",
+      fullName: "Dev Contractor Two",
+      phone: "9000000004",
+      password: passwords.SEED_CONTRACTOR_PASSWORD,
+      companyName: "Sample Paving",
+      contactPhone: "9000000014",
+    },
+    {
+      role: "CONTRACTOR",
+      fullName: "Dev Contractor Three",
+      phone: "9000000005",
+      password: passwords.SEED_CONTRACTOR_PASSWORD,
+      companyName: "Sample Civil Works",
+    },
   ];
 }
 
@@ -48,6 +67,35 @@ export async function seed(accounts: AccountDetails[]): Promise<void> {
   }
 }
 
+const HOLIDAYS = [
+  { name: "Republic Day", date: "01-26" },
+  { name: "Maharashtra Day", date: "05-01" },
+  { name: "Independence Day", date: "08-15" },
+  { name: "Gandhi Jayanti", date: "10-02" },
+];
+
+// Only holidays with a fixed date, for this year and the next one.
+export async function seedHolidays(year: number): Promise<void> {
+  await withTransaction(async (connection) => {
+    const known = await findCalendarPeriods(connection);
+    for (const { name, date } of HOLIDAYS) {
+      for (const day of [`${year}-${date}`, `${year + 1}-${date}`]) {
+        if (known.some((period) => period.firstDay === day)) {
+          continue;
+        }
+        await insertCalendarPeriod(connection, {
+          name,
+          type: "HOLIDAY",
+          firstDay: day,
+          lastDay: day,
+          appliesToHigh: false,
+        });
+        console.log(`Created holiday ${day} ${name}`);
+      }
+    }
+  });
+}
+
 async function main(): Promise<void> {
   const env = readEnv();
   const config = loadConfig(env);
@@ -58,6 +106,7 @@ async function main(): Promise<void> {
   await openPool(config.db);
   try {
     await seed(accounts);
+    await seedHolidays(new Date().getFullYear());
   } finally {
     await closePool();
   }

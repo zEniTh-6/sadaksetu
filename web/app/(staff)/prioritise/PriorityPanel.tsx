@@ -6,6 +6,7 @@ import { SelectField } from "@/components/SelectField";
 import { Detail, SidePanel } from "@/components/SidePanel";
 import { TextField } from "@/components/TextField";
 import { ApiError } from "@/lib/api";
+import { formatDay } from "@/lib/format";
 import {
   getPriority,
   setPriority,
@@ -159,6 +160,20 @@ export function PriorityPanel({
         <Message title={messages.actions.failed} message={error.message} />
       ) : (
         error && <ActionFailed error={error} onReload={onReload} />
+      )}
+      {issue.job?.suggestedDeadline && (
+        <>
+          <Message
+            kind="info"
+            title={messages.assign.newDefault(
+              formatDay(issue.job.suggestedDeadline),
+            )}
+            message={prioritise.deadlineKept(formatDay(issue.job.deadline))}
+          />
+          <Link href={`/assign/${issue.id}`} className={styles.strong}>
+            {prioritise.changeDeadline}
+          </Link>
+        </>
       )}
       {isSaved && (
         <Message kind="info" icon="checkCircle" title={prioritise.saved} />

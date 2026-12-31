@@ -1,38 +1,37 @@
 import type { ReactNode } from "react";
 import { Dialog } from "@/components/Dialog";
-import type { ReviewIssue } from "@/lib/issues";
 import { useAction } from "@/lib/useAction";
-import { ActionFailed } from "../../ActionFailed";
+import { ActionFailed } from "./ActionFailed";
 
-export interface ActionProps {
-  issue: ReviewIssue;
-  onDone: (issue: ReviewIssue, message: string) => void;
+export interface ActionProps<Issue> {
+  issue: Issue;
+  onDone: (issue: Issue, message: string) => void;
   onReload: () => void;
 }
 
-export interface FormProps extends ActionProps {
+export interface FormProps<Issue> extends ActionProps<Issue> {
   onClose: () => void;
 }
 
-interface Props extends Omit<FormProps, "issue"> {
+interface Props<Issue> extends Omit<FormProps<Issue>, "issue"> {
   title: string;
   note?: string;
   submitLabel: string;
   danger?: boolean;
   doneMessage: string;
   // Returns null if a field still has to be filled in.
-  onSubmit: () => Promise<ReviewIssue> | null;
+  onSubmit: () => Promise<Issue> | null;
   children: (busy: boolean) => ReactNode;
 }
 
-export function ActionDialog({
+export function ActionDialog<Issue>({
   doneMessage,
   onSubmit,
   onDone,
   onReload,
   children,
   ...dialog
-}: Props) {
+}: Props<Issue>) {
   const { busy, error, run } = useAction();
 
   function submit() {

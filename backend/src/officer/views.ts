@@ -1,3 +1,4 @@
+import type { DeadlineConfig } from "../config";
 import { findInfoRequests } from "../db/infoRequests";
 import { findOpenFlags } from "../db/issueFlags";
 import { findDuplicateLinks } from "../db/issueLinks";
@@ -8,6 +9,7 @@ import { distanceM } from "../domain/geo";
 import type { PriorityConfig } from "../domain/priority";
 import { findActiveIssuesNear } from "../issues/nearby";
 import { issueSummary, staffView } from "../issues/views";
+import { openJobViews } from "./assignmentViews";
 import { findSuggestions } from "./priorities";
 
 export async function queueView(issues: Issue[]) {
@@ -21,14 +23,20 @@ export async function queueView(issues: Issue[]) {
   }));
 }
 
-export async function priorityView(issues: Issue[], config: PriorityConfig) {
-  const suggestions = await withConnection((connection) =>
-    findSuggestions(connection, issues, config),
-  );
+export async function priorityView(
+  issues: Issue[],
+  config: PriorityConfig,
+  deadlines: DeadlineConfig,
+) {
+  const { suggestions, jobs } = await withConnection(async (connection) => ({
+    suggestions: await findSuggestions(connection, issues, config),
+    jobs: await openJobViews(connection, issues, deadlines),
+  }));
   return issues.map((issue) => ({
     ...issueSummary(issue),
     priority: issue.priority,
     suggestion: suggestions.get(issue.id)!,
+    job: jobs.get(issue.id) ?? null,
   }));
 }
 

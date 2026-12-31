@@ -1,8 +1,10 @@
 import type { Connection } from "oracledb";
+import { findOpenAssignment } from "../db/assignments";
 import { insertAuditEntry } from "../db/auditLog";
 import { findIssuesWithOpenFlag } from "../db/issueFlags";
 import { lockIssue, updatePriority, type Issue } from "../db/issues";
 import { findSupportEvidence } from "../db/issueSupports";
+import { insertNotification } from "../db/notifications";
 import { withTransaction } from "../db/pool";
 import { insertPriorityDecision } from "../db/priorityDecisions";
 import type { User } from "../db/users";
@@ -117,6 +119,15 @@ export async function setPriority(
       newValue: priority,
       reason,
     });
+    const job = await findOpenAssignment(connection, issueId);
+    if (job) {
+      await insertNotification(connection, {
+        userId: job.contractor.userId,
+        issueId,
+        eventType: "JOB_PRIORITY_CHANGED",
+        message: reason,
+      });
+    }
   });
 }
 

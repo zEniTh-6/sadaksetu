@@ -19,7 +19,7 @@ export function createApp(config: Omit<Config, "port" | "db">): Express {
   app.use("/admin", adminRoutes(config.auth));
   app.use("/issues", issueRoutes(config));
   app.use("/officer", officerRoutes(config));
-  app.use("/me", meRoutes(config.auth));
+  app.use("/me", meRoutes(config));
 
   app.use(notFound);
   app.use(errorHandler(config.isProduction));

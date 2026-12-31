@@ -4,7 +4,7 @@ import request from "supertest";
 import { createApp } from "../src/app";
 import { createAccount } from "../src/auth/accounts";
 import { closePool, query } from "../src/db/pool";
-import { seed, seedAccounts } from "../src/seed";
+import { seed, seedAccounts, seedHolidays } from "../src/seed";
 import {
   admin,
   auditRows,
@@ -140,36 +140,10 @@ describe("POST /admin/users", () => {
     await login(app, newOfficer.phone);
   });
 
-  test("creates a contractor together with the company", async () => {
-    const { accessToken } = await createAndLogin(app, admin);
-
-    const response = await postUser(accessToken, newContractor);
-
-    expect(response.status).toBe(201);
-    expect(await query("SELECT id, company_name FROM contractors")).toEqual([
-      {
-        ID: response.body.user.contractorId,
-        COMPANY_NAME: "Krishna Roadworks",
-      },
-    ]);
-  });
-
-  test("does not keep the company when the number is taken", async () => {
-    const { accessToken } = await createAndLogin(app, admin);
-
-    const response = await postUser(accessToken, {
-      ...newContractor,
-      phone: admin.phone,
-    });
-
-    expect(response.status).toBe(409);
-    expect(await query("SELECT id FROM contractors")).toEqual([]);
-  });
-
   test.each([
     ["a citizen", { ...newOfficer, role: "CITIZEN" }],
     ["an unknown role", { ...newOfficer, role: "MAYOR" }],
-    ["a contractor without a company", { ...newOfficer, role: "CONTRACTOR" }],
+    ["a contractor", newContractor],
     ["a weak password", { ...newOfficer, password: "short" }],
   ])("refuses %s", async (_description, body) => {
     const { accessToken } = await createAndLogin(app, admin);
@@ -253,7 +227,7 @@ describe("seed", () => {
   });
   afterEach(() => jest.restoreAllMocks());
 
-  test("creates one account per staff role, and only once", async () => {
+  test("creates the staff accounts and companies only once", async () => {
     await seed(seedAccounts(env));
     await seed(seedAccounts(env));
 
@@ -261,8 +235,22 @@ describe("seed", () => {
       { ROLE: "ADMIN" },
       { ROLE: "OFFICER" },
       { ROLE: "CONTRACTOR" },
+      { ROLE: "CONTRACTOR" },
+      { ROLE: "CONTRACTOR" },
     ]);
     await login(app, "9000000001");
+  });
+
+  test("creates the holidays of two years only once", async () => {
+    await seedHolidays(2027);
+    await seedHolidays(2028);
+
+    const days = await query<{ DAY: string }>(
+      `SELECT TO_CHAR(first_day, 'YYYY-MM-DD') AS day FROM calendar_periods
+       ORDER BY first_day`,
+    );
+    expect(days).toHaveLength(12);
+    expect(days[0].DAY).toBe("2027-01-26");
   });
 
   test("names a missing password", () => {
