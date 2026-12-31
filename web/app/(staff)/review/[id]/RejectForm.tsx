@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { SelectField } from "@/components/SelectField";
 import { TextField } from "@/components/TextField";
-import { rejectIssue, type RejectReason } from "@/lib/issues";
+import { rejectIssue, type RejectReason, type ReviewIssue } from "@/lib/issues";
 import { messages } from "@/messages";
-import { ActionDialog, type FormProps } from "./ActionDialog";
+import { ActionDialog, type FormProps } from "../../ActionDialog";
 
 const { actions, reject } = messages;
 
-export function RejectForm({ issue, ...rest }: FormProps) {
+export function RejectForm({ issue, ...rest }: FormProps<ReviewIssue>) {
   const [reason, setReason] = useState<RejectReason | "">("");
   const [details, setDetails] = useState("");
   const [isChecked, setIsChecked] = useState(false);

@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { TextField } from "@/components/TextField";
-import { requestInfo } from "@/lib/issues";
+import { requestInfo, type ReviewIssue } from "@/lib/issues";
 import { messages } from "@/messages";
-import { ActionDialog, type FormProps } from "./ActionDialog";
+import { ActionDialog, type FormProps } from "../../ActionDialog";
 
 const { actions, requestInfo: texts } = messages;
 
-export function InfoForm({ issue, ...rest }: FormProps) {
+export function InfoForm({ issue, ...rest }: FormProps<ReviewIssue>) {
   const [message, setMessage] = useState("");
   const [isChecked, setIsChecked] = useState(false);
   // The same for every try, so that a retry does not send the question twice.

@@ -4,11 +4,11 @@ import { Card } from "@/components/Card";
 import { SectionTitle } from "@/components/SectionTitle";
 import { StatusPill } from "@/components/StatusPill";
 import { formatAge } from "@/lib/format";
-import { acceptIssue } from "@/lib/issues";
+import { acceptIssue, type ReviewIssue } from "@/lib/issues";
 import { useAction } from "@/lib/useAction";
 import { messages } from "@/messages";
 import { ActionFailed } from "../../ActionFailed";
-import type { ActionProps } from "./ActionDialog";
+import type { ActionProps } from "../../ActionDialog";
 import { DuplicateForm } from "./DuplicateForm";
 import { InfoForm } from "./InfoForm";
 import { RejectForm } from "./RejectForm";
@@ -22,7 +22,11 @@ const FORMS = {
   requestInfo: InfoForm,
 };
 
-export function ReviewActions({ issue, onDone, onReload }: ActionProps) {
+export function ReviewActions({
+  issue,
+  onDone,
+  onReload,
+}: ActionProps<ReviewIssue>) {
   const [open, setOpen] = useState<keyof typeof FORMS | null>(null);
   const { busy, error, run } = useAction();
   const isNew = !issue.closure && issue.status === "REPORTED";

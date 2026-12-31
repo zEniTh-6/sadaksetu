@@ -70,6 +70,7 @@ function issue(changes: Partial<PriorityIssue> = {}): PriorityIssue {
     createdAt: "2027-01-04T04:45:10.000Z",
     priority: null,
     suggestion: suggestion(),
+    job: null,
     ...changes,
   };
 }

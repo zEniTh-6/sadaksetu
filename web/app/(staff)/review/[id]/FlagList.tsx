@@ -7,9 +7,18 @@ import { FlagChip } from "@/components/FlagChip";
 import { SectionTitle } from "@/components/SectionTitle";
 import { TextField } from "@/components/TextField";
 import { formatDateTime } from "@/lib/format";
-import { issueReference, reviewFlag, type Flag } from "@/lib/issues";
+import {
+  issueReference,
+  reviewFlag,
+  type Flag,
+  type ReviewIssue,
+} from "@/lib/issues";
 import { messages } from "@/messages";
-import { ActionDialog, type ActionProps, type FormProps } from "./ActionDialog";
+import {
+  ActionDialog,
+  type ActionProps,
+  type FormProps,
+} from "../../ActionDialog";
 import styles from "./ReportReview.module.css";
 
 const { actions, flag: texts, report } = messages;
@@ -21,7 +30,7 @@ interface Selected {
   action: FlagAction;
 }
 
-export function FlagList({ issue, ...rest }: ActionProps) {
+export function FlagList({ issue, ...rest }: ActionProps<ReviewIssue>) {
   const [selected, setSelected] = useState<Selected | null>(null);
   return (
     <Card>
@@ -101,7 +110,12 @@ function FlagItem({
   );
 }
 
-function FlagForm({ issue, flag, action, ...rest }: FormProps & Selected) {
+function FlagForm({
+  issue,
+  flag,
+  action,
+  ...rest
+}: FormProps<ReviewIssue> & Selected) {
   const [reason, setReason] = useState("");
   const [isChecked, setIsChecked] = useState(false);
   const { label } = flags[flag.type];

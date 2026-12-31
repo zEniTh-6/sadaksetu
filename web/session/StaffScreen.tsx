@@ -18,6 +18,7 @@ const NAV: Record<StaffRole, NavItem[]> = {
       href: "/prioritise",
       icon: "assignment",
     },
+    { label: messages.assign.title, href: "/assign", icon: "howToReg" },
   ],
   ADMIN: [
     { label: messages.overview.title, href: "/overview", icon: "explore" },

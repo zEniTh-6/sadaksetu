@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
+import { DateField } from "@/components/DateField";
 import { Dialog } from "@/components/Dialog";
 import { Message } from "@/components/Message";
 import { OptionList } from "@/components/OptionList";
@@ -20,6 +21,7 @@ const REASONS = { unclear: "The photo is not clear enough", other: "Other" };
 export function FormSample() {
   const [text, setText] = useState("");
   const [reason, setReason] = useState<keyof typeof REASONS | "">("");
+  const [day, setDay] = useState("2027-01-28");
   const [option, setOption] = useState<number | null>(1);
   const [page, setPage] = useState(1);
   const [isOpen, setIsOpen] = useState(false);
@@ -48,6 +50,12 @@ export function FormSample() {
               options={REASONS}
               value={reason}
               onChange={setReason}
+            />
+            <DateField
+              label="Deadline"
+              hint="Default: 28 Jan 2027"
+              value={day}
+              onChange={setDay}
             />
             <OptionList
               label="Which report shows the same pothole?"
