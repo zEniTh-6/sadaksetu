@@ -7,7 +7,7 @@ export const unstable_settings = { anchor: "todays-visits" };
 type NavKey = "todays-visits" | "officer-profile";
 
 const NAV_ITEMS: NavItem<NavKey>[] = [
-  { key: "todays-visits", label: "Today's visits", icon: "pinDrop" },
+  { key: "todays-visits", label: "Visits", icon: "pinDrop" },
   { key: "officer-profile", label: "Profile", icon: "accountCircle" },
 ];
 
