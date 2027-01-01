@@ -5,9 +5,12 @@ import {
   type Visit,
 } from "../src/api/visits";
 import {
+  decisionText,
   differsFromEarlier,
+  isToVisit,
   openVisit,
   readDraft,
+  visitState,
   type FindingDraft,
 } from "../src/visits/visit";
 
@@ -46,6 +49,31 @@ test("only the own visit without a finding is open", () => {
 
   expect(openVisit(submission)?.id).toBe(3);
   expect(openVisit({ ...submission, visits: [earlier] })).toBeUndefined();
+});
+
+test("a repair is to visit until an Officer has saved a finding", () => {
+  const waitingSince = "2027-01-22T05:00:00.000Z";
+  const toVisit = {
+    waitingFor: "VISIT",
+    ownVisit: "NONE",
+    waitingSince,
+  } as const;
+  const visited = { ...toVisit, waitingFor: "DECISION" } as const;
+
+  expect(isToVisit(toVisit)).toBe(true);
+  expect(isToVisit(visited)).toBe(false);
+  expect(isToVisit({ ...visited, ownVisit: "STARTED" })).toBe(true);
+  expect(visitState(toVisit)).toMatch(/^Waiting for a visit since 22 Jan 2027/);
+  expect(visitState(visited)).toMatch(/^Waiting for the Admin since 22 Jan/);
+});
+
+test("the Officer reads whether a repair was rejected or sent back", () => {
+  expect(
+    decisionText({ state: "REJECTED", decidedFinding: "PARTLY_REPAIRED" }),
+  ).toMatch(/sent back to finish/);
+  expect(
+    decisionText({ state: "REJECTED", decidedFinding: "NOT_REPAIRED" }),
+  ).toMatch(/rejected/);
 });
 
 describe("a finding", () => {

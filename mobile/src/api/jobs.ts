@@ -22,6 +22,9 @@ export interface Submission extends ProgressUpdate {
   state: "SUBMITTED" | "APPROVED" | "REJECTED";
   decidedAt: string | null;
   decisionReason: string | null;
+  // Sent back to be finished, with the site photos of the Officer.
+  isPartlyRepaired: boolean;
+  sitePhotos: EvidencePhoto[];
 }
 
 export interface DeadlineEvent {

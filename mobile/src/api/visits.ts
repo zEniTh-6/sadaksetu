@@ -22,7 +22,14 @@ interface RepairIssue {
   isOverdue: boolean;
 }
 
-export interface VisitToMake extends RepairIssue {
+export interface Waiting {
+  waitingFor: "VISIT" | "DECISION";
+  waitingSince: string;
+  // Why an Admin asked for another visit.
+  revisitReason: string | null;
+}
+
+export interface VisitToMake extends RepairIssue, Waiting {
   submissionId: number;
   submittedAt: string;
   ownVisit: "NONE" | "STARTED" | "FINISHED";
@@ -68,6 +75,7 @@ export interface HiddenSubmission extends SubmissionBase {
 export interface OpenSubmission extends SubmissionBase {
   isHidden: false;
   contractor: string;
+  decidedFinding: Finding | null;
   note: string | null;
   flags: RepairFlag[];
   photos: RepairPhoto[];
@@ -75,6 +83,8 @@ export interface OpenSubmission extends SubmissionBase {
 }
 
 export interface RepairDetails extends RepairIssue {
+  // Null when the last repair is decided.
+  waiting: Waiting | null;
   mayVerify: boolean;
   maxSitePhotos: number;
   submissions: (HiddenSubmission | OpenSubmission)[];

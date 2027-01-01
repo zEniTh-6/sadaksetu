@@ -2,7 +2,7 @@ import { spacing } from "@sadaksetu/tokens";
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import { messageOf } from "../../../api/client";
-import { findVisits } from "../../../api/visits";
+import { findVisits, type VisitToMake } from "../../../api/visits";
 import {
   EmptyState,
   Header,
@@ -12,11 +12,12 @@ import {
   SectionTitle,
 } from "../../../components";
 import { useLoad } from "../../../lib/useLoad";
-import { VISIT_STATES } from "../../../visits/visit";
+import { isToVisit, visitState } from "../../../visits/visit";
 
 export default function TodaysVisitsScreen() {
-  const router = useRouter();
   const { data, error, isLoading, reload } = useLoad(findVisits);
+  const toVisit = data?.filter(isToVisit);
+  const visited = data?.filter((visit) => !isToVisit(visit));
   return (
     <Screen
       header={<Header />}
@@ -34,20 +35,24 @@ export default function TodaysVisitsScreen() {
             message={messageOf(error)}
           />
         )}
-        {data?.map((visit) => (
-          <JobRow
-            key={visit.id}
-            job={visit}
-            state={VISIT_STATES[visit.ownVisit]}
-            onPress={() => router.push(`/visits/${visit.id}`)}
-          />
+        {toVisit?.map((visit) => (
+          <Row key={visit.id} visit={visit} />
         ))}
-        {data?.length === 0 && (
+        {toVisit?.length === 0 && (
           <EmptyState
             title="No repairs to check"
             message="Repairs appear here when a contractor has submitted photos."
           />
         )}
+        {visited && visited.length > 0 && (
+          <SectionTitle
+            title="Waiting for the Admin"
+            note="An Officer has checked these"
+          />
+        )}
+        {visited?.map((visit) => (
+          <Row key={visit.id} visit={visit} />
+        ))}
         {!data && isLoading && (
           <EmptyState kind="loading" title="Loading the visits" />
         )}
@@ -62,6 +67,22 @@ export default function TodaysVisitsScreen() {
         )}
       </View>
     </Screen>
+  );
+}
+
+function Row({ visit }: { visit: VisitToMake }) {
+  const router = useRouter();
+  return (
+    <JobRow
+      job={visit}
+      state={
+        visit.revisitReason
+          ? `${visitState(visit)}. The Admin asks: ${visit.revisitReason}`
+          : visitState(visit)
+      }
+      needsAttention={visit.revisitReason !== null}
+      onPress={() => router.push(`/visits/${visit.id}`)}
+    />
   );
 }
 

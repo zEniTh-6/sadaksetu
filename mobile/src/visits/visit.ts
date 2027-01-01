@@ -5,6 +5,7 @@ import type {
   Visit,
   VisitToMake,
 } from "../api/visits";
+import { formatDateTime } from "../lib/dates";
 
 export const FINDINGS: Record<Finding, string> = {
   REPAIRED: "Repaired",
@@ -12,11 +13,44 @@ export const FINDINGS: Record<Finding, string> = {
   NOT_REPAIRED: "Not repaired",
 };
 
-export const VISIT_STATES: Record<VisitToMake["ownVisit"], string> = {
-  NONE: "Visit the place",
-  STARTED: "Save what you found",
-  FINISHED: "Decide on the web",
+// Proposed, SMKC to confirm.
+export const FINDING_MEANINGS: Record<Finding, string> = {
+  REPAIRED:
+    "The whole pothole is filled, level and safe. Small cosmetic points go in the notes.",
+  PARTLY_REPAIRED:
+    "Some work is done, but part of the pothole is still open, uneven or unsafe.",
+  NOT_REPAIRED: "No real repair, or the wrong place.",
 };
+
+export function isToVisit(
+  visit: Pick<VisitToMake, "waitingFor" | "ownVisit">,
+): boolean {
+  return visit.waitingFor === "VISIT" || visit.ownVisit === "STARTED";
+}
+
+export function visitState(
+  visit: Pick<VisitToMake, "waitingFor" | "waitingSince" | "ownVisit">,
+): string {
+  const since = `since ${formatDateTime(visit.waitingSince)}`;
+  if (visit.ownVisit === "STARTED") {
+    return "Save what you found";
+  }
+  return visit.waitingFor === "VISIT"
+    ? `Waiting for a visit ${since}`
+    : `Waiting for the Admin ${since}`;
+}
+
+export function decisionText({
+  state,
+  decidedFinding,
+}: Pick<OpenSubmission, "state" | "decidedFinding">): string {
+  if (state === "APPROVED") {
+    return "This repair was approved";
+  }
+  return decidedFinding === "PARTLY_REPAIRED"
+    ? "This repair was sent back to finish"
+    : "This repair was rejected";
+}
 
 export interface FindingDraft {
   finding?: Finding;
