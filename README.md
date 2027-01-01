@@ -70,7 +70,7 @@ You need Node.js 24 and Oracle XE running on your machine. The commands are for 
 
    It should show `ok` as `True` and `database` as `up`.
 
-6. In another window, start the worker. It checks new reports in the background, and reports are accepted without it too.
+6. In another window, start the worker. It checks new reports and looks for late work in the background. Reports are accepted without it too.
 
    ```powershell
    npm run worker

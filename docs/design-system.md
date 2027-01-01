@@ -108,6 +108,7 @@ Flags are never red, because a flag is not a rejection.
 | `PlaceCard`              | The place of a report on a map, with directions (mobile)                                                                                                                                   |
 | `PriorityPill`           | The priority of a job, with the name from the API (mobile)                                                                                                                                 |
 | `JobRow`                 | A job of a contractor or a visit of an Officer in a list (mobile)                                                                                                                          |
+| `InboxRow`               | One notification, with its link                                                                                                                                                            |
 | `PhotoCamera`            | Taking a photo in the app, with an optional faint picture on top (mobile)                                                                                                                  |
 | `SelectField`            | One choice from a fixed list (web)                                                                                                                                                         |
 | `DateField`              | A date without a time (web)                                                                                                                                                                |
@@ -121,7 +122,7 @@ Flags are never red, because a flag is not a rejection.
 | `EmptyState`             | Nothing to show, loading and errors                                                                                                                                                        |
 | `Illustration`           | The row of trees                                                                                                                                                                           |
 | `Leaves`                 | Pale leaves behind a long list (mobile)                                                                                                                                                    |
-| `DataTable`, `SidePanel` | Lists on the web. A row opens in the panel next to the table, or on its own page                                                                                                           |
+| `DataTable`, `SidePanel` | Lists on the web. A row can open in the panel next to the table, or on its own page                                                                                                        |
 
 ## States
 
