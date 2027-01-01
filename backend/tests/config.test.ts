@@ -30,7 +30,11 @@ test("reads the settings from the environment", () => {
       duplicateRadiusM: 50,
       boundaryMarginM: 500,
       jobMaxAttempts: 5,
+      aiJobAttempts: 20,
+      duplicates: { textFrom: 0.6, photoBits: 10, minTextLength: 15 },
+      recurrence: { radiusM: 50, windowDays: 90 },
     },
+    ai: null,
     feed: { fixedRecentlyDays: 30 },
     locationCheck: {
       mismatchM: 100,
@@ -144,4 +148,16 @@ test("tests refuse to run as the app user", () => {
   expect(() => testConfig({ ...env, DB_TEST_USER: "sadaksetu" })).toThrow(
     /different user/,
   );
+});
+
+test("the AI service needs a long key", () => {
+  const url = { ...env, AI_URL: "http://127.0.0.1:8001" };
+  expect(() => loadConfig(url)).toThrow(/AI_KEY/);
+  expect(() => loadConfig({ ...env, AI_URL: "file:///ai" })).toThrow(/AI_URL/);
+  const key = "k".repeat(32);
+  expect(loadConfig({ ...url, AI_KEY: key }).ai).toEqual({
+    url: "http://127.0.0.1:8001",
+    key,
+    timeoutMs: 30_000,
+  });
 });

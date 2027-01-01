@@ -1,4 +1,6 @@
 import oracledb, { type Connection } from "oracledb";
+import type { Box } from "../domain/geo";
+import type { ApprovedRepairNear } from "../domain/recurrence";
 import type { Day } from "../domain/workingDays";
 import type { Finding } from "../domain/repairDecision";
 import { findEvidencePhotos, type EvidencePhoto } from "./issuePhotos";
@@ -323,5 +325,47 @@ async function findApprovedRepairs(
     submissionId: row.ID,
     repairRound: row.REPAIR_ROUND,
     approvedAt: row.DECIDED_AT,
+  }));
+}
+
+// The approved repairs of all issues in the box, also of issues that were
+// reopened later.
+export async function findApprovedRepairsIn(
+  connection: Connection,
+  box: Box,
+): Promise<ApprovedRepairNear[]> {
+  const rows = await queryOn<{
+    ISSUE_ID: number;
+    LATITUDE: number;
+    LONGITUDE: number;
+    DECIDED_AT: Date;
+    COMPANY_NAME: string;
+    IS_RESOLVED: number;
+  }>(
+    connection,
+    `SELECT s.issue_id, i.latitude, i.longitude, s.decided_at, c.company_name,
+            CASE WHEN i.status = 'RESOLVED' AND i.closure_type IS NULL
+              THEN 1 ELSE 0 END AS is_resolved
+     FROM repair_submissions s
+     JOIN issues i ON i.id = s.issue_id
+     JOIN assignments a ON a.id = s.assignment_id
+     JOIN contractors c ON c.id = a.contractor_id
+     WHERE s.state = 'APPROVED'
+       AND i.latitude BETWEEN :min_latitude AND :max_latitude
+       AND i.longitude BETWEEN :min_longitude AND :max_longitude`,
+    {
+      min_latitude: box.minLatitude,
+      max_latitude: box.maxLatitude,
+      min_longitude: box.minLongitude,
+      max_longitude: box.maxLongitude,
+    },
+  );
+  return rows.map((row) => ({
+    issueId: row.ISSUE_ID,
+    latitude: row.LATITUDE,
+    longitude: row.LONGITUDE,
+    approvedAt: row.DECIDED_AT,
+    contractor: row.COMPANY_NAME,
+    isResolved: row.IS_RESOLVED === 1,
   }));
 }

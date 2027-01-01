@@ -13,7 +13,11 @@ import {
   type SubmissionToDecide,
 } from "../db/evidence";
 import { insertFeedbackList } from "../db/feedback";
-import { clearFlag, findOpenRepairMismatch } from "../db/issueFlags";
+import {
+  clearFlag,
+  findOpenDamageFlags,
+  findOpenRepairMismatch,
+} from "../db/issueFlags";
 import { lockIssue, setFeedbackEnd, type Issue } from "../db/issues";
 import { findSupporters } from "../db/issueSupports";
 import {
@@ -95,7 +99,12 @@ export async function approveRepair(
       reason,
     });
     await auditDecision(connection, admin, repair, "REPAIR_APPROVED", reason);
-    await closeMismatch(connection, admin, repair, "The repair was approved");
+    await closeRepairFlags(
+      connection,
+      admin,
+      repair,
+      "The repair was approved",
+    );
     // Without the reason, because citizens see the status history.
     await changeStatus(connection, admin, issueId, "RESOLVED");
     await setFeedbackEnd(
@@ -142,7 +151,12 @@ export async function rejectRepair(
       isPartlyRepaired ? "REPAIR_SENT_BACK" : "REPAIR_REJECTED",
       reason,
     );
-    await closeMismatch(connection, admin, repair, "The repair was rejected");
+    await closeRepairFlags(
+      connection,
+      admin,
+      repair,
+      "The repair was rejected",
+    );
     await endSubmissionPause(
       connection,
       admin,
@@ -213,25 +227,31 @@ async function auditDecision(
   });
 }
 
-async function closeMismatch(
+async function closeRepairFlags(
   connection: Connection,
   admin: User,
-  { issue, mismatchId }: CheckedRepair,
+  { issue, submission, mismatchId }: CheckedRepair,
   reason: string,
 ): Promise<void> {
-  if (mismatchId === undefined) {
-    return;
+  if (mismatchId !== undefined) {
+    await closeFlag("REPAIR_MISMATCH", mismatchId);
   }
-  await clearFlag(connection, mismatchId, admin.id, reason);
-  await insertAuditEntry(connection, {
-    actor: admin,
-    action: "FLAG_CLEARED",
-    entityType: "ISSUE_FLAG",
-    entityId: mismatchId,
-    issueId: issue.id,
-    oldValue: "REPAIR_MISMATCH",
-    reason,
-  });
+  for (const id of await findOpenDamageFlags(connection, submission.id)) {
+    await closeFlag("DAMAGE_VISIBLE", id);
+  }
+
+  async function closeFlag(type: string, flagId: number): Promise<void> {
+    await clearFlag(connection, flagId, admin.id, reason);
+    await insertAuditEntry(connection, {
+      actor: admin,
+      action: "FLAG_CLEARED",
+      entityType: "ISSUE_FLAG",
+      entityId: flagId,
+      issueId: issue.id,
+      oldValue: type,
+      reason,
+    });
+  }
 }
 
 // The list is fixed here. Who supports the issue later is not asked about this

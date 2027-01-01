@@ -96,6 +96,7 @@ export function contractorRoutes(
         files.map((file) => file.buffer),
         receivedAt,
         config.locationCheck,
+        config.reports.aiJobAttempts,
       );
       await sendJob(req, res, isNew ? 201 : 200);
     },

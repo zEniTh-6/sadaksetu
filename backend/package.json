@@ -12,6 +12,7 @@
     "worker": "tsx src/worker.ts",
     "migrate": "tsx src/migrate.ts",
     "seed": "tsx src/seed.ts",
+    "requeue-ai-checks": "tsx src/requeueAiChecks.ts",
     "test": "jest --runInBand",
     "typecheck": "tsc",
     "lint": "eslint . && prettier --check .",

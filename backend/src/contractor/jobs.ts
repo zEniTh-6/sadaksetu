@@ -19,6 +19,7 @@ import {
 import { clearFlagBySystem, findOpenMissedProgress } from "../db/issueFlags";
 import { insertPhoto } from "../db/issuePhotos";
 import { lockIssue, type Issue } from "../db/issues";
+import { insertJob } from "../db/jobs";
 import { insertNotification } from "../db/notifications";
 import { withTransaction } from "../db/pool";
 import { findActiveAdmins, lockUser, type User } from "../db/users";
@@ -163,6 +164,7 @@ export async function submitRepair(
   contents: Buffer[],
   receivedAt: Date,
   locationCheck: LocationCheckConfig,
+  aiJobAttempts: number,
 ): Promise<boolean> {
   if (contents.length === 0) {
     throw new HttpError(
@@ -204,13 +206,16 @@ export async function submitRepair(
       userId: contractor.id,
     });
     const link = { kind: "REPAIR" as const, submissionId };
-    await saveEvidence(
+    const photoIds = await saveEvidence(
       { connection, contractor, own, form, receivedAt, locationCheck },
       { action: "REPAIR_SUBMITTED", entityType: "REPAIR_SUBMISSION" },
       submissionId,
       photos,
       link,
     );
+    for (const photoId of photoIds) {
+      await insertJob(connection, "DAMAGE_CHECK", photoId, aiJobAttempts);
+    }
     await pauseForSubmission(connection, contractor, job);
     // Without the note, because an Officer visits the place before reading it.
     await insertNotification(connection, {
@@ -289,7 +294,7 @@ async function saveEvidence(
   link:
     | { kind: "PROGRESS"; progressUpdateId: number }
     | { kind: "REPAIR"; submissionId: number },
-): Promise<void> {
+): Promise<number[]> {
   const { connection, contractor, own, form, receivedAt } = context;
   const photoIds: number[] = [];
   for (const photo of photos) {
@@ -322,6 +327,7 @@ async function saveEvidence(
     evidenceRefs: photoIds.map((id) => `photo:${id}`).join(","),
   });
   await flagLocation(context, link);
+  return photoIds;
 }
 
 async function flagLocation(

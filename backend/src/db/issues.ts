@@ -457,15 +457,17 @@ export async function findRepairsToPublish(
   );
 }
 
+// A new photo for an earlier report counts too.
 export async function countReportsInLastHour(
   connection: Connection,
   reporterId: number,
 ): Promise<number> {
   const [row] = await queryOn<{ REPORTS: number }>(
     connection,
-    `SELECT COUNT(*) AS reports FROM issues
-     WHERE reporter_id = :reporter_id
-       AND created_at > SYSTIMESTAMP - INTERVAL '1' HOUR`,
+    `SELECT COUNT(*) AS reports
+     FROM issues i JOIN issue_photos p ON p.issue_id = i.id
+     WHERE i.reporter_id = :reporter_id AND p.kind IN ('REPORT', 'REPLACED')
+       AND p.created_at > SYSTIMESTAMP - INTERVAL '1' HOUR`,
     { reporter_id: reporterId },
   );
   return row.REPORTS;

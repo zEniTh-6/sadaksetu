@@ -41,6 +41,8 @@ export type NotificationEvent =
   | "ADMIN_REASSIGNED"
   | "JOBS_HANDED_OVER"
   | "ADMIN_PASSWORD_RESET"
+  | "PHOTO_DOUBTED"
+  | "AI_UNAVAILABLE"
   | "REMINDER";
 
 // How much is late for one person, only for a REMINDER.
@@ -119,15 +121,16 @@ export async function insertReminder(
   );
 }
 
-export async function findLastReminder(
+export async function findLastNotificationOf(
   connection: Connection,
   userId: number,
+  eventType: NotificationEvent,
 ): Promise<Date | null> {
   const [row] = await queryOn<{ LAST_AT: Date | null }>(
     connection,
     `SELECT MAX(created_at) AS last_at FROM notifications
-     WHERE user_id = :user_id AND event_type = 'REMINDER'`,
-    { user_id: userId },
+     WHERE user_id = :user_id AND event_type = :event_type`,
+    { user_id: userId, event_type: eventType },
   );
   return row.LAST_AT;
 }

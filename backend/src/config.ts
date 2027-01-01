@@ -1,12 +1,14 @@
 import { existsSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { z } from "zod";
+import type { DuplicateConfig } from "./domain/duplicates";
 import type { LocationCheckConfig } from "./domain/locationCheck";
 import {
   PRIORITIES,
   type Priority,
   type PriorityConfig,
 } from "./domain/priority";
+import type { RecurrenceConfig } from "./domain/recurrence";
 import { WEEKDAYS, type Weekday } from "./domain/workingDays";
 
 const port = z.coerce.number().int().min(1).max(65535);
@@ -42,6 +44,18 @@ const envSchema = z
     MAX_PHOTO_MB: z.coerce.number().positive().max(20).default(5),
     REPORTS_PER_HOUR: z.coerce.number().int().positive().default(10),
     DUPLICATE_RADIUS_M: z.coerce.number().positive().max(1000).default(50),
+    DUPLICATE_TEXT_FROM: z.coerce.number().min(0).max(1).default(0.6),
+    DUPLICATE_PHOTO_BITS: z.coerce.number().int().min(0).max(64).default(10),
+    DUPLICATE_MIN_TEXT: z.coerce.number().int().min(1).max(1000).default(15),
+    RECURRENCE_RADIUS_M: z.coerce.number().positive().max(1000).default(50),
+    RECURRENCE_WINDOW_DAYS: z.coerce.number().int().min(1).default(90),
+    AI_URL: z
+      .union([z.literal(""), z.url({ protocol: /^https?$/ })])
+      .default(""),
+    AI_KEY: z.string().default(""),
+    // A check asks three times, and a worker has five minutes for a job.
+    AI_TIMEOUT_SECONDS: z.coerce.number().min(1).max(60).default(30),
+    AI_JOB_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(20),
     BOUNDARY_MARGIN_M: z.coerce.number().min(0).default(500),
     JOB_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(5),
     LOCATION_MISMATCH_M: z.coerce.number().positive().default(100),
@@ -87,6 +101,10 @@ const envSchema = z
     SENSITIVE_RADIUS_M: z.coerce.number().min(0).max(1000).default(150),
     SENSITIVE_MIN_PRIORITY: z.enum(["", ...PRIORITIES]).default(""),
   })
+  .refine((env) => !env.AI_URL || env.AI_KEY.length >= 32, {
+    path: ["AI_KEY"],
+    message: "Must have at least 32 characters when AI_URL is set",
+  })
   .refine((env) => env.PRIORITY_NORMAL_FROM < env.PRIORITY_HIGH_FROM, {
     path: ["PRIORITY_NORMAL_FROM"],
     message: "Must be lower than PRIORITY_HIGH_FROM",
@@ -120,6 +138,15 @@ export interface ReportConfig {
   duplicateRadiusM: number;
   boundaryMarginM: number;
   jobMaxAttempts: number;
+  aiJobAttempts: number;
+  duplicates: DuplicateConfig;
+  recurrence: RecurrenceConfig;
+}
+
+export interface AiConfig {
+  url: string;
+  key: string;
+  timeoutMs: number;
 }
 
 export interface DeadlineConfig {
@@ -175,6 +202,8 @@ export interface Config {
   feed: FeedConfig;
   supervision: SupervisionConfig;
   alerts: AlertConfig;
+  // Null while there is no AI service. Its checks then wait.
+  ai: AiConfig | null;
   db: DbConfig;
 }
 
@@ -213,6 +242,16 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       duplicateRadiusM: values.DUPLICATE_RADIUS_M,
       boundaryMarginM: values.BOUNDARY_MARGIN_M,
       jobMaxAttempts: values.JOB_MAX_ATTEMPTS,
+      aiJobAttempts: values.AI_JOB_ATTEMPTS,
+      duplicates: {
+        textFrom: values.DUPLICATE_TEXT_FROM,
+        photoBits: values.DUPLICATE_PHOTO_BITS,
+        minTextLength: values.DUPLICATE_MIN_TEXT,
+      },
+      recurrence: {
+        radiusM: values.RECURRENCE_RADIUS_M,
+        windowDays: values.RECURRENCE_WINDOW_DAYS,
+      },
     },
     locationCheck: {
       mismatchM: values.LOCATION_MISMATCH_M,
@@ -270,6 +309,13 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       reinspectionLimitDays: values.REINSPECTION_LIMIT_DAYS,
       reminderRepeatDays: values.REMINDER_REPEAT_DAYS,
     },
+    ai: values.AI_URL
+      ? {
+          url: values.AI_URL,
+          key: values.AI_KEY,
+          timeoutMs: values.AI_TIMEOUT_SECONDS * 1000,
+        }
+      : null,
     db: {
       user: values.DB_USER,
       password: values.DB_PASSWORD,

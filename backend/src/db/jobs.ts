@@ -9,7 +9,14 @@ export type JobType =
   | "CHECK_PROGRESS"
   | "CHECK_DEADLINES"
   | "SEND_REMINDERS"
-  | "CLOSE_FEEDBACK";
+  | "CLOSE_FEEDBACK"
+  | "COMPARE_TEXTS"
+  | "DAMAGE_CHECK";
+
+export type JobState = "QUEUED" | "RUNNING" | "DONE" | "FAILED";
+
+// The jobs that call the AI service.
+export const AI_JOBS = ["AI_CHECK", "COMPARE_TEXTS", "DAMAGE_CHECK"] as const;
 
 export interface Job {
   id: number;

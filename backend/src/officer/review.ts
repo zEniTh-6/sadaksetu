@@ -19,7 +19,12 @@ import { distanceM } from "../domain/geo";
 import { changeStatus, closeIssue, isActive } from "../domain/issueStatus";
 import { HttpError } from "../errors";
 
-const ADMIN_FLAGS = ["ESCALATED", "DISPUTED", "REPAIR_MISMATCH"];
+const ADMIN_FLAGS = [
+  "ESCALATED",
+  "DISPUTED",
+  "REPAIR_MISMATCH",
+  "DAMAGE_VISIBLE",
+];
 
 export async function acceptIssue(
   officer: User,

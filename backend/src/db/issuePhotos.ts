@@ -3,9 +3,18 @@ import type { Location } from "../domain/geo";
 import { query, queryOn, readBlob, timeBind } from "./pool";
 import { isHiddenSql } from "./siteInspections";
 
+export type PhotoKind =
+  | "REPORT"
+  // The earlier photo of a report after the citizen took a new one.
+  | "REPLACED"
+  | "PROGRESS"
+  | "REPAIR"
+  | "INSPECTION"
+  | "FEEDBACK";
+
 export interface NewPhoto {
   issueId: number;
-  kind: "REPORT" | "PROGRESS" | "REPAIR" | "INSPECTION" | "FEEDBACK";
+  kind: Exclude<PhotoKind, "REPLACED">;
   progressUpdateId?: number;
   submissionId?: number;
   inspectionId?: number;
@@ -165,7 +174,7 @@ export async function findEarlierReportWithPhoto(
   const [row] = await queryOn<{ ISSUE_ID: number }>(
     connection,
     `SELECT issue_id FROM issue_photos
-     WHERE sha256 = :sha256 AND kind = 'REPORT' AND id < :id
+     WHERE sha256 = :sha256 AND kind IN ('REPORT', 'REPLACED') AND id < :id
        AND issue_id <> :issue_id
      ORDER BY id FETCH FIRST 1 ROWS ONLY`,
     { sha256: photo.sha256, id: photo.id, issue_id: photo.issueId },
@@ -264,7 +273,7 @@ export async function readEvidencePhoto(
      LEFT JOIN site_inspections v ON v.id = p.inspection_id
      LEFT JOIN repair_submissions d ON d.decided_visit_id = v.id
      WHERE p.id = :photo_id AND p.issue_id = :issue_id
-       AND p.kind IN ('PROGRESS', 'REPAIR', 'INSPECTION', 'FEEDBACK')
+       AND p.kind IN ('REPLACED', 'PROGRESS', 'REPAIR', 'INSPECTION', 'FEEDBACK')
        AND (:assignment_id IS NULL
          OR u.assignment_id = :assignment_id OR s.assignment_id = :assignment_id
          OR (d.assignment_id = :assignment_id AND d.state = 'REJECTED'
@@ -283,4 +292,95 @@ export async function readEvidencePhoto(
     },
   );
   return row && { content: row[0], mimeType: row[1] };
+}
+
+// The earlier photos of a report that the citizen replaced, oldest first.
+export async function findReplacedPhotos(
+  issueId: number,
+): Promise<(PhotoDetails & { id: number })[]> {
+  const rows = await query<PhotoDetailsRow & { ID: number }>(
+    `SELECT id, captured_at, device_time, received_at, latitude, longitude, accuracy_m
+     FROM issue_photos WHERE issue_id = :issue_id AND kind = 'REPLACED'
+     ORDER BY id`,
+    { issue_id: issueId },
+  );
+  return rows.map((row) => ({ id: row.ID, ...toDetails(row) }));
+}
+
+export async function findReportPhotoId(
+  connection: Connection,
+  issueId: number,
+): Promise<number | undefined> {
+  const [row] = await queryOn<{ ID: number }>(
+    connection,
+    `SELECT id FROM issue_photos
+     WHERE issue_id = :issue_id AND kind = 'REPORT'`,
+    { issue_id: issueId },
+  );
+  return row?.ID;
+}
+
+export async function findPhotoKind(
+  connection: Connection,
+  photoId: number,
+): Promise<PhotoKind | undefined> {
+  const [row] = await queryOn<{ KIND: PhotoKind }>(
+    connection,
+    "SELECT kind FROM issue_photos WHERE id = :id",
+    { id: photoId },
+  );
+  return row?.KIND;
+}
+
+export async function findPhotoIssue(
+  connection: Connection,
+  photoId: number,
+): Promise<number | undefined> {
+  const [row] = await queryOn<{ ISSUE_ID: number }>(
+    connection,
+    "SELECT issue_id FROM issue_photos WHERE id = :id",
+    { id: photoId },
+  );
+  return row?.ISSUE_ID;
+}
+
+// A replaced photo can never be public.
+export async function markReplaced(
+  connection: Connection,
+  photoId: number,
+): Promise<void> {
+  await connection.execute(
+    `UPDATE issue_photos
+     SET kind = 'REPLACED', is_public = 0, public_copy = NULL
+     WHERE id = :id`,
+    { id: photoId },
+  );
+}
+
+export interface PhotoForAi {
+  issueId: number;
+  kind: PhotoKind;
+  // The repair it belongs to, also for a photo of the Officer.
+  submissionId: number | null;
+  inspectionId: number | null;
+  content: Buffer;
+}
+
+export async function readPhotoForAi(
+  photoId: number,
+): Promise<PhotoForAi | undefined> {
+  const row = await readBlob<
+    [number, PhotoKind, number | null, number | null, Buffer]
+  >(
+    `SELECT p.issue_id, p.kind, NVL(p.submission_id, v.submission_id),
+            p.inspection_id, p.content
+     FROM issue_photos p LEFT JOIN site_inspections v ON v.id = p.inspection_id
+     WHERE p.id = :id`,
+    { id: photoId },
+  );
+  if (!row) {
+    return undefined;
+  }
+  const [issueId, kind, submissionId, inspectionId, content] = row;
+  return { issueId, kind, submissionId, inspectionId, content };
 }

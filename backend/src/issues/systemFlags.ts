@@ -3,27 +3,64 @@ import { insertAuditEntry } from "../db/auditLog";
 import {
   clearFlagBySystem,
   findOpenEscalation,
+  findOpenReportFlag,
   hasSystemFlag,
   insertSystemFlag,
+  type AiFlag,
   type FlagSubject,
   type SystemFlag,
 } from "../db/issueFlags";
 import { dayInCity, type Day } from "../domain/workingDays";
 
 // Each check raises its flag once. If a person has cleared it, it stays
-// cleared.
+// cleared, unless the citizen sent a new photo after that.
 export async function raiseSystemFlag(
   connection: Connection,
   issueId: number,
   type: SystemFlag,
   reason: string,
-  relatedIssueId?: number,
+  about: { relatedIssueId?: number; photoId?: number } = {},
 ): Promise<boolean> {
-  if (await hasSystemFlag(connection, issueId, type)) {
+  if (await hasSystemFlag(connection, issueId, type, about.photoId)) {
     return false;
   }
-  await saveFlag(connection, issueId, type, reason, { relatedIssueId });
+  await saveFlag(connection, issueId, type, reason, {
+    relatedIssueId: about.relatedIssueId,
+  });
   return true;
+}
+
+// Each photo of a report is checked once, so these have no other limit.
+export async function raiseAiFlag(
+  connection: Connection,
+  issueId: number,
+  type: AiFlag,
+  reason: string,
+): Promise<void> {
+  await saveFlag(connection, issueId, type, reason, {});
+}
+
+export async function clearReportFlags(
+  connection: Connection,
+  issueId: number,
+  types: SystemFlag[],
+  reason: string,
+): Promise<void> {
+  for (const type of types) {
+    const flagId = await findOpenReportFlag(connection, issueId, type);
+    if (flagId === undefined) {
+      continue;
+    }
+    await clearFlagBySystem(connection, flagId, reason);
+    await insertAuditEntry(connection, {
+      action: "FLAG_CLEARED",
+      entityType: "ISSUE_FLAG",
+      entityId: flagId,
+      issueId,
+      oldValue: type,
+      reason,
+    });
+  }
 }
 
 // A flag about one photo or one day of a job, so there can be many.

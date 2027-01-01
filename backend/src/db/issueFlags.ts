@@ -12,7 +12,13 @@ export type SystemFlag =
   | "MISSED_PROGRESS"
   | "REPAIR_MISMATCH"
   | "ESCALATED"
-  | "DISPUTED";
+  | "DISPUTED"
+  | "RECURRING"
+  | AiFlag;
+
+export type AiFlag = "AI_INVALID" | "AI_UNCERTAIN" | "DAMAGE_VISIBLE";
+
+const AI_FLAGS: SystemFlag[] = ["AI_INVALID", "AI_UNCERTAIN", "DAMAGE_VISIBLE"];
 
 export interface FlagSubject {
   relatedIssueId?: number;
@@ -81,13 +87,14 @@ export async function insertSystemFlag(
                               related_issue_id, assignment_id,
                               progress_update_id, submission_id,
                               inspection_id, work_date, created_at)
-     VALUES (:issue_id, :flag_type, 'SYSTEM', :reason, :related_issue_id,
+     VALUES (:issue_id, :flag_type, :source, :reason, :related_issue_id,
              :assignment_id, :progress_update_id, :submission_id,
              :inspection_id, TO_DATE(:work_date, 'YYYY-MM-DD'), SYSTIMESTAMP AT TIME ZONE 'UTC')
      RETURNING id INTO :id`,
     {
       issue_id: issueId,
       flag_type: type,
+      source: AI_FLAGS.includes(type) ? "AI" : "SYSTEM",
       reason,
       related_issue_id: numberBind(subject.relatedIssueId),
       assignment_id: numberBind(subject.assignmentId),
@@ -105,18 +112,27 @@ function numberBind(value: number | undefined) {
   return { val: value ?? null, type: oracledb.NUMBER };
 }
 
-// Flags about a job do not count: each one belongs to its own photo or day.
+// Flags about a job do not count: each one belongs to its own photo or day. With
+// a photo, flags that were cleared before it was sent do not count either.
 export async function hasSystemFlag(
   connection: Connection,
   issueId: number,
   type: SystemFlag,
+  photoId?: number,
 ): Promise<boolean> {
   const rows = await queryOn(
     connection,
     `SELECT id FROM issue_flags
      WHERE issue_id = :issue_id AND flag_type = :flag_type
-       AND raised_source = 'SYSTEM' AND assignment_id IS NULL`,
-    { issue_id: issueId, flag_type: type },
+       AND raised_source = 'SYSTEM' AND assignment_id IS NULL
+       AND (:photo_id IS NULL OR cleared_at IS NULL
+            OR cleared_at >= (SELECT p.created_at FROM issue_photos p
+                              WHERE p.id = :photo_id))`,
+    {
+      issue_id: issueId,
+      flag_type: type,
+      photo_id: numberBind(photoId),
+    },
   );
   return rows.length > 0;
 }
@@ -334,4 +350,55 @@ export async function findOpenRepairMismatch(
     { submission_id: submissionId },
   );
   return row?.ID;
+}
+
+// A flag about the report itself, not about a job.
+export async function findOpenReportFlag(
+  connection: Connection,
+  issueId: number,
+  type: SystemFlag,
+): Promise<number | undefined> {
+  const [row] = await queryOn<{ ID: number }>(
+    connection,
+    `SELECT id FROM issue_flags
+     WHERE issue_id = :issue_id AND flag_type = :flag_type
+       AND assignment_id IS NULL AND cleared_at IS NULL`,
+    { issue_id: issueId, flag_type: type },
+  );
+  return row?.ID;
+}
+
+// Also finds a flag that was cleared, so that the next photo does not raise it
+// again.
+export async function hasJobFlag(
+  connection: Connection,
+  type: SystemFlag,
+  { submissionId, inspectionId }: FlagSubject,
+): Promise<boolean> {
+  const rows = await queryOn(
+    connection,
+    `SELECT id FROM issue_flags
+     WHERE flag_type = :flag_type AND submission_id = :submission_id
+       AND NVL(inspection_id, 0) = :inspection_id`,
+    {
+      flag_type: type,
+      submission_id: submissionId!,
+      inspection_id: inspectionId ?? 0,
+    },
+  );
+  return rows.length > 0;
+}
+
+export async function findOpenDamageFlags(
+  connection: Connection,
+  submissionId: number,
+): Promise<number[]> {
+  const rows = await queryOn<{ ID: number }>(
+    connection,
+    `SELECT id FROM issue_flags
+     WHERE submission_id = :submission_id AND flag_type = 'DAMAGE_VISIBLE'
+       AND cleared_at IS NULL ORDER BY id`,
+    { submission_id: submissionId },
+  );
+  return rows.map((row) => row.ID);
 }

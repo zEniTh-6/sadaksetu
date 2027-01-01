@@ -80,7 +80,7 @@ export async function submitReport(
       form,
       photo,
       receivedAt,
-      config.jobMaxAttempts,
+      config,
     );
     await raiseSystemFlag(
       connection,
@@ -100,7 +100,7 @@ export async function submitReport(
   });
 }
 
-async function checkReportLimit(
+export async function checkReportLimit(
   connection: Connection,
   citizen: User,
   config: ReportConfig,
@@ -115,13 +115,23 @@ async function checkReportLimit(
   }
 }
 
+export async function queuePhotoChecks(
+  connection: Connection,
+  photoId: number,
+  { jobMaxAttempts, aiJobAttempts }: ReportConfig,
+): Promise<void> {
+  await insertJob(connection, "LOCATION_CHECK", photoId, jobMaxAttempts);
+  await insertJob(connection, "PHOTO_HASH_CHECK", photoId, jobMaxAttempts);
+  await insertJob(connection, "AI_CHECK", photoId, aiJobAttempts);
+}
+
 async function saveReport(
   connection: Connection,
   citizen: User,
   form: ReportForm,
   photo: CheckedPhoto,
   receivedAt: Date,
-  jobMaxAttempts: number,
+  config: ReportConfig,
 ): Promise<number> {
   const issueId = await insertIssue(connection, {
     reporterId: citizen.id,
@@ -155,10 +165,10 @@ async function saveReport(
     "ISSUE",
     issueId,
   );
-  await insertJob(connection, "LOCATION_CHECK", photoId, jobMaxAttempts);
-  await insertJob(connection, "PHOTO_HASH_CHECK", photoId, jobMaxAttempts);
-  await insertJob(connection, "AI_CHECK", photoId, jobMaxAttempts);
+  await queuePhotoChecks(connection, photoId, config);
+  const { jobMaxAttempts, aiJobAttempts } = config;
   await insertJob(connection, "FIND_RELATED", issueId, jobMaxAttempts);
+  await insertJob(connection, "COMPARE_TEXTS", issueId, aiJobAttempts);
   await insertAuditEntry(connection, {
     actor: citizen,
     action: "ISSUE_REPORTED",

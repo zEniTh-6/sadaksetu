@@ -1,8 +1,11 @@
+import { createAiClient } from "./ai/AiClient";
 import { loadConfig, readEnv } from "./config";
 import { closePool, openPool } from "./db/pool";
+import { aiChecks } from "./jobs/aiChecks";
 import { closeFeedback } from "./jobs/closeFeedback";
 import { lateWorkAlerts } from "./jobs/lateWorkAlerts";
 import { progressChecks, scheduleProgressChecks } from "./jobs/progressCheck";
+import { recurrenceCheck } from "./jobs/recurrence";
 import { reportChecks } from "./jobs/reportChecks";
 import { runJobs } from "./jobs/runJobs";
 import { scheduleEvery } from "./jobs/schedule";
@@ -23,9 +26,10 @@ async function main(): Promise<void> {
     ["CHECK_DEADLINES", "SEND_REMINDERS", "CLOSE_FEEDBACK"],
     jobMaxAttempts,
   );
-  await runJobs(
+  const mainLoop = runJobs(
     {
       ...reportChecks(config.locationCheck),
+      ...recurrenceCheck(config.reports),
       ...progressChecks(progressCheckHour, config.deadlines),
       ...lateWorkAlerts(config),
       ...closeFeedback(),
@@ -37,6 +41,16 @@ async function main(): Promise<void> {
     },
     stop.signal,
   );
+  // A loop of its own, so that a slow or stopped AI service holds up nothing
+  // else.
+  const aiLoop = config.ai
+    ? runJobs(
+        aiChecks(createAiClient(config.ai), config.reports),
+        async () => undefined,
+        stop.signal,
+      )
+    : console.log("AI_URL is not set, so the AI checks wait");
+  await Promise.all([mainLoop, aiLoop]);
   await closePool();
   console.log("Worker stopped");
 }
