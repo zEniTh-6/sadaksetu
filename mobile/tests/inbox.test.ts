@@ -66,6 +66,17 @@ describe("what a message opens", () => {
     ).toBeUndefined();
   });
 
+  test("a doubt about the photo opens the report", () => {
+    const entry = inboxEntry(
+      notification({ eventType: "PHOTO_DOUBTED" }),
+      "CITIZEN",
+    );
+    expect(entry).toMatchObject({
+      title: "Does your photo show the road?",
+      path: "/my-reports/12",
+    });
+  });
+
   test("the question about a repair, also for people who support it", () => {
     const issue = { ...notification().issue!, isOwnReport: false };
     expect(inboxEntry(notification({ issue }), "CITIZEN")).toEqual({

@@ -19,6 +19,7 @@ import {
 } from "../../../components";
 import { formatDateTime } from "../../../lib/dates";
 import { useLoad } from "../../../lib/useLoad";
+import { PhotoDoubt } from "../../../report/PhotoDoubt";
 import { buildTimeline } from "../../../report/timeline";
 
 export default function ReportScreen() {
@@ -38,7 +39,7 @@ export default function ReportScreen() {
             message={messageOf(error)}
           />
         )}
-        {issue && <Details issue={issue} />}
+        {issue && <Details issue={issue} onChange={reload} />}
         {!issue && isLoading && (
           <EmptyState kind="loading" title="Loading the report" />
         )}
@@ -56,7 +57,7 @@ export default function ReportScreen() {
   );
 }
 
-function Details({ issue }: { issue: Issue }) {
+function Details({ issue, onChange }: { issue: Issue; onChange: () => void }) {
   const router = useRouter();
   const { closure, supportCount } = issue;
   return (
@@ -86,6 +87,7 @@ function Details({ issue }: { issue: Issue }) {
           )}
         </View>
       </Card>
+      <PhotoDoubt issue={issue} onKept={onChange} />
       {issue.status === "RESOLVED" && (
         <Button
           size="large"

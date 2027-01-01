@@ -2,6 +2,7 @@ import type { ClosureType, IssueStatus } from "@sadaksetu/tokens";
 import { File } from "expo-file-system";
 import type { ReadyReport } from "../report/draft";
 import { callApi } from "./client";
+import { evidenceForm, type Evidence } from "./jobs";
 
 export interface StatusChange {
   status: IssueStatus;
@@ -25,6 +26,11 @@ export interface IssueSummary {
 
 export interface Issue extends IssueSummary {
   timeline: StatusChange[];
+  // Asks the reporter about the photo, until an Officer has reviewed it.
+  photoDoubt: {
+    reason: "PERSON" | "SCREEN" | "INDOOR" | "DOCUMENT" | "OBJECT";
+    isConfirmed: boolean;
+  } | null;
 }
 
 export interface NearbyIssue {
@@ -69,6 +75,20 @@ export async function sendReport(report: ReadyReport): Promise<Issue> {
     form: reportForm(report),
   });
   return issue;
+}
+
+export async function keepPhoto(id: number): Promise<void> {
+  await callApi(`/issues/${id}/keep-photo`, { method: "POST" });
+}
+
+export async function sendNewPhoto(
+  id: string,
+  evidence: Evidence,
+): Promise<void> {
+  await callApi(`/issues/${id}/photo`, {
+    method: "POST",
+    form: evidenceForm(evidence, "photo"),
+  });
 }
 
 function reportForm(report: ReadyReport): FormData {

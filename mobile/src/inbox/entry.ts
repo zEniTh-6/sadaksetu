@@ -37,6 +37,11 @@ const CITIZEN_EVENTS: Record<string, Event> = {
     title: "Someone had already reported this problem",
     opens: "report",
   },
+  PHOTO_DOUBTED: {
+    icon: "addPhoto",
+    title: "Does your photo show the road?",
+    opens: "report",
+  },
   INFO_REQUESTED: {
     icon: "addPhoto",
     title: "We need more detail on your report",
