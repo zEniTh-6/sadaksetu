@@ -15,7 +15,11 @@ export type NotificationEvent =
   | "DEADLINE_CHANGED"
   | "WORK_STARTED"
   | "REPAIR_SUBMITTED"
-  | "MISSED_PROGRESS";
+  | "MISSED_PROGRESS"
+  | "REPAIR_APPROVED"
+  | "REPAIR_REJECTED"
+  | "REPAIR_MISMATCH"
+  | "ISSUE_RESOLVED";
 
 export interface Notification {
   id: number;

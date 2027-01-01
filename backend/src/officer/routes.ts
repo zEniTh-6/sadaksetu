@@ -1,6 +1,6 @@
 import { Router, type RequestHandler } from "express";
 import { currentUser, requireAuth, requireRole } from "../auth/middleware";
-import type { AuthConfig, DeadlineConfig, ReportConfig } from "../config";
+import type { Config, DeadlineConfig } from "../config";
 import {
   countIssuesToPrioritise,
   countReviewQueue,
@@ -8,6 +8,7 @@ import {
   findIssuesToPrioritise,
   findReviewQueue,
 } from "../db/issues";
+import type { User } from "../db/users";
 import type { PriorityConfig } from "../domain/priority";
 import { HttpError } from "../errors";
 import { idField, pageQuery, parseInput } from "../validation";
@@ -28,14 +29,20 @@ import {
   priorityForm,
   rejectForm,
 } from "./reviewForms";
+import { verificationRoutes } from "./verificationRoutes";
 import { priorityView, queueView, reviewView } from "./views";
 
-export function officerRoutes(config: {
-  auth: AuthConfig;
-  reports: ReportConfig;
-  priority: PriorityConfig;
-  deadlines: DeadlineConfig;
-}): Router {
+export function officerRoutes(
+  config: Pick<
+    Config,
+    | "auth"
+    | "reports"
+    | "priority"
+    | "deadlines"
+    | "locationCheck"
+    | "verification"
+  >,
+): Router {
   const router = Router();
   const radiusM = config.reports.duplicateRadiusM;
 
@@ -43,23 +50,27 @@ export function officerRoutes(config: {
   router.get("/queue", getQueue);
   router.get("/priorities", getPriorities(config));
   router.get("/issues/:id", async (req, res) => {
-    res.json({ issue: await loadReview(req.params.id, radiusM) });
+    res.json({
+      issue: await loadReview(req.params.id, currentUser(req), radiusM),
+    });
   });
   router.post("/issues/:id/accept", async (req, res) => {
     await acceptIssue(currentUser(req), parseInput(idField, req.params.id));
-    res.json({ issue: await loadReview(req.params.id, radiusM) });
+    res.json({
+      issue: await loadReview(req.params.id, currentUser(req), radiusM),
+    });
   });
   router.post("/issues/:id/reject", async (req, res) => {
     const reason = parseInput(rejectForm, req.body ?? {});
     const id = parseInput(idField, req.params.id);
     await rejectIssue(currentUser(req), id, reason);
-    res.json({ issue: await loadReview(id, radiusM) });
+    res.json({ issue: await loadReview(id, currentUser(req), radiusM) });
   });
   router.post("/issues/:id/link-duplicate", async (req, res) => {
     const { mainIssueId, reason } = parseInput(duplicateForm, req.body ?? {});
     const id = parseInput(idField, req.params.id);
     await linkDuplicate(currentUser(req), id, mainIssueId, reason);
-    res.json({ issue: await loadReview(id, radiusM) });
+    res.json({ issue: await loadReview(id, currentUser(req), radiusM) });
   });
   router.post("/issues/:id/request-info", async (req, res) => {
     const form = parseInput(infoRequestForm, req.body ?? {});
@@ -72,21 +83,21 @@ export function officerRoutes(config: {
     );
     res
       .status(isNew ? 201 : 200)
-      .json({ issue: await loadReview(id, radiusM) });
+      .json({ issue: await loadReview(id, currentUser(req), radiusM) });
   });
   router.post("/issues/:id/flags/:flagId/clear", async (req, res) => {
     const { reason } = parseInput(flagForm, req.body ?? {});
     const id = parseInput(idField, req.params.id);
     const flagId = parseInput(idField, req.params.flagId);
     await clearIssueFlag(currentUser(req), id, flagId, reason);
-    res.json({ issue: await loadReview(id, radiusM) });
+    res.json({ issue: await loadReview(id, currentUser(req), radiusM) });
   });
   router.post("/issues/:id/flags/:flagId/confirm", async (req, res) => {
     const { reason } = parseInput(flagForm, req.body ?? {});
     const id = parseInput(idField, req.params.id);
     const flagId = parseInput(idField, req.params.flagId);
     await confirmIssueFlag(currentUser(req), id, flagId, reason);
-    res.json({ issue: await loadReview(id, radiusM) });
+    res.json({ issue: await loadReview(id, currentUser(req), radiusM) });
   });
   router.get("/issues/:id/priority", async (req, res) => {
     const id = parseInput(idField, req.params.id);
@@ -99,6 +110,7 @@ export function officerRoutes(config: {
     res.json({ issue: await loadPriority(id, config) });
   });
   router.use(assignmentRoutes(config.deadlines, config.priority.names));
+  router.use(verificationRoutes(config));
   return router;
 }
 
@@ -150,10 +162,10 @@ async function loadPriority(
   return view;
 }
 
-async function loadReview(idParam: unknown, radiusM: number) {
+async function loadReview(idParam: unknown, officer: User, radiusM: number) {
   const issue = await findIssue(parseInput(idField, idParam));
   if (!issue) {
     throw new HttpError(404, "Not found");
   }
-  return reviewView(issue, radiusM);
+  return reviewView(issue, officer, radiusM);
 }

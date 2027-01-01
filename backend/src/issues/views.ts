@@ -1,7 +1,7 @@
 import { findOpenFlags } from "../db/issueFlags";
 import { findReportPhotoDetails } from "../db/issuePhotos";
 import { findStatusChanges, type Issue } from "../db/issues";
-import { findUserById } from "../db/users";
+import { findUserById, type User } from "../db/users";
 import { distanceM, type Location } from "../domain/geo";
 
 export function issueSummary(issue: Issue) {
@@ -28,7 +28,7 @@ export async function reporterView(issue: Issue) {
   };
 }
 
-export async function staffView(issue: Issue) {
+export async function staffView(issue: Issue, viewer: User) {
   const reporter = await findUserById(issue.reporterId);
   return {
     ...(await reporterView(issue)),
@@ -38,7 +38,12 @@ export async function staffView(issue: Issue) {
       phone: reporter.phone,
     },
     photo: await findReportPhotoDetails(issue.id),
-    flags: (await findOpenFlags([issue.id])).get(issue.id),
+    flags: (
+      await findOpenFlags(
+        [issue.id],
+        viewer.role === "OFFICER" ? viewer.id : undefined,
+      )
+    ).get(issue.id),
   };
 }
 

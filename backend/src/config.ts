@@ -53,6 +53,9 @@ const envSchema = z
     SLA_WORKING_DAYS_LOW: workingDays.default(15),
     PROGRESS_CHECK_HOUR: z.coerce.number().int().min(0).max(23).default(20),
     MAX_REPAIR_PHOTOS: z.coerce.number().int().min(1).max(10).default(5),
+    MAX_SITE_PHOTOS: z.coerce.number().int().min(1).max(10).default(5),
+    ASSIGNER_MAY_VERIFY: z.enum(["true", "false"]).default("true"),
+    FEEDBACK_WINDOW_DAYS: z.coerce.number().int().min(1).max(365).default(14),
     WEEKLY_DAYS_OFF: weekdayList.prefault("SUNDAY"),
     PRIORITY_NAME_HIGH: priorityName.default("High"),
     PRIORITY_NAME_NORMAL: priorityName.default("Normal"),
@@ -117,6 +120,13 @@ export interface ContractorConfig {
   maxRepairPhotos: number;
 }
 
+export interface VerificationConfig {
+  maxSitePhotos: number;
+  // Whether the Officer who assigned a job may also check its repair.
+  assignerMayVerify: boolean;
+  feedbackWindowDays: number;
+}
+
 export interface Config {
   isProduction: boolean;
   port: number;
@@ -127,6 +137,7 @@ export interface Config {
   priority: PriorityConfig;
   deadlines: DeadlineConfig;
   contractor: ContractorConfig;
+  verification: VerificationConfig;
   db: DbConfig;
 }
 
@@ -204,6 +215,11 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     contractor: {
       progressCheckHour: values.PROGRESS_CHECK_HOUR,
       maxRepairPhotos: values.MAX_REPAIR_PHOTOS,
+    },
+    verification: {
+      maxSitePhotos: values.MAX_SITE_PHOTOS,
+      assignerMayVerify: values.ASSIGNER_MAY_VERIFY === "true",
+      feedbackWindowDays: values.FEEDBACK_WINDOW_DAYS,
     },
     db: {
       user: values.DB_USER,

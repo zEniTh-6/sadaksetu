@@ -2,7 +2,11 @@ import type { Connection } from "oracledb";
 import { queryOn } from "./pool";
 
 type EntityType =
-  "ISSUE" | "INFO_REQUEST" | "PROGRESS_UPDATE" | "REPAIR_SUBMISSION";
+  | "ISSUE"
+  | "INFO_REQUEST"
+  | "PROGRESS_UPDATE"
+  | "REPAIR_SUBMISSION"
+  | "SITE_PHOTO";
 
 export async function findEntityByRequestId(
   connection: Connection,

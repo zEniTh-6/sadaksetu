@@ -199,11 +199,11 @@ export async function submitRepair(
       link,
     );
     await pauseForSubmission(connection, contractor, job);
+    // Without the note, because an Officer visits the place before reading it.
     await insertNotification(connection, {
       userId: job.assignedBy,
       issueId,
       eventType: "REPAIR_SUBMITTED",
-      message: form.note,
     });
     await closeMissedProgress(connection, own, workDate);
     return true;

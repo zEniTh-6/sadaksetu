@@ -2,12 +2,13 @@ import { Router, type RequestHandler } from "express";
 import { currentUser } from "../auth/middleware";
 import type { DeadlineConfig } from "../config";
 import { findContractors } from "../db/contractors";
-import { readEvidencePhoto } from "../db/issuePhotos";
+import { isPhotoHidden, readEvidencePhoto } from "../db/issuePhotos";
 import {
   countIssuesToAssign,
   findIssue,
   findIssuesToAssign,
 } from "../db/issues";
+import type { User } from "../db/users";
 import type { PriorityConfig } from "../domain/priority";
 import { HttpError } from "../errors";
 import { sendImage } from "../issues/sendImage";
@@ -59,7 +60,12 @@ export function assignmentRoutes(
     });
   });
   router.get("/issues/:id/assignment", async (req, res) => {
-    res.json(await loadAssignment(parseInput(idField, req.params.id)));
+    res.json(
+      await loadAssignment(
+        currentUser(req),
+        parseInput(idField, req.params.id),
+      ),
+    );
   });
   router.get("/issues/:id/photos/:photoId", sendEvidence("photo"));
   router.get(
@@ -70,50 +76,54 @@ export function assignmentRoutes(
     const form = parseInput(assignForm, req.body ?? {});
     const id = parseInput(idField, req.params.id);
     await assignIssue(currentUser(req), id, form, deadlines);
-    res.status(201).json(await loadAssignment(id));
+    res.status(201).json(await loadAssignment(currentUser(req), id));
   });
   router.post("/issues/:id/reassign", async (req, res) => {
     const form = parseInput(reassignForm, req.body ?? {});
     const id = parseInput(idField, req.params.id);
     await reassignIssue(currentUser(req), id, form, deadlines);
-    res.status(201).json(await loadAssignment(id));
+    res.status(201).json(await loadAssignment(currentUser(req), id));
   });
   router.post("/issues/:id/deadline", async (req, res) => {
     const { deadline, reason } = parseInput(deadlineForm, req.body ?? {});
     const id = parseInput(idField, req.params.id);
     await moveDeadline(currentUser(req), id, deadline, reason);
-    res.json(await loadAssignment(id));
+    res.json(await loadAssignment(currentUser(req), id));
   });
   router.post("/issues/:id/deadline/pause", async (req, res) => {
     const { reason } = parseInput(clockForm, req.body ?? {});
     const id = parseInput(idField, req.params.id);
     await pauseDeadline(currentUser(req), id, reason);
-    res.json(await loadAssignment(id));
+    res.json(await loadAssignment(currentUser(req), id));
   });
   router.post("/issues/:id/deadline/resume", async (req, res) => {
     const { reason } = parseInput(clockForm, req.body ?? {});
     const id = parseInput(idField, req.params.id);
     await resumeDeadline(currentUser(req), id, reason, deadlines);
-    res.json(await loadAssignment(id));
+    res.json(await loadAssignment(currentUser(req), id));
   });
   return router;
 
-  async function loadAssignment(id: number) {
+  async function loadAssignment(officer: User, id: number) {
     const issue = await findIssue(id);
     if (!issue || !isAssignable(issue)) {
       throw new HttpError(404, "Not found");
     }
-    return { issue: await assignmentView(issue, deadlines), priorityNames };
+    return {
+      issue: await assignmentView(issue, officer.id, deadlines),
+      priorityNames,
+    };
   }
 }
 
 function sendEvidence(size: "photo" | "thumbnail"): RequestHandler {
   return async (req, res) => {
-    const image = await readEvidencePhoto(
-      parseInput(idField, req.params.id),
-      parseInput(idField, req.params.photoId),
-      size,
-    );
+    const id = parseInput(idField, req.params.id);
+    const photoId = parseInput(idField, req.params.photoId);
+    if (await isPhotoHidden(currentUser(req).id, id, photoId)) {
+      throw new HttpError(403, "Take your own site photo first.");
+    }
+    const image = await readEvidencePhoto(id, photoId, size);
     if (!image) {
       throw new HttpError(404, "Not found");
     }

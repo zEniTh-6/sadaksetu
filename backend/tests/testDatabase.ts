@@ -55,6 +55,9 @@ export function testConfig(env: NodeJS.ProcessEnv): Config {
     WEEKLY_DAYS_OFF: "SUNDAY",
     PROGRESS_CHECK_HOUR: "20",
     MAX_REPAIR_PHOTOS: "3",
+    MAX_SITE_PHOTOS: "2",
+    ASSIGNER_MAY_VERIFY: "true",
+    FEEDBACK_WINDOW_DAYS: "14",
   });
 }
 
@@ -82,6 +85,7 @@ export async function deleteTestData(): Promise<void> {
     await connection.execute("DELETE FROM issue_flags");
     await connection.execute("DELETE FROM issue_photos");
     await connection.execute("DELETE FROM progress_updates");
+    await connection.execute("DELETE FROM site_inspections");
     await connection.execute("DELETE FROM repair_submissions");
     await connection.execute("DELETE FROM deadline_events");
     await connection.execute("DELETE FROM assignments");

@@ -5,6 +5,7 @@ import {
   startAssignment,
 } from "../db/assignments";
 import { insertAuditEntry } from "../db/auditLog";
+import { findApprovedRepair } from "../db/evidence";
 import {
   insertStatusChange,
   lockIssue,
@@ -131,10 +132,9 @@ export async function changeStatus(
 ): Promise<Issue> {
   const issue = await lockExistingIssue(connection, issueId);
   const assignment = await findOpenAssignment(connection, issueId);
-  // Nobody can approve a repair yet. Until then, no issue can be resolved.
   const repair = {
     assignedContractorId: assignment?.contractor.id ?? null,
-    approvedRepair: null,
+    approvedRepair: await findApprovedRepair(connection, issueId),
   };
   checkStatusChange({ actor, issue, to, reason, repair });
 

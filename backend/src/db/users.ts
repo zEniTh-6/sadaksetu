@@ -129,3 +129,14 @@ export function isPhoneTaken(error: unknown): boolean {
     error.message.includes("USERS_PHONE_UK")
   );
 }
+
+export async function findActiveAdmins(
+  connection: Connection,
+): Promise<number[]> {
+  const rows = await queryOn<{ ID: number }>(
+    connection,
+    "SELECT id FROM users WHERE role = 'ADMIN' AND is_active = 1 ORDER BY id",
+    {},
+  );
+  return rows.map((row) => row.ID);
+}

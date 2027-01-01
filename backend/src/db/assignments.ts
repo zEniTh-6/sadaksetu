@@ -23,6 +23,9 @@ export interface Assignment {
   startedAt: Date | null;
   endedAt: Date | null;
   endReason: string | null;
+  // Set when the repair is approved: when it was submitted, and if in time.
+  completedAt: Date | null;
+  isOnTime: boolean | null;
   events: DeadlineEvent[];
 }
 
@@ -40,6 +43,8 @@ interface AssignmentRow {
   STARTED_AT: Date | null;
   ENDED_AT: Date | null;
   END_REASON: string | null;
+  COMPLETED_AT: Date | null;
+  IS_ON_TIME: number | null;
 }
 
 interface EventRow {
@@ -55,7 +60,8 @@ const SELECT_ASSIGNMENT = `
   SELECT a.id, a.issue_id, a.contractor_id, c.company_name, c.contact_phone,
          u.id AS user_id, a.assigned_by, a.instructions,
          TO_CHAR(a.default_deadline_on, 'YYYY-MM-DD') AS default_deadline,
-         a.created_at, a.started_at, a.ended_at, a.end_reason
+         a.created_at, a.started_at, a.ended_at, a.end_reason,
+         a.completed_at, a.is_on_time
   FROM assignments a
   JOIN contractors c ON c.id = a.contractor_id
   JOIN users u ON u.contractor_id = c.id`;
@@ -90,6 +96,8 @@ async function findAssignments(
     startedAt: row.STARTED_AT,
     endedAt: row.ENDED_AT,
     endReason: row.END_REASON,
+    completedAt: row.COMPLETED_AT,
+    isOnTime: row.IS_ON_TIME === null ? null : row.IS_ON_TIME === 1,
     events: events.get(row.ID) ?? [],
   }));
 }
@@ -237,6 +245,26 @@ export async function endAssignment(
      SET ended_at = SYSTIMESTAMP AT TIME ZONE 'UTC', end_reason = :reason
      WHERE id = :id`,
     { id, reason },
+  );
+}
+
+export async function completeAssignment(
+  connection: Connection,
+  id: number,
+  completedAt: Date,
+  isOnTime: boolean,
+): Promise<void> {
+  await connection.execute(
+    `UPDATE assignments
+     SET ended_at = SYSTIMESTAMP AT TIME ZONE 'UTC',
+         end_reason = 'The repair was approved',
+         completed_at = :completed_at, is_on_time = :is_on_time
+     WHERE id = :id`,
+    {
+      id,
+      completed_at: { val: completedAt, type: oracledb.DB_TYPE_TIMESTAMP_TZ },
+      is_on_time: isOnTime ? 1 : 0,
+    },
   );
 }
 

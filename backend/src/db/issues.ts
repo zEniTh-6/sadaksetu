@@ -106,6 +106,19 @@ export async function lockIssue(
   return row && toIssue(row);
 }
 
+export async function findIssuesWithWaitingRepair(
+  connection: Connection,
+): Promise<Issue[]> {
+  const rows = await queryOn<IssueRow>(
+    connection,
+    `${SELECT_ISSUE} WHERE EXISTS (
+       SELECT 1 FROM repair_submissions s
+       WHERE s.issue_id = i.id AND s.state = 'SUBMITTED')`,
+    {},
+  );
+  return rows.map(toIssue);
+}
+
 const IN_REVIEW = "i.status = 'REPORTED' AND i.closure_type IS NULL";
 
 export async function findReviewQueue(
@@ -304,6 +317,18 @@ export async function updateStatus(
       status: to,
       repair_round: isReopened ? issue.repairRound + 1 : issue.repairRound,
     },
+  );
+}
+
+export async function setFeedbackEnd(
+  connection: Connection,
+  issueId: number,
+  days: number,
+): Promise<void> {
+  await connection.execute(
+    `UPDATE issues SET feedback_until = resolved_at + NUMTODSINTERVAL(:days, 'DAY')
+     WHERE id = :id`,
+    { id: issueId, days },
   );
 }
 

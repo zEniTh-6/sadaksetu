@@ -165,3 +165,15 @@ export async function copySupports(
   );
   return result.rowsAffected ?? 0;
 }
+
+export async function findSupporters(
+  connection: Connection,
+  issueId: number,
+): Promise<number[]> {
+  const rows = await queryOn<{ USER_ID: number }>(
+    connection,
+    "SELECT user_id FROM issue_supports WHERE issue_id = :issue_id",
+    { issue_id: issueId },
+  );
+  return rows.map((row) => row.USER_ID);
+}

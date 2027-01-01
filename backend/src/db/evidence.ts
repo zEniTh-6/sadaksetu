@@ -17,6 +17,7 @@ export type SubmissionState = "SUBMITTED" | "APPROVED" | "REJECTED";
 
 export interface RepairSubmission extends ProgressUpdate {
   state: SubmissionState;
+  decidedBy: number | null;
   decidedAt: Date | null;
   decisionReason: string | null;
 }
@@ -37,6 +38,7 @@ interface ProgressRow {
 
 interface SubmissionRow extends ProgressRow {
   STATE: SubmissionState;
+  DECIDED_BY: number | null;
   DECIDED_AT: Date | null;
   DECISION_REASON: string | null;
 }
@@ -65,8 +67,8 @@ export async function findEvidence(
   const submissions = await queryOn<SubmissionRow>(
     connection,
     `SELECT id, assignment_id, TO_CHAR(work_date, 'YYYY-MM-DD') AS work_date,
-            note, is_location_missing, state, decided_at, decision_reason,
-            created_at
+            note, is_location_missing, state, decided_by, decided_at,
+            decision_reason, created_at
      FROM repair_submissions
      WHERE issue_id = :issue_id
        AND (:assignment_id IS NULL OR assignment_id = :assignment_id)
@@ -82,6 +84,7 @@ export async function findEvidence(
     submissions: submissions.map((row) => ({
       ...toEntry(row),
       state: row.STATE,
+      decidedBy: row.DECIDED_BY,
       decidedAt: row.DECIDED_AT,
       decisionReason: row.DECISION_REASON,
       photos: photos.filter((photo) => photo.submissionId === row.ID),
@@ -174,4 +177,91 @@ function evidenceBinds(evidence: NewEvidence) {
     user_id: evidence.userId,
     id: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
   };
+}
+
+export interface SubmissionToDecide {
+  id: number;
+  issueId: number;
+  assignmentId: number;
+  state: SubmissionState;
+  // When the server received the photos.
+  sentAt: Date;
+}
+
+export async function findSubmission(
+  connection: Connection,
+  id: number,
+): Promise<SubmissionToDecide | undefined> {
+  const [submission] = await findSubmissions(connection, "s.id = :id", { id });
+  return submission;
+}
+
+export function findWaitingSubmissions(
+  connection: Connection,
+): Promise<SubmissionToDecide[]> {
+  return findSubmissions(connection, "s.state = 'SUBMITTED'", {});
+}
+
+async function findSubmissions(
+  connection: Connection,
+  condition: string,
+  binds: Record<string, number>,
+): Promise<SubmissionToDecide[]> {
+  const rows = await queryOn<{
+    ID: number;
+    ISSUE_ID: number;
+    ASSIGNMENT_ID: number;
+    STATE: SubmissionState;
+    SENT_AT: Date;
+  }>(
+    connection,
+    `SELECT s.id, s.issue_id, s.assignment_id, s.state,
+            (SELECT MIN(p.received_at) FROM issue_photos p
+             WHERE p.submission_id = s.id) AS sent_at
+     FROM repair_submissions s WHERE ${condition} ORDER BY s.id`,
+    binds,
+  );
+  return rows.map((row) => ({
+    id: row.ID,
+    issueId: row.ISSUE_ID,
+    assignmentId: row.ASSIGNMENT_ID,
+    state: row.STATE,
+    sentAt: row.SENT_AT,
+  }));
+}
+
+export async function decideSubmission(
+  connection: Connection,
+  id: number,
+  state: "APPROVED" | "REJECTED",
+  officerId: number,
+  reason: string | undefined,
+): Promise<void> {
+  await connection.execute(
+    `UPDATE repair_submissions
+     SET state = :state, decided_by = :officer_id, decision_reason = :reason,
+         decided_at = SYSTIMESTAMP AT TIME ZONE 'UTC'
+     WHERE id = :id`,
+    { id, state, officer_id: officerId, reason: reason ?? null },
+  );
+}
+
+// The latest approved repair, if the Officer who approved it has visited it.
+export async function findApprovedRepair(
+  connection: Connection,
+  issueId: number,
+): Promise<{ repairRound: number; inspectedBy: number } | null> {
+  const [row] = await queryOn<{ REPAIR_ROUND: number; DECIDED_BY: number }>(
+    connection,
+    `SELECT s.repair_round, s.decided_by FROM repair_submissions s
+     WHERE s.issue_id = :issue_id AND s.state = 'APPROVED'
+       AND EXISTS (SELECT 1 FROM site_inspections v
+                   WHERE v.submission_id = s.id AND v.officer_id = s.decided_by
+                     AND v.finished_at IS NOT NULL)
+     ORDER BY s.id DESC FETCH FIRST 1 ROWS ONLY`,
+    { issue_id: issueId },
+  );
+  return row
+    ? { repairRound: row.REPAIR_ROUND, inspectedBy: row.DECIDED_BY }
+    : null;
 }

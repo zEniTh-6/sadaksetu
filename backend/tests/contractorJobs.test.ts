@@ -509,10 +509,17 @@ describe("repair submissions", () => {
       "WORK_STARTED",
       "REPAIR_SUBMITTED",
     ]);
-    expect((await officerView(id)).job).toMatchObject({
-      pausedBy: ["SUBMISSION"],
-      submissions: [{ isLocationMissing: true }],
-    });
+    const { job } = await officerView(id);
+    expect(job.pausedBy).toEqual(["SUBMISSION"]);
+    // The Officer visits the place before seeing what was sent.
+    expect(job.submissions).toEqual([
+      {
+        id: expect.any(Number),
+        state: "SUBMITTED",
+        receivedAt: expect.any(String),
+        isHidden: true,
+      },
+    ]);
   });
 
   test("while one waits, nothing else changes the job", async () => {
