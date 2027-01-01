@@ -8,6 +8,7 @@ export * from "./FlagChip";
 export * from "./Header";
 export * from "./Icon";
 export * from "./Illustration";
+export * from "./InboxRow";
 export * from "./IssueImage";
 export * from "./JobRow";
 export * from "./MapPicker";

@@ -5,11 +5,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "./AppText";
 import { Icon } from "./Icon";
 
+const MOST_SHOWN = 99;
+
 export interface NavItem<Key extends string> {
   key: Key;
   label: string;
   icon: IconName;
-  hasUnread?: boolean;
+  unread?: number;
   // The round button in the middle. There is at most one.
   isMain?: boolean;
 }
@@ -31,7 +33,7 @@ export function BottomNav<Key extends string>({
       style={[styles.bar, { paddingBottom: Math.max(bottom, 16) }]}
       accessibilityRole="tablist"
     >
-      {items.map(({ key, label, icon, hasUnread, isMain }) => {
+      {items.map(({ key, label, icon, unread = 0, isMain }) => {
         const active = key === selected;
         return (
           <Pressable
@@ -39,7 +41,9 @@ export function BottomNav<Key extends string>({
             style={[styles.item, active && !isMain && styles.active]}
             onPress={() => onSelect(key)}
             accessibilityRole={isMain ? "button" : "tab"}
-            accessibilityLabel={hasUnread ? `${label}, new messages` : label}
+            accessibilityLabel={
+              unread > 0 ? `${label}, ${unread} unread` : label
+            }
             accessibilityState={{ selected: active }}
           >
             {isMain ? (
@@ -54,7 +58,15 @@ export function BottomNav<Key extends string>({
                     size={22}
                     color={active ? "textDark" : "textMuted"}
                   />
-                  {hasUnread && <View style={styles.dot} />}
+                  {unread > 0 && (
+                    <View style={styles.badge}>
+                      <AppText variant="captionStrong" color="onPrimary">
+                        {unread > MOST_SHOWN
+                          ? `${MOST_SHOWN}+`
+                          : String(unread)}
+                      </AppText>
+                    </View>
+                  )}
                 </View>
                 <AppText
                   variant={active ? "captionStrong" : "caption"}
@@ -102,12 +114,13 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     boxShadow: shadows.floating,
   },
-  dot: {
+  badge: {
     position: "absolute",
-    top: 1,
-    right: -1,
-    width: 8,
-    height: 8,
+    top: -6,
+    left: 12,
+    minWidth: 18,
+    alignItems: "center",
+    paddingHorizontal: 4,
     borderRadius: radius.full,
     backgroundColor: colors.danger,
   },

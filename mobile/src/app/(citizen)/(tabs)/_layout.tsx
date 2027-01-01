@@ -2,6 +2,7 @@ import { colors } from "@sadaksetu/tokens";
 import { useRouter } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
 import { BottomNav, type NavItem } from "../../../components";
+import { useUnread, useUnreadRefresh } from "../../../inbox/unread";
 
 type NavKey = "index" | "map" | "report" | "inbox" | "profile";
 
@@ -19,6 +20,8 @@ const NAV_ITEMS: NavItem<NavKey>[] = [
 ];
 
 export default function TabsLayout() {
+  const unread = useUnread();
+  useUnreadRefresh();
   const router = useRouter();
   return (
     <Tabs
@@ -28,7 +31,9 @@ export default function TabsLayout() {
       }}
       tabBar={({ state, navigateToTab }) => (
         <BottomNav
-          items={NAV_ITEMS}
+          items={NAV_ITEMS.map((item) =>
+            item.key === "inbox" ? { ...item, unread } : item,
+          )}
           selected={state.routes[state.index].name as NavKey}
           onSelect={(key) => {
             const tab = state.routes.find(({ name }) => name === key);
