@@ -14,7 +14,7 @@ const CONTRACTOR_ID = 7;
 
 const readyRepair: RepairFacts = {
   assignedContractorId: CONTRACTOR_ID,
-  approvedRepair: { repairRound: 1, inspectedBy: ACTOR_ID },
+  approvedRepair: { repairRound: 1 },
 };
 
 const rejected: Closure = {
@@ -69,7 +69,7 @@ function outcome(check: () => void): number | "allowed" {
 const ALLOWED = [
   "OFFICER REPORTED ACKNOWLEDGED",
   "CONTRACTOR ACKNOWLEDGED IN_PROGRESS",
-  "OFFICER IN_PROGRESS RESOLVED",
+  "ADMIN IN_PROGRESS RESOLVED",
   "ADMIN RESOLVED IN_PROGRESS",
   "ADMIN RESOLVED ACKNOWLEDGED",
 ];
@@ -127,27 +127,25 @@ describe("conditions", () => {
   });
 
   const resolve: Change = {
-    role: "OFFICER",
+    role: "ADMIN",
     from: "IN_PROGRESS",
     to: "RESOLVED",
   };
 
-  test("an officer cannot resolve without an approved repair submission", () => {
+  test("an admin cannot resolve without an approved repair submission", () => {
     expect(resultOf({ ...resolve, repair: { approvedRepair: null } })).toBe(
       409,
     );
   });
 
   test("an approval from an earlier repair round does not count", () => {
-    const approvedRepair = { repairRound: 0, inspectedBy: ACTOR_ID };
+    const approvedRepair = { repairRound: 0 };
 
     expect(resultOf({ ...resolve, repair: { approvedRepair } })).toBe(409);
   });
 
-  test("the resolving officer must have inspected the repair", () => {
-    const approvedRepair = { repairRound: 1, inspectedBy: ACTOR_ID + 1 };
-
-    expect(resultOf({ ...resolve, repair: { approvedRepair } })).toBe(409);
+  test("an officer cannot resolve, even with an approved repair", () => {
+    expect(resultOf({ ...resolve, role: "OFFICER" })).toBe(403);
   });
 
   test.each(["IN_PROGRESS", "ACKNOWLEDGED"] as const)(

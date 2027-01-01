@@ -7,6 +7,7 @@ import {
   findRepairs,
   type OpenSubmission,
   type RepairDetails,
+  type RepairFlag,
   type RepairPhoto,
   type Visit,
 } from "../../../../api/visits";
@@ -28,7 +29,7 @@ import { dueText } from "../../../../jobs/job";
 import { formatDateTime } from "../../../../lib/dates";
 import { useLoad } from "../../../../lib/useLoad";
 import { FindingForm } from "../../../../visits/FindingForm";
-import { FINDINGS, openVisit } from "../../../../visits/visit";
+import { decisionText, FINDINGS, openVisit } from "../../../../visits/visit";
 
 export default function VisitScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -108,6 +109,7 @@ function Repair({
   if (submission.isHidden) {
     return (
       <>
+        <Wait issue={issue} />
         <Message
           kind="info"
           icon="visibilityOff"
@@ -141,15 +143,7 @@ function Repair({
         <SiteVisit key={entry.id} visit={entry} />
       ))}
       {!isWaiting && (
-        <Message
-          kind="info"
-          icon="check"
-          title={
-            submission.state === "APPROVED"
-              ? "This repair was approved"
-              : "This repair was rejected"
-          }
-        />
+        <Message kind="info" icon="check" title={decisionText(submission)} />
       )}
       {isWaiting && visit && (
         <>
@@ -171,21 +165,50 @@ function Repair({
       )}
       {isWaiting && !visit && (
         <>
-          <Message
-            kind="info"
-            icon="check"
-            title="Your finding is saved"
-            message="Approve or reject the repair on the web, under Evidence to check."
-          />
-          <Button
-            kind="secondary"
-            icon="camera"
-            label="Visit again"
-            onPress={takePhoto}
-          />
+          <Wait issue={issue} />
+          {issue.waiting?.waitingFor === "VISIT" ? (
+            <Button
+              size="large"
+              icon="camera"
+              label="Take site photo"
+              onPress={takePhoto}
+            />
+          ) : (
+            <Button
+              kind="secondary"
+              icon="camera"
+              label="Visit again"
+              onPress={takePhoto}
+            />
+          )}
         </>
       )}
     </>
+  );
+}
+
+function Wait({ issue: { waiting } }: { issue: RepairDetails }) {
+  if (!waiting) {
+    return null;
+  }
+  const since = `Waiting since ${formatDateTime(waiting.waitingSince)}.`;
+  if (waiting.waitingFor === "DECISION") {
+    return (
+      <Message
+        kind="info"
+        icon="check"
+        title="Sent to the Admin"
+        message={`The Admin decides about this repair. ${since}`}
+      />
+    );
+  }
+  return waiting.revisitReason ? (
+    <Message
+      title="The Admin asked for another visit"
+      message={waiting.revisitReason}
+    />
+  ) : (
+    <AppText color="textMuted">{since}</AppText>
   );
 }
 
@@ -199,22 +222,13 @@ function ContractorRepair({ submission }: { submission: OpenSubmission }) {
         />
         <Photos photos={submission.photos} name="Photo of the contractor" />
         {submission.note && <AppText>{submission.note}</AppText>}
-        {submission.flags.map(({ id, type, reason }) => (
-          <View key={id} style={styles.flag}>
-            <FlagChip flag={type} />
-            <AppText variant="meta">{reason}</AppText>
-          </View>
-        ))}
+        <Flags flags={submission.flags} />
       </View>
     </Card>
   );
 }
 
 function SiteVisit({ visit }: { visit: Visit }) {
-  const size =
-    visit.lengthM !== null && visit.widthM !== null
-      ? `, ${visit.lengthM} m × ${visit.widthM} m`
-      : "";
   return (
     <Card>
       <View style={styles.section}>
@@ -223,10 +237,9 @@ function SiteVisit({ visit }: { visit: Visit }) {
           note={visit.isOwn ? undefined : visit.officer}
         />
         <Photos photos={visit.photos} name="Site photo" />
+        <Flags flags={visit.flags} />
         {visit.finding && (
-          <AppText variant="labelStrong">
-            {FINDINGS[visit.finding] + size}
-          </AppText>
+          <AppText variant="labelStrong">{FINDINGS[visit.finding]}</AppText>
         )}
         {(visit.isFarAway || visit.isLocationMissing) && (
           <Message
@@ -237,12 +250,21 @@ function SiteVisit({ visit }: { visit: Visit }) {
                 ? "A photo was taken far from the reported place"
                 : "A photo has no location"
             }
-            message="Approving the repair will need a reason."
+            message="The Admin has to give a reason to approve the repair."
           />
         )}
       </View>
     </Card>
   );
+}
+
+function Flags({ flags }: { flags: RepairFlag[] }) {
+  return flags.map(({ id, type, reason }) => (
+    <View key={id} style={styles.flag}>
+      <FlagChip flag={type} />
+      <AppText variant="meta">{reason}</AppText>
+    </View>
+  ));
 }
 
 function Photos({ photos, name }: { photos: RepairPhoto[]; name: string }) {

@@ -3,7 +3,12 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { messageOf } from "../../../../api/client";
-import { findJob, startWork, type Job } from "../../../../api/jobs";
+import {
+  findJob,
+  startWork,
+  type Job,
+  type Submission,
+} from "../../../../api/jobs";
 import {
   AppText,
   Button,
@@ -125,7 +130,8 @@ function Actions({ job, onChanged }: { job: Job; onChanged: () => void }) {
   const openRepair = () => router.push(`/jobs/${job.issueId}/repair`);
   return (
     <>
-      {rejection && (
+      {rejection?.isPartlyRepaired && <RemainingWork submission={rejection} />}
+      {rejection && !rejection.isPartlyRepaired && (
         <Message
           title="SMKC did not accept this repair"
           message={rejection.decisionReason ?? undefined}
@@ -134,7 +140,11 @@ function Actions({ job, onChanged }: { job: Job; onChanged: () => void }) {
       <Button
         size="large"
         icon="camera"
-        label={rejection ? "Resubmit" : "Submit repair photos"}
+        label={
+          rejection && !rejection.isPartlyRepaired
+            ? "Resubmit"
+            : "Submit repair photos"
+        }
         onPress={openRepair}
       />
       {job.isMultiDay && (
@@ -153,6 +163,30 @@ function Actions({ job, onChanged }: { job: Job; onChanged: () => void }) {
         SMKC will check and close this job.
       </AppText>
     </>
+  );
+}
+
+function RemainingWork({ submission }: { submission: Submission }) {
+  return (
+    <Card>
+      <View style={styles.section}>
+        <SectionTitle
+          title="Finish the remaining work"
+          note="SMKC found this on site"
+        />
+        {submission.decisionReason && (
+          <AppText variant="input">{submission.decisionReason}</AppText>
+        )}
+        {submission.sitePhotos.map(({ id, photoUrl }) => (
+          <IssueImage
+            key={id}
+            path={photoUrl}
+            description="Site photo of SMKC"
+            height={220}
+          />
+        ))}
+      </View>
+    </Card>
   );
 }
 

@@ -38,7 +38,9 @@ export type AuditAction =
   | "SITE_PHOTO_ADDED"
   | "FINDING_SAVED"
   | "REPAIR_APPROVED"
-  | "REPAIR_REJECTED";
+  | "REPAIR_REJECTED"
+  | "REPAIR_SENT_BACK"
+  | "VISIT_ASKED";
 
 export interface AuditEntry {
   // Left out when the system acts, or when nobody is logged in.

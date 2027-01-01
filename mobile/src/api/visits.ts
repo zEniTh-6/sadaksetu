@@ -22,7 +22,14 @@ interface RepairIssue {
   isOverdue: boolean;
 }
 
-export interface VisitToMake extends RepairIssue {
+export interface Waiting {
+  waitingFor: "VISIT" | "DECISION";
+  waitingSince: string;
+  // Why an Admin asked for another visit.
+  revisitReason: string | null;
+}
+
+export interface VisitToMake extends RepairIssue, Waiting {
   submissionId: number;
   submittedAt: string;
   ownVisit: "NONE" | "STARTED" | "FINISHED";
@@ -36,13 +43,18 @@ export interface RepairPhoto {
   distanceM: number | null;
 }
 
+export interface RepairFlag {
+  id: number;
+  type: FlagType;
+  reason: string;
+}
+
 export interface Visit {
   id: number;
   officer: string;
   isOwn: boolean;
   finding: Finding | null;
-  lengthM: number | null;
-  widthM: number | null;
+  flags: RepairFlag[];
   isFarAway: boolean;
   isLocationMissing: boolean;
   finishedAt: string | null;
@@ -63,13 +75,16 @@ export interface HiddenSubmission extends SubmissionBase {
 export interface OpenSubmission extends SubmissionBase {
   isHidden: false;
   contractor: string;
+  decidedFinding: Finding | null;
   note: string | null;
-  flags: { id: number; type: FlagType; reason: string }[];
+  flags: RepairFlag[];
   photos: RepairPhoto[];
   visits: Visit[];
 }
 
 export interface RepairDetails extends RepairIssue {
+  // Null when the last repair is decided.
+  waiting: Waiting | null;
   mayVerify: boolean;
   maxSitePhotos: number;
   submissions: (HiddenSubmission | OpenSubmission)[];
@@ -77,8 +92,6 @@ export interface RepairDetails extends RepairIssue {
 
 export interface NewFinding {
   finding: Finding;
-  lengthM?: number;
-  widthM?: number;
   notes: string;
   differenceReason: string;
 }

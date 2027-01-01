@@ -3,16 +3,21 @@ import { Card } from "@/components/Card";
 import { SectionTitle } from "@/components/SectionTitle";
 import { Detail } from "@/components/SidePanel";
 import { StatusPill } from "@/components/StatusPill";
-import { formatDay, formatPlace } from "@/lib/format";
+import { formatDateTime, formatDay, formatPlace } from "@/lib/format";
 import type { RepairDetails } from "@/lib/repairs";
 import { messages } from "@/messages";
 import { clockText } from "../../assign/clockText";
 import styles from "../Evidence.module.css";
 import { FlagList } from "./FlagList";
 
-const { assign, report } = messages;
+const { assign, evidence, report } = messages;
 
-export function IssueOverview({ issue }: { issue: RepairDetails }) {
+interface Props {
+  issue: RepairDetails;
+  role: "OFFICER" | "ADMIN";
+}
+
+export function IssueOverview({ issue, role }: Props) {
   return (
     <Card>
       <div className={styles.section}>
@@ -28,9 +33,11 @@ export function IssueOverview({ issue }: { issue: RepairDetails }) {
             <Detail label={report.location}>
               {formatPlace(issue.latitude, issue.longitude)}
             </Detail>
-            <Link href={`/review/${issue.id}`} className={styles.strong}>
-              {messages.prioritise.openReport}
-            </Link>
+            {role === "OFFICER" && (
+              <Link href={`/review/${issue.id}`} className={styles.strong}>
+                {messages.prioritise.openReport}
+              </Link>
+            )}
           </div>
           <div className={styles.section}>
             <Detail label={assign.priority}>
@@ -40,8 +47,15 @@ export function IssueOverview({ issue }: { issue: RepairDetails }) {
               <p className={styles.strong}>{formatDay(issue.deadline)}</p>
               {issue.status !== "RESOLVED" && <p>{clockText(issue)}</p>}
             </Detail>
+            {issue.waiting && (
+              <Detail label={evidence.waitingLabel}>
+                {evidence.waitingFor[issue.waiting.waitingFor](
+                  formatDateTime(issue.waiting.waitingSince),
+                )}
+              </Detail>
+            )}
             {issue.flags.length > 0 && (
-              <Detail label={messages.evidence.flags}>
+              <Detail label={evidence.flags}>
                 <FlagList flags={issue.flags} />
               </Detail>
             )}

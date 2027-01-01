@@ -85,6 +85,9 @@ export async function deleteTestData(): Promise<void> {
     await connection.execute("DELETE FROM issue_flags");
     await connection.execute("DELETE FROM issue_photos");
     await connection.execute("DELETE FROM progress_updates");
+    await connection.execute(
+      "UPDATE repair_submissions SET decided_visit_id = NULL",
+    );
     await connection.execute("DELETE FROM site_inspections");
     await connection.execute("DELETE FROM repair_submissions");
     await connection.execute("DELETE FROM deadline_events");

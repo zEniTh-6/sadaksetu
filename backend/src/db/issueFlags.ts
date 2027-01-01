@@ -27,6 +27,7 @@ export interface OpenFlag {
   reason: string;
   relatedIssueId: number | null;
   submissionId: number | null;
+  inspectionId: number | null;
   raisedAt: Date;
   confirmation: { reason: string; confirmedAt: Date } | null;
 }
@@ -38,6 +39,7 @@ interface FlagRow {
   REASON: string;
   RELATED_ISSUE_ID: number | null;
   SUBMISSION_ID: number | null;
+  INSPECTION_ID: number | null;
   CREATED_AT: Date;
   CONFIRMED_AT: Date | null;
   CONFIRM_REASON: string | null;
@@ -45,7 +47,7 @@ interface FlagRow {
 
 const SELECT_OPEN_FLAGS = `
   SELECT id, issue_id, flag_type, reason, related_issue_id, submission_id,
-         created_at, confirmed_at, confirm_reason
+         inspection_id, created_at, confirmed_at, confirm_reason
   FROM issue_flags
   WHERE cleared_at IS NULL`;
 
@@ -56,6 +58,7 @@ function toOpenFlag(row: FlagRow): OpenFlag {
     reason: row.REASON,
     relatedIssueId: row.RELATED_ISSUE_ID,
     submissionId: row.SUBMISSION_ID,
+    inspectionId: row.INSPECTION_ID,
     raisedAt: row.CREATED_AT,
     confirmation: row.CONFIRMED_AT && {
       reason: row.CONFIRM_REASON!,
@@ -275,54 +278,16 @@ export async function clearFlagBySystem(
   );
 }
 
-export async function hasOpenRepairMismatch(
+export async function findOpenRepairMismatch(
   connection: Connection,
   submissionId: number,
-): Promise<boolean> {
-  const rows = await queryOn(
+): Promise<number | undefined> {
+  const [row] = await queryOn<{ ID: number }>(
     connection,
     `SELECT id FROM issue_flags
      WHERE submission_id = :submission_id AND flag_type = 'REPAIR_MISMATCH'
        AND cleared_at IS NULL`,
     { submission_id: submissionId },
   );
-  return rows.length > 0;
-}
-
-export interface RepairMismatch {
-  flagId: number;
-  issueId: number;
-  raisedAt: Date;
-  contractor: string;
-  officer: string;
-  submissionState: string;
-}
-
-export async function findRepairMismatches(): Promise<RepairMismatch[]> {
-  const rows = await query<{
-    ID: number;
-    ISSUE_ID: number;
-    CREATED_AT: Date;
-    COMPANY_NAME: string;
-    FULL_NAME: string;
-    STATE: string;
-  }>(
-    `SELECT f.id, f.issue_id, f.created_at, c.company_name, u.full_name, s.state
-     FROM issue_flags f
-     JOIN repair_submissions s ON s.id = f.submission_id
-     JOIN assignments a ON a.id = s.assignment_id
-     JOIN contractors c ON c.id = a.contractor_id
-     JOIN site_inspections v ON v.id = f.inspection_id
-     JOIN users u ON u.id = v.officer_id
-     WHERE f.flag_type = 'REPAIR_MISMATCH' AND f.cleared_at IS NULL
-     ORDER BY f.id DESC`,
-  );
-  return rows.map((row) => ({
-    flagId: row.ID,
-    issueId: row.ISSUE_ID,
-    raisedAt: row.CREATED_AT,
-    contractor: row.COMPANY_NAME,
-    officer: row.FULL_NAME,
-    submissionState: row.STATE,
-  }));
+  return row?.ID;
 }

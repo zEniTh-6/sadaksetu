@@ -71,10 +71,16 @@ export function workSteps(job: Job): TimelineStep[] {
     });
     if (submission.state === "REJECTED" && submission.decidedAt) {
       steps.push({
-        title: "Repair not accepted",
-        state: "closed",
+        title: submission.isPartlyRepaired
+          ? "Remaining work to finish"
+          : "Repair not accepted",
+        state: submission.isPartlyRepaired ? "done" : "closed",
         at: submission.decidedAt,
         text: submission.decisionReason ?? undefined,
+        photos: photosOf(
+          { photos: submission.sitePhotos },
+          "Site photo of SMKC",
+        ),
       });
     }
   }

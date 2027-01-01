@@ -5,6 +5,7 @@ import type {
   Visit,
   VisitToMake,
 } from "../api/visits";
+import { formatDateTime } from "../lib/dates";
 
 export const FINDINGS: Record<Finding, string> = {
   REPAIRED: "Repaired",
@@ -12,24 +13,53 @@ export const FINDINGS: Record<Finding, string> = {
   NOT_REPAIRED: "Not repaired",
 };
 
-export const VISIT_STATES: Record<VisitToMake["ownVisit"], string> = {
-  NONE: "Visit the place",
-  STARTED: "Save what you found",
-  FINISHED: "Decide on the web",
+// Proposed, SMKC to confirm.
+export const FINDING_MEANINGS: Record<Finding, string> = {
+  REPAIRED:
+    "The whole pothole is filled, level and safe. Small cosmetic points go in the notes.",
+  PARTLY_REPAIRED:
+    "Some work is done, but part of the pothole is still open, uneven or unsafe.",
+  NOT_REPAIRED: "No real repair, or the wrong place.",
 };
+
+export function isToVisit(
+  visit: Pick<VisitToMake, "waitingFor" | "ownVisit">,
+): boolean {
+  return visit.waitingFor === "VISIT" || visit.ownVisit === "STARTED";
+}
+
+export function visitState(
+  visit: Pick<VisitToMake, "waitingFor" | "waitingSince" | "ownVisit">,
+): string {
+  const since = `since ${formatDateTime(visit.waitingSince)}`;
+  if (visit.ownVisit === "STARTED") {
+    return "Save what you found";
+  }
+  return visit.waitingFor === "VISIT"
+    ? `Waiting for a visit ${since}`
+    : `Waiting for the Admin ${since}`;
+}
+
+export function decisionText({
+  state,
+  decidedFinding,
+}: Pick<OpenSubmission, "state" | "decidedFinding">): string {
+  if (state === "APPROVED") {
+    return "This repair was approved";
+  }
+  return decidedFinding === "PARTLY_REPAIRED"
+    ? "This repair was sent back to finish"
+    : "This repair was rejected";
+}
 
 export interface FindingDraft {
   finding?: Finding;
-  length: string;
-  width: string;
   notes: string;
   differenceReason: string;
 }
 
 export interface DraftErrors {
   finding?: string;
-  length?: string;
-  width?: string;
   differenceReason?: string;
 }
 
@@ -47,36 +77,15 @@ export function differsFromEarlier(
   );
 }
 
-// Takes "2.4" and "2,4". Returns null if it is not a size.
-export function readMetres(text: string): number | null {
-  const value = text.trim().replace(",", ".");
-  const metres = /^\d+(\.\d{1,2})?$/.test(value) ? Number(value) : 0;
-  return metres > 0 && metres <= 1000 ? metres : null;
-}
-
 export function readDraft(
   draft: FindingDraft,
   visits: Visit[],
 ): { finding: NewFinding } | { errors: DraftErrors } {
   const { finding, notes, differenceReason } = draft;
   const errors: DraftErrors = {};
-  // Nothing may be there to measure.
-  const isSizeNeeded =
-    finding !== "NOT_REPAIRED" ||
-    draft.length.trim() !== "" ||
-    draft.width.trim() !== "";
-  const length = readMetres(draft.length);
-  const width = readMetres(draft.width);
-  const sizeError = "Enter metres, such as 2.4";
 
   if (!finding) {
     errors.finding = "Choose what you found";
-  }
-  if (isSizeNeeded && length === null) {
-    errors.length = sizeError;
-  }
-  if (isSizeNeeded && width === null) {
-    errors.width = sizeError;
   }
   const isDifferent = differsFromEarlier(finding, visits);
   if (isDifferent && !differenceReason.trim()) {
@@ -88,8 +97,6 @@ export function readDraft(
   return {
     finding: {
       finding,
-      lengthM: length ?? undefined,
-      widthM: width ?? undefined,
       notes: notes.trim(),
       differenceReason: isDifferent ? differenceReason.trim() : "",
     },

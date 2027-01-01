@@ -13,6 +13,7 @@ import {
 } from "../components";
 import {
   differsFromEarlier,
+  FINDING_MEANINGS,
   FINDINGS,
   readDraft,
   type DraftErrors,
@@ -28,8 +29,6 @@ interface Props {
 
 export function FindingForm({ visit, visits, onSaved }: Props) {
   const [draft, setDraft] = useState<FindingDraft>({
-    length: "",
-    width: "",
     notes: "",
     differenceReason: "",
   });
@@ -64,19 +63,21 @@ export function FindingForm({ visit, visits, onSaved }: Props) {
     <Card>
       <View style={styles.form}>
         <SectionTitle title="What did you find?" />
-        <View>
+        <View style={styles.findings}>
           {(Object.keys(FINDINGS) as Finding[]).map((finding) => {
             const isChosen = draft.finding === finding;
             return (
-              <Button
-                key={finding}
-                kind={isChosen ? "positive" : "secondary"}
-                icon={isChosen ? "checkCircle" : undefined}
-                label={FINDINGS[finding]}
-                selected={isChosen}
-                disabled={isSaving}
-                onPress={() => change({ finding })}
-              />
+              <View key={finding}>
+                <Button
+                  kind={isChosen ? "positive" : "secondary"}
+                  icon={isChosen ? "checkCircle" : undefined}
+                  label={FINDINGS[finding]}
+                  selected={isChosen}
+                  disabled={isSaving}
+                  onPress={() => change({ finding })}
+                />
+                <AppText variant="meta">{FINDING_MEANINGS[finding]}</AppText>
+              </View>
             );
           })}
         </View>
@@ -97,32 +98,6 @@ export function FindingForm({ visit, visits, onSaved }: Props) {
           />
         )}
         <TextField
-          label={
-            draft.finding === "NOT_REPAIRED"
-              ? "Length in metres (optional)"
-              : "Length in metres"
-          }
-          keyboardType="decimal-pad"
-          value={draft.length}
-          onChangeText={(length) => change({ length })}
-          maxLength={7}
-          editable={!isSaving}
-          error={errors.length}
-        />
-        <TextField
-          label={
-            draft.finding === "NOT_REPAIRED"
-              ? "Width in metres (optional)"
-              : "Width in metres"
-          }
-          keyboardType="decimal-pad"
-          value={draft.width}
-          onChangeText={(width) => change({ width })}
-          maxLength={7}
-          editable={!isSaving}
-          error={errors.width}
-        />
-        <TextField
           label="Notes (optional)"
           multiline
           value={draft.notes}
@@ -132,8 +107,8 @@ export function FindingForm({ visit, visits, onSaved }: Props) {
           hint={`${draft.notes.length} of 1000 characters`}
         />
         <AppText variant="meta" color="textMuted">
-          You cannot change this after saving. Approve or reject the repair on
-          the web.
+          You cannot change this after saving. An Admin decides about the
+          repair.
         </AppText>
         {problem !== undefined && (
           <Message
@@ -152,4 +127,7 @@ export function FindingForm({ visit, visits, onSaved }: Props) {
   );
 }
 
-const styles = StyleSheet.create({ form: { gap: spacing.sm } });
+const styles = StyleSheet.create({
+  form: { gap: spacing.sm },
+  findings: { gap: spacing.sm },
+});

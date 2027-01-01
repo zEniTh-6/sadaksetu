@@ -47,6 +47,8 @@ function submission(changes: Partial<Submission> = {}): Submission {
     state: "SUBMITTED",
     decidedAt: null,
     decisionReason: null,
+    isPartlyRepaired: false,
+    sitePhotos: [],
     ...changes,
   };
 }
@@ -127,6 +129,23 @@ test("the timeline shows photos and decisions in order", () => {
     { title: "Repair photos sent" },
     { title: "Repair not accepted", text: "The edge is loose" },
   ]);
+});
+
+test("a repair that is partly done is not called rejected", () => {
+  const sentBack = {
+    ...rejected,
+    isPartlyRepaired: true,
+    sitePhotos: [
+      { id: 8, capturedAt: "", photoUrl: "/8", thumbnailUrl: "/8/thumbnail" },
+    ],
+  };
+
+  expect(workSteps({ ...job, submissions: [sentBack] }).at(-1)).toMatchObject({
+    title: "Remaining work to finish",
+    state: "done",
+    text: "The edge is loose",
+    photos: [{ path: "/8/thumbnail" }],
+  });
 });
 
 describe("sending photos", () => {

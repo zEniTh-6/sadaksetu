@@ -5,17 +5,17 @@ import {
   type Visit,
 } from "../src/api/visits";
 import {
+  decisionText,
   differsFromEarlier,
+  isToVisit,
   openVisit,
   readDraft,
-  readMetres,
+  visitState,
   type FindingDraft,
 } from "../src/visits/visit";
 
 const draft: FindingDraft = {
   finding: "REPAIRED",
-  length: "2.4",
-  width: "1,2",
   notes: " Sealed ",
   differenceReason: "",
 };
@@ -26,8 +26,7 @@ function visit(changes: Partial<Visit> = {}): Visit {
     officer: "Sunita Patil",
     isOwn: true,
     finding: null,
-    lengthM: null,
-    widthM: null,
+    flags: [],
     isFarAway: false,
     isLocationMissing: false,
     finishedAt: null,
@@ -43,19 +42,6 @@ const earlier = visit({
   finishedAt: "2027-01-22T05:00:00.000Z",
 });
 
-test.each([
-  ["2.4", 2.4],
-  [" 2,45 ", 2.45],
-  ["10", 10],
-  ["0", null],
-  ["2.456", null],
-  ["1001", null],
-  ["two", null],
-  ["", null],
-])("the size %j is %s", (text, metres) => {
-  expect(readMetres(text)).toBe(metres);
-});
-
 test("only the own visit without a finding is open", () => {
   const submission = {
     visits: [visit({ id: 1, isOwn: false }), earlier, visit()],
@@ -65,44 +51,45 @@ test("only the own visit without a finding is open", () => {
   expect(openVisit({ ...submission, visits: [earlier] })).toBeUndefined();
 });
 
+test("a repair is to visit until an Officer has saved a finding", () => {
+  const waitingSince = "2027-01-22T05:00:00.000Z";
+  const toVisit = {
+    waitingFor: "VISIT",
+    ownVisit: "NONE",
+    waitingSince,
+  } as const;
+  const visited = { ...toVisit, waitingFor: "DECISION" } as const;
+
+  expect(isToVisit(toVisit)).toBe(true);
+  expect(isToVisit(visited)).toBe(false);
+  expect(isToVisit({ ...visited, ownVisit: "STARTED" })).toBe(true);
+  expect(visitState(toVisit)).toMatch(/^Waiting for a visit since 22 Jan 2027/);
+  expect(visitState(visited)).toMatch(/^Waiting for the Admin since 22 Jan/);
+});
+
+test("the Officer reads whether a repair was rejected or sent back", () => {
+  expect(
+    decisionText({ state: "REJECTED", decidedFinding: "PARTLY_REPAIRED" }),
+  ).toMatch(/sent back to finish/);
+  expect(
+    decisionText({ state: "REJECTED", decidedFinding: "NOT_REPAIRED" }),
+  ).toMatch(/rejected/);
+});
+
 describe("a finding", () => {
-  test("is sent with its size", () => {
+  test("is sent with its notes", () => {
     expect(readDraft(draft, [visit()])).toEqual({
       finding: {
         finding: "REPAIRED",
-        lengthM: 2.4,
-        widthM: 1.2,
         notes: "Sealed",
         differenceReason: "",
       },
     });
   });
 
-  test("needs a choice and a size", () => {
-    const empty = { ...draft, finding: undefined, length: "", width: "" };
-
-    expect(readDraft(empty, [])).toEqual({
-      errors: {
-        finding: expect.any(String),
-        length: expect.any(String),
-        width: expect.any(String),
-      },
-    });
-  });
-
-  test("needs no size if nothing is repaired, but not half of one", () => {
-    const nothing = {
-      ...draft,
-      finding: "NOT_REPAIRED" as const,
-      length: "",
-      width: "",
-    };
-
-    expect(readDraft(nothing, [])).toMatchObject({
-      finding: { lengthM: undefined, widthM: undefined },
-    });
-    expect(readDraft({ ...nothing, length: "2" }, [])).toEqual({
-      errors: { width: expect.any(String) },
+  test("needs a choice", () => {
+    expect(readDraft({ ...draft, finding: undefined }, [])).toEqual({
+      errors: { finding: expect.any(String) },
     });
   });
 
@@ -161,8 +148,6 @@ describe("sending", () => {
   test("a finding goes to its visit", async () => {
     const finding = {
       finding: "REPAIRED" as const,
-      lengthM: 2.4,
-      widthM: 1.2,
       notes: "",
       differenceReason: "",
     };

@@ -118,7 +118,7 @@ test("keeps the login after a reload", async () => {
   expect(screen.getByText("Test Officer")).toBeInTheDocument();
 });
 
-test("an Admin is sent to the overview", async () => {
+test("an Admin is sent to the repairs to approve", async () => {
   localStorage.setItem(ACTIVITY, String(Date.now()));
   answers({
     "/session/refresh": () =>
@@ -126,7 +126,7 @@ test("an Admin is sent to the overview", async () => {
   });
   renderQueue();
 
-  await waitFor(() => expect(replace).toHaveBeenCalledWith("/overview"));
+  await waitFor(() => expect(replace).toHaveBeenCalledWith("/repairs"));
   expect(screen.queryByText("The queue")).not.toBeInTheDocument();
 });
 

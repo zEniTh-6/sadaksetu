@@ -63,22 +63,8 @@ export const en = {
   },
   overview: {
     title: "Overview",
-    mismatches: "Repairs that were not found",
-    mismatchesNote:
-      "The contractor submitted a repair, but the Officer did not find it on site.",
-    noMismatches: "No open alerts",
-    noMismatchesNote:
-      "Alerts appear here when an Officer does not find a submitted repair.",
-    failed: "The alerts could not be loaded",
-    mismatch: (reference: string, contractor: string) =>
-      `${reference}, ${contractor}`,
-    foundBy: (officer: string, state: string) =>
-      `Checked by ${officer}. ${state}`,
-    states: {
-      SUBMITTED: "The repair still waits for a decision.",
-      APPROVED: "The repair was approved later.",
-      REJECTED: "The repair was rejected.",
-    },
+    empty: "Nothing here yet",
+    emptyNote: "Escalations, disputes and accounts will appear on this page.",
   },
   queue: {
     title: "Review queue",
@@ -261,13 +247,18 @@ export const en = {
       description: "DESCRIPTION",
       priority: "PRIORITY",
       deadline: "DEADLINE",
-      submitted: "SUBMITTED",
+      waiting: "WAITING",
       visit: "YOUR VISIT",
+      finding: "FOUND ON SITE",
     },
     visits: {
       NONE: "Not visited",
       STARTED: "Finding missing",
-      FINISHED: "Ready to decide",
+      FINISHED: "Finished",
+    },
+    waitingFor: {
+      VISIT: (since: string) => `For a visit since ${since}`,
+      DECISION: (since: string) => `For the Admin since ${since}`,
     },
     attempt: (position: number) => `Repair ${position}`,
     submitted: (time: string) => `Submitted ${time}`,
@@ -276,6 +267,7 @@ export const en = {
       APPROVED: "Approved",
       REJECTED: "Rejected",
     },
+    sentBack: "Sent back to finish",
     photos: {
       report: "Original report",
       contractor: "Contractor's repair",
@@ -304,31 +296,52 @@ export const en = {
     },
     findingMissing: "Finding not saved yet",
     findingBy: (officer: string, time: string) => `${officer}, ${time}`,
-    size: (length: number, width: number) => `${length} m × ${width} m`,
     differs: (reason: string) =>
       `Differs from an earlier finding, because: ${reason}`,
     farAway: "A site photo was taken far from the reported place.",
     noLocation: "A site photo has no location.",
     decision: "Decision",
-    paused: "The deadline is paused while this waits for you.",
-    visitFirst: "Visit the place first",
-    visitFirstNote:
-      "Take a site photo in the app and save what you found. Then you can decide here.",
+    waitingLabel: "Waiting",
+    waitsForAdmin: "An Admin decides about this repair",
+    waitsForVisit: "An Officer has to visit the place",
+    revisit: "An Admin asked for another visit",
+    revisitNote: (reason: string) =>
+      `${reason} Take a new site photo in the app and save what you found.`,
+    askedAgain: (reason: string) => `Another visit was asked for: ${reason}`,
     otherOfficer: "Another Officer has to check this repair",
     otherOfficerNote: "You assigned this job.",
-    notRepaired: "This repair cannot be approved now",
-    notRepairedNote:
-      'The latest finding is not "Repaired". Reject the repair, or visit the place again.',
     onTime: (time: string) => `Done ${time}, in time`,
     late: (time: string) => `Done ${time}, after the deadline`,
     open: "Open the repair evidence",
+  },
+  repairs: {
+    title: "Repairs to approve",
+    titleOf: (reference: string) => `Repair of ${reference}`,
+    note: "Repairs that an Officer has checked on site, highest priority first.",
+    waiting: (total: number) =>
+      `${count(total, "repair", "repairs")} waiting for you`,
+    empty: "No repairs to approve",
+    emptyNote: "Repairs appear here when an Officer has saved a finding.",
+    caption: "Repairs that wait for a decision",
+    paused: "The deadline is paused while this waits for you.",
+    notVisited: "No Officer has finished a visit yet",
+    notVisitedNote: "You can decide when an Officer has saved a finding.",
+    revisitAsked: "Waiting for another visit",
+    revisitReason: (reason: string) =>
+      `You can decide when it is finished. Reason: ${reason}`,
+    notRepaired: "This repair cannot be approved",
+    notRepairedNote: {
+      PARTLY_REPAIRED:
+        "The Officer found it partly repaired. Send it back to be finished.",
+      NOT_REPAIRED: "The Officer did not find it repaired.",
+    },
     approve: {
       submit: "Approve",
       title: "Approve this repair",
-      note: "The issue is resolved. The citizens and the contractor are notified.",
-      reason: "Why do you trust this site photo?",
+      note: "The issue is resolved. The citizens, the contractor and the Officer are notified.",
+      reason: "Why do you approve it?",
       reasonHint:
-        "Needed, because it was taken far away or without a location. It is kept in the audit log.",
+        "Needed, because a site photo was taken far away or without a location, or an earlier visit did not find the repair. It is kept in the audit log.",
       done: "Repair approved. The issue is resolved.",
     },
     reject: {
@@ -337,6 +350,21 @@ export const en = {
       note: "The issue stays in progress, and the deadline continues.",
       reason: "Reason",
       done: "Repair rejected. The contractor was notified.",
+    },
+    sendBack: {
+      submit: "Send back to finish",
+      title: "Send this repair back to finish",
+      note: "The issue stays in progress, and the deadline continues. The contractor also sees the site photo. An Officer can extend the deadline.",
+      reason: "What is left to do?",
+      done: "Sent back. The contractor was told what is left to do.",
+    },
+    askVisit: {
+      submit: "Ask for another visit",
+      title: "Ask for another visit",
+      note: "The repair returns to the visits of the Officers. The deadline stays paused.",
+      reason: "Why is another visit needed?",
+      reasonHint: "The Officers will read this.",
+      done: "Another visit was asked for. The Officer was notified.",
     },
   },
   factors: {

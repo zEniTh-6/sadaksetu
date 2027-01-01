@@ -1,26 +1,16 @@
 import type { Connection } from "oracledb";
 import type { Config } from "../config";
-import {
-  completeAssignment,
-  findOpenAssignment,
-  insertDeadlineEvent,
-  type Assignment,
-} from "../db/assignments";
+import { findOpenAssignment, type Assignment } from "../db/assignments";
 import { insertAuditEntry } from "../db/auditLog";
-import {
-  decideSubmission,
-  findSubmission,
-  type SubmissionToDecide,
-} from "../db/evidence";
+import { findSubmission, type SubmissionToDecide } from "../db/evidence";
 import {
   findEntityByRequestId,
   insertRequestId,
   isRequestIdUsed,
 } from "../db/idempotencyKeys";
-import { hasOpenRepairMismatch } from "../db/issueFlags";
+import { findOpenRepairMismatch } from "../db/issueFlags";
 import { findEvidencePhotos, insertPhoto } from "../db/issuePhotos";
-import { lockIssue, setFeedbackEnd, type Issue } from "../db/issues";
-import { findSupporters } from "../db/issueSupports";
+import { lockIssue, type Issue } from "../db/issues";
 import { insertNotification } from "../db/notifications";
 import { withTransaction } from "../db/pool";
 import {
@@ -32,24 +22,20 @@ import {
   type RepairVisit,
 } from "../db/siteInspections";
 import { findActiveAdmins, lockUser, type User } from "../db/users";
-import { deadlineAfterResume, readClock } from "../domain/deadlineClock";
-import { changeStatus } from "../domain/issueStatus";
 import { checkLocation } from "../domain/locationCheck";
-import {
-  checkApproval,
-  checkRejection,
-  differsFromEarlier,
-} from "../domain/repairDecision";
+import { differsFromEarlier, type Finding } from "../domain/repairDecision";
 import { HttpError } from "../errors";
 import { checkPhoto } from "../issues/photo";
 import { raiseJobFlag } from "../issues/systemFlags";
-import { currentDeadline, loadCalendar, noWorkingDay } from "./assignments";
 import type { FindingForm, SitePhotoForm } from "./verificationForms";
 
-export type VerificationSettings = Pick<
-  Config,
-  "verification" | "locationCheck" | "deadlines"
->;
+type VerificationSettings = Pick<Config, "verification" | "locationCheck">;
+
+const FINDING_NAMES: Record<Finding, string> = {
+  REPAIRED: "Repaired",
+  PARTLY_REPAIRED: "Partly repaired",
+  NOT_REPAIRED: "Not repaired",
+};
 
 interface WaitingRepair {
   issue: Issue;
@@ -64,6 +50,17 @@ export function mayVerify(
   { verification }: Pick<Config, "verification">,
 ): boolean {
   return verification.assignerMayVerify || job.assignedBy !== officerId;
+}
+
+export function refuseDecided({ state }: SubmissionToDecide): void {
+  if (state !== "SUBMITTED") {
+    throw new HttpError(
+      409,
+      state === "APPROVED"
+        ? "This repair is already approved."
+        : "This repair is already rejected.",
+    );
+  }
 }
 
 async function lockIssueOfSubmission(
@@ -87,14 +84,7 @@ async function loadWaitingRepair(
 ): Promise<WaitingRepair> {
   // Read again, now that nobody else can change it.
   const submission = (await findSubmission(connection, submissionId))!;
-  if (submission.state !== "SUBMITTED") {
-    throw new HttpError(
-      409,
-      submission.state === "APPROVED"
-        ? "This repair is already approved."
-        : "This repair is already rejected.",
-    );
-  }
+  refuseDecided(submission);
   const job = (await findOpenAssignment(connection, issue.id))!;
   if (!mayVerify(officer.id, job, settings)) {
     throw new HttpError(
@@ -305,18 +295,16 @@ export async function saveFinding(
       evidenceRefs: `submission:${visit.submissionId}`,
     });
     if (form.finding === "NOT_REPAIRED") {
-      await alertAdmins(connection, repair, visitId);
+      await raiseMismatch(connection, repair, visitId);
     }
+    await notifyAdmins(connection, issue.id, form.finding);
     return issue.id;
   });
 }
 
 function refuseOtherFinding(visit: RepairVisit, form: FindingForm): void {
   const isSame =
-    visit.finding === form.finding &&
-    visit.lengthM === (form.lengthM ?? null) &&
-    visit.widthM === (form.widthM ?? null) &&
-    visit.notes === (form.notes ?? null);
+    visit.finding === form.finding && visit.notes === (form.notes ?? null);
   if (!isSame) {
     throw new HttpError(
       409,
@@ -325,188 +313,38 @@ function refuseOtherFinding(visit: RepairVisit, form: FindingForm): void {
   }
 }
 
-async function alertAdmins(
+async function raiseMismatch(
   connection: Connection,
   { issue, submission, job }: WaitingRepair,
   visitId: number,
 ): Promise<void> {
-  if (await hasOpenRepairMismatch(connection, submission.id)) {
+  if (await findOpenRepairMismatch(connection, submission.id)) {
     return;
   }
-  const reason =
-    "The contractor submitted a repair, but the Officer did not find it on site";
-  await raiseJobFlag(connection, issue.id, "REPAIR_MISMATCH", reason, {
-    assignmentId: job.id,
-    submissionId: submission.id,
-    inspectionId: visitId,
-  });
+  await raiseJobFlag(
+    connection,
+    issue.id,
+    "REPAIR_MISMATCH",
+    "The contractor submitted a repair, but the Officer did not find it on site",
+    {
+      assignmentId: job.id,
+      submissionId: submission.id,
+      inspectionId: visitId,
+    },
+  );
+}
+
+async function notifyAdmins(
+  connection: Connection,
+  issueId: number,
+  finding: Finding,
+): Promise<void> {
   for (const userId of await findActiveAdmins(connection)) {
     await insertNotification(connection, {
       userId,
-      issueId: issue.id,
-      eventType: "REPAIR_MISMATCH",
-      message: reason,
+      issueId,
+      eventType: "REPAIR_CHECKED",
+      message: FINDING_NAMES[finding],
     });
   }
-}
-
-export async function approveRepair(
-  officer: User,
-  submissionId: number,
-  reason: string | undefined,
-  settings: VerificationSettings,
-): Promise<number> {
-  return withTransaction(async (connection) => {
-    const issue = await lockIssueOfSubmission(connection, submissionId);
-    const repair = await loadWaitingRepair(
-      connection,
-      officer,
-      issue,
-      submissionId,
-      settings,
-    );
-    checkApproval(officer.id, repair.visits, reason);
-
-    const { job, submission } = repair;
-    await decideSubmission(
-      connection,
-      submissionId,
-      "APPROVED",
-      officer.id,
-      reason,
-    );
-    await auditDecision(connection, officer, repair, "REPAIR_APPROVED", reason);
-    // Without the reason, because citizens see the status history.
-    await changeStatus(connection, officer, issue.id, "RESOLVED");
-    await setFeedbackEnd(
-      connection,
-      issue.id,
-      settings.verification.feedbackWindowDays,
-    );
-    // The time the contractor was done, not the time of this decision.
-    const { isOverdue } = readClock(
-      job.events,
-      submission.sentAt,
-      issue.priority!,
-      await loadCalendar(connection, settings.deadlines),
-    );
-    await completeAssignment(connection, job.id, submission.sentAt, !isOverdue);
-    await notifyResolved(connection, issue, job);
-    return issue.id;
-  });
-}
-
-async function notifyResolved(
-  connection: Connection,
-  issue: Issue,
-  job: Assignment,
-): Promise<void> {
-  const supporters = await findSupporters(connection, issue.id);
-  for (const userId of new Set([issue.reporterId, ...supporters])) {
-    await insertNotification(connection, {
-      userId,
-      issueId: issue.id,
-      eventType: "ISSUE_RESOLVED",
-    });
-  }
-  await insertNotification(connection, {
-    userId: job.contractor.userId,
-    issueId: issue.id,
-    eventType: "REPAIR_APPROVED",
-  });
-}
-
-export async function rejectRepair(
-  officer: User,
-  submissionId: number,
-  reason: string,
-  settings: VerificationSettings,
-): Promise<number> {
-  return withTransaction(async (connection) => {
-    const issue = await lockIssueOfSubmission(connection, submissionId);
-    const repair = await loadWaitingRepair(
-      connection,
-      officer,
-      issue,
-      submissionId,
-      settings,
-    );
-    checkRejection(officer.id, repair.visits);
-
-    await decideSubmission(
-      connection,
-      submissionId,
-      "REJECTED",
-      officer.id,
-      reason,
-    );
-    await auditDecision(connection, officer, repair, "REPAIR_REJECTED", reason);
-    await endSubmissionPause(connection, officer, repair, settings);
-    await insertNotification(connection, {
-      userId: repair.job.contractor.userId,
-      issueId: issue.id,
-      eventType: "REPAIR_REJECTED",
-      message: reason,
-    });
-    return issue.id;
-  });
-}
-
-async function auditDecision(
-  connection: Connection,
-  officer: User,
-  { issue, submission, visits }: WaitingRepair,
-  action: "REPAIR_APPROVED" | "REPAIR_REJECTED",
-  reason: string | undefined,
-): Promise<void> {
-  const own = visits.findLast(
-    (visit) => visit.officerId === officer.id && visit.finishedAt,
-  )!;
-  await insertAuditEntry(connection, {
-    actor: officer,
-    action,
-    entityType: "REPAIR_SUBMISSION",
-    entityId: submission.id,
-    issueId: issue.id,
-    oldValue: "SUBMITTED",
-    newValue: action === "REPAIR_APPROVED" ? "APPROVED" : "REJECTED",
-    reason,
-    evidenceRefs: `inspection:${own.id}`,
-  });
-}
-
-// A pause by an Officer goes on until the Officer ends it.
-async function endSubmissionPause(
-  connection: Connection,
-  officer: User,
-  { issue, job }: WaitingRepair,
-  settings: VerificationSettings,
-): Promise<void> {
-  const deadline =
-    deadlineAfterResume(
-      job.events,
-      "SUBMISSION",
-      new Date(),
-      issue.priority!,
-      await loadCalendar(connection, settings.deadlines),
-    ) ?? noWorkingDay();
-  const reason = "The submitted repair was rejected";
-  await insertDeadlineEvent(connection, {
-    assignmentId: job.id,
-    type: "RESUMED",
-    pauseCause: "SUBMISSION",
-    deadline,
-    reason,
-    createdBy: officer.id,
-  });
-  await insertAuditEntry(connection, {
-    actor: officer,
-    action: "DEADLINE_RESUMED",
-    entityType: "ASSIGNMENT",
-    entityId: job.id,
-    issueId: issue.id,
-    oldValue: currentDeadline(job),
-    newValue: deadline,
-    reason,
-  });
 }

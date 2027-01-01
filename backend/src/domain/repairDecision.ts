@@ -9,38 +9,30 @@ export type Finding = (typeof FINDINGS)[number];
 
 // What counts of a visit for the decision about a repair.
 export interface VisitFacts {
-  officerId: number;
+  id: number;
   // Null until the Officer has saved the finding.
   finding: Finding | null;
   finishedAt: Date | null;
   isFarAway: boolean;
   isLocationMissing: boolean;
+  // Set when an Admin could not decide on this finding.
+  revisitAskedAt: Date | null;
+  revisitReason: string | null;
 }
 
 export interface DecisionFacts {
-  hasOwnVisit: boolean;
-  latestFinding: Finding | null;
-  // The place of a photo is not certain, so an approval has to say why it is
-  // trusted.
+  // The latest finished visit. A decision names it, so that nobody decides on
+  // a finding they have not seen.
+  visitId: number | null;
+  finding: Finding | null;
+  isRevisitAsked: boolean;
   needsApprovalReason: boolean;
 }
 
-// The visits are those for one submission, in the order they were started.
-export function readDecision(
-  officerId: number,
-  visits: VisitFacts[],
-): DecisionFacts {
-  const own = latestFinished(
-    visits.filter((visit) => visit.officerId === officerId),
-  );
-  const latest = latestFinished(visits);
-  return {
-    hasOwnVisit: own !== undefined,
-    latestFinding: latest?.finding ?? null,
-    needsApprovalReason: [own, latest].some(
-      (visit) => visit && (visit.isFarAway || visit.isLocationMissing),
-    ),
-  };
+export interface Waiting {
+  waitingFor: "VISIT" | "DECISION";
+  waitingSince: Date;
+  revisitReason: string | null;
 }
 
 function latestFinished<Visit extends VisitFacts>(
@@ -55,36 +47,98 @@ function latestFinished<Visit extends VisitFacts>(
     );
 }
 
-export function checkRejection(officerId: number, visits: VisitFacts[]): void {
-  requireOwnVisit(readDecision(officerId, visits));
+// The visits are those for one submission, in the order they were started.
+export function readDecision(
+  visits: VisitFacts[],
+  hasMismatch: boolean,
+): DecisionFacts {
+  const latest = latestFinished(visits);
+  return {
+    visitId: latest?.id ?? null,
+    finding: latest?.finding ?? null,
+    isRevisitAsked: Boolean(latest?.revisitAskedAt),
+    needsApprovalReason:
+      hasMismatch || Boolean(latest?.isFarAway || latest?.isLocationMissing),
+  };
+}
+
+// The visits that were finished after an Admin last asked for one.
+export function currentVisits<Visit extends VisitFacts>(
+  visits: Visit[],
+): Visit[] {
+  const askedAt = Math.max(
+    0,
+    ...visits.map(({ revisitAskedAt }) => revisitAskedAt?.getTime() ?? 0),
+  );
+  return visits.filter(
+    ({ finishedAt }) => finishedAt && finishedAt.getTime() > askedAt,
+  );
+}
+
+// A second visit before the decision does not start the wait of the Admin
+// again.
+export function readWaiting(submittedAt: Date, visits: VisitFacts[]): Waiting {
+  const latest = latestFinished(visits);
+  if (!latest || latest.revisitAskedAt) {
+    return {
+      waitingFor: "VISIT",
+      waitingSince: latest?.revisitAskedAt ?? submittedAt,
+      revisitReason: latest?.revisitReason ?? null,
+    };
+  }
+  const times = currentVisits(visits).map((visit) => visit.finishedAt!);
+  return {
+    waitingFor: "DECISION",
+    waitingSince: times.reduce((a, b) => (a < b ? a : b)),
+    revisitReason: null,
+  };
+}
+
+// Returns the visit that the decision is about.
+export function checkDecision<Visit extends VisitFacts>(
+  visits: Visit[],
+  visitId: number,
+): Visit {
+  const latest = latestFinished(visits);
+  if (!latest) {
+    throw new HttpError(
+      409,
+      "No Officer has finished a visit for this repair.",
+    );
+  }
+  if (latest.id !== visitId) {
+    throw new HttpError(
+      409,
+      "There is a newer finding for this repair. Load it again before you decide.",
+    );
+  }
+  if (latest.revisitAskedAt) {
+    throw new HttpError(
+      409,
+      "Another visit was asked for. Decide when it is finished.",
+    );
+  }
+  return latest;
 }
 
 export function checkApproval(
-  officerId: number,
   visits: VisitFacts[],
+  hasMismatch: boolean,
   reason: string | undefined,
 ): void {
-  const facts = readDecision(officerId, visits);
-  requireOwnVisit(facts);
-  if (facts.latestFinding !== "REPAIRED") {
+  const { finding, needsApprovalReason } = readDecision(visits, hasMismatch);
+  if (finding !== "REPAIRED") {
     throw new HttpError(
       409,
-      "The latest visit did not find this repaired. Reject the repair or visit the place again.",
+      "The latest visit did not find this repaired, so it cannot be approved.",
     );
   }
-  if (facts.needsApprovalReason && !reason?.trim()) {
+  if (needsApprovalReason && !reason?.trim()) {
     throw new HttpError(
       400,
-      "A site photo was taken far away or without a location. Give a reason for the approval.",
-    );
-  }
-}
-
-function requireOwnVisit({ hasOwnVisit }: DecisionFacts): void {
-  if (!hasOwnVisit) {
-    throw new HttpError(
-      409,
-      "Visit the place first: take a site photo and save what you found.",
+      hasMismatch
+        ? "An earlier visit did not find this repair. Give a reason for the approval."
+        : "A site photo was taken far away or without a location. Give a reason for the approval.",
     );
   }
 }

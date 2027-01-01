@@ -23,7 +23,7 @@ export default async function EvidencePage({ params }: Props) {
       currentHref="/evidence"
       back={{ label: evidence.back, href: "/evidence" }}
     >
-      <RepairEvidence key={id} id={id} />
+      <RepairEvidence key={id} id={id} role="OFFICER" />
     </StaffScreen>
   );
 }
