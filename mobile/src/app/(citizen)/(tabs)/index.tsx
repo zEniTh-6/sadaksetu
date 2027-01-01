@@ -4,34 +4,33 @@ import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import {
   AppText,
-  Button,
   Header,
   Icon,
   Illustration,
   Leaves,
-  PhotoCard,
   Screen,
   Tabs,
   type Tab,
 } from "../../../components";
 import { useUnread } from "../../../inbox/unread";
-import { placeholderReports } from "../../../home/placeholderReports";
-
-type FeedTab = "near" | "ward" | "fixed" | "mine";
-
-const FEED_TABS: Tab<FeedTab>[] = [
-  { key: "near", label: "Near me", icon: "nearMe" },
-  { key: "ward", label: "My ward (12)" },
-  { key: "fixed", label: "Fixed recently" },
-  { key: "mine", label: "My reports" },
-];
+import { findWard, type FeedTab } from "../../../api/feed";
+import { Feed } from "../../../home/Feed";
+import { useLoad } from "../../../lib/useLoad";
 
 export default function HomeScreen() {
   const router = useRouter();
   const hasUnread = useUnread() > 0;
   const [tab, setTab] = useState<FeedTab>("near");
 
-  function selectTab(key: FeedTab) {
+  const wardNumber = useLoad(findWard).data?.wardNumber;
+  const tabs: Tab<FeedTab | "mine">[] = [
+    { key: "near", label: "Near me", icon: "nearMe" },
+    { key: "ward", label: wardNumber ? `My ward (${wardNumber})` : "My ward" },
+    { key: "fixed", label: "Fixed recently" },
+    { key: "mine", label: "My reports" },
+  ];
+
+  function selectTab(key: FeedTab | "mine") {
     if (key === "mine") {
       router.push("/my-reports");
     } else {
@@ -57,41 +56,10 @@ export default function HomeScreen() {
       <View>
         <Leaves />
         <View style={styles.tabs}>
-          <Tabs tabs={FEED_TABS} selected={tab} onSelect={selectTab} />
+          <Tabs tabs={tabs} selected={tab} onSelect={selectTab} />
         </View>
-        <SampleNote />
         <View style={styles.cards}>
-          {placeholderReports.map(({ supportCount, ...report }) => (
-            <PhotoCard
-              key={report.reference}
-              {...report}
-              actions={
-                <>
-                  {supportCount === undefined ? (
-                    <Button
-                      style={styles.action}
-                      kind="positive"
-                      icon="thumbUp"
-                      label="Is it fixed?"
-                    />
-                  ) : (
-                    <Button
-                      style={styles.action}
-                      kind="secondary"
-                      icon="howToReg"
-                      label={`I face this too · ${supportCount}`}
-                    />
-                  )}
-                  <Button
-                    style={styles.action}
-                    kind="secondary"
-                    icon="share"
-                    label="Share"
-                  />
-                </>
-              }
-            />
-          ))}
+          <Feed key={tab} tab={tab} />
         </View>
         <CityFooter />
       </View>
@@ -151,16 +119,6 @@ function ReportAction({ onPress }: { onPress: () => void }) {
         </AppText>
       </View>
     </Pressable>
-  );
-}
-
-function SampleNote() {
-  return (
-    <View style={styles.note}>
-      <AppText variant="meta" color="textMuted">
-        These are sample reports. The list of real ones comes later.
-      </AppText>
-    </View>
   );
 }
 
@@ -235,9 +193,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
   },
   tabs: { marginTop: 19 },
-  note: { marginTop: 4, marginBottom: 15, marginHorizontal: 27 },
-  cards: { gap: spacing.md, paddingHorizontal: spacing.md },
-  action: { flex: 1 },
+  cards: { marginTop: 12 },
   footer: { gap: 5, marginTop: 23, paddingHorizontal: spacing.md },
   city: {
     alignItems: "center",

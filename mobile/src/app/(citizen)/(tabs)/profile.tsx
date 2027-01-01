@@ -32,6 +32,12 @@ export default function ProfileScreen() {
         />
         <Button
           kind="secondary"
+          icon="explore"
+          label="My ward"
+          onPress={() => router.push("/ward")}
+        />
+        <Button
+          kind="secondary"
           label="Terms and privacy"
           onPress={() => router.push("/privacy")}
         />

@@ -19,7 +19,7 @@ export class ApiError extends Error {
 }
 
 interface Request {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "PUT";
   json?: object;
   form?: FormData;
 }

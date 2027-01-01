@@ -42,9 +42,24 @@ export function formatDateTime(iso: string): string {
   });
 }
 
+// For a title, such as "3 January", with the year if it is another one.
+export function formatDayAndMonth(iso: string, now = new Date()): string {
+  const date = new Date(iso);
+  const isThisYear = dayInCity(date).slice(0, 4) === dayInCity(now).slice(0, 4);
+  return format(date, {
+    day: "numeric",
+    month: "long",
+    year: isThisYear ? undefined : "numeric",
+  });
+}
+
+export function daysBetween(iso: string, now: Date): number {
+  return dayNumber(now) - dayNumber(new Date(iso));
+}
+
 export function formatDay(iso: string, now = new Date()): string {
   const date = new Date(iso);
-  const daysAgo = dayNumber(now) - dayNumber(date);
+  const daysAgo = daysBetween(iso, now);
   if (daysAgo <= 0) {
     return `Today, ${format(date, { hour: "numeric", minute: "2-digit" })}`;
   }

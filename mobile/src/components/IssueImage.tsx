@@ -8,12 +8,20 @@ import { useSession } from "../session/session";
 
 interface Props {
   path: string;
+  // A public photo can be taken back, so no copy of it is kept at all.
+  isPublic?: boolean;
   description: string;
   width?: number;
   height: number | "100%";
 }
 
-export function IssueImage({ path, description, width, height }: Props) {
+export function IssueImage({
+  path,
+  isPublic = false,
+  description,
+  width,
+  height,
+}: Props) {
   const session = useSession();
   const hasRenewed = useRef(false);
 
@@ -33,10 +41,10 @@ export function IssueImage({ path, description, width, height }: Props) {
           source={{
             uri: config.apiUrl + path,
             headers: { Authorization: `Bearer ${session.accessToken}` },
-            cacheKey: `${session.user.id}${path}`,
+            cacheKey: isPublic ? undefined : `${session.user.id}${path}`,
           }}
           // Reports are private, so their photos are not kept on the phone.
-          cachePolicy="memory"
+          cachePolicy={isPublic ? "none" : "memory"}
           contentFit="cover"
           style={styles.image}
           accessibilityLabel={description}

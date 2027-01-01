@@ -54,6 +54,9 @@
     "testMatch": [
       "<rootDir>/tests/**/*.test.ts"
     ],
+    "modulePaths": [
+      "<rootDir>/node_modules"
+    ],
     "setupFiles": [
       "<rootDir>/tests/setup.ts"
     ]
