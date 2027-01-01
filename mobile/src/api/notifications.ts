@@ -25,6 +25,8 @@ export interface Notification {
     isOwnOpenJob: boolean;
   } | null;
   lateCounts: LateCounts | null;
+  // Only for jobs that an Admin handed over.
+  jobCount: number | null;
 }
 
 export type Show = "all" | "unread";

@@ -20,6 +20,7 @@ function notification(changes: Partial<Notification> = {}): Notification {
       isOwnOpenJob: true,
     },
     lateCounts: null,
+    jobCount: null,
     ...changes,
   };
 }
@@ -33,6 +34,27 @@ const reminder = (overdue: number, visits: number, reinspections = 0) =>
   });
 
 describe("what a message opens", () => {
+  test("an Officer reads what an Admin did, and works on it in the dashboard", () => {
+    const entry = inboxEntry(
+      notification({ eventType: "ACTION_REQUESTED" }),
+      "OFFICER",
+    );
+    expect(entry.title).toBe("An Admin asks you to act on a late job");
+    expect(entry.path).toBeUndefined();
+    const handedOver = (jobCount: number) =>
+      inboxEntry(
+        notification({
+          eventType: "JOBS_HANDED_OVER",
+          issueId: null,
+          issue: null,
+          jobCount,
+        }),
+        "OFFICER",
+      ).title;
+    expect(handedOver(1)).toBe("1 open job was handed over to you");
+    expect(handedOver(4)).toBe("4 open jobs were handed over to you");
+  });
+
   test("a report, but only for the person who sent it", () => {
     const eventType = "ISSUE_ACCEPTED";
     expect(inboxEntry(notification({ eventType }), "CITIZEN").path).toBe(
