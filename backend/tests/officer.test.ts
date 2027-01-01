@@ -709,6 +709,7 @@ describe("changeStatus", () => {
       "SYSTEM",
     );
     const ravi = { ...contractor, id: officerId, role: "OFFICER" } as User;
+    const supervisor = await createAccount(admin, "SYSTEM");
     const id = await reportIssue(asha);
 
     await setStatus(id, "ACKNOWLEDGED");
@@ -719,7 +720,8 @@ describe("changeStatus", () => {
     await expect(change(contractor, id, "RESOLVED")).rejects.toThrow(
       "may not set",
     );
-    await expect(change(ravi, id, "RESOLVED")).rejects.toThrow(
+    await expect(change(ravi, id, "RESOLVED")).rejects.toThrow("may not set");
+    await expect(change(supervisor, id, "RESOLVED")).rejects.toThrow(
       "no approved repair",
     );
     expect(await officerAudit()).toEqual([]);

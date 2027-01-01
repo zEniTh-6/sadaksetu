@@ -344,7 +344,7 @@ async function pauseForSubmission(
   job: Assignment,
 ): Promise<void> {
   const deadline = currentDeadline(job);
-  const reason = "A submitted repair is waiting for the Officer";
+  const reason = "SMKC is checking the submitted repair";
   await insertDeadlineEvent(connection, {
     assignmentId: job.id,
     type: "PAUSED",

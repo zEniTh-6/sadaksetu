@@ -7,7 +7,6 @@ import {
   time,
   WHOLE_LOCATION,
 } from "../issues/reportForm";
-import { reasonField } from "./reviewForms";
 
 export const sitePhotoForm = z
   .strictObject({ captured_at: required(time), ...phoneFields })
@@ -25,10 +24,6 @@ export const findingForm = z.strictObject({
   notes: text,
   differenceReason: text,
 });
-
-export const approveForm = z.strictObject({ reason: text });
-
-export const rejectRepairForm = z.strictObject({ reason: reasonField });
 
 export type SitePhotoForm = z.infer<typeof sitePhotoForm>;
 export type FindingForm = z.infer<typeof findingForm>;

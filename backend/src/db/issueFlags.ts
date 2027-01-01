@@ -278,54 +278,16 @@ export async function clearFlagBySystem(
   );
 }
 
-export async function hasOpenRepairMismatch(
+export async function findOpenRepairMismatch(
   connection: Connection,
   submissionId: number,
-): Promise<boolean> {
-  const rows = await queryOn(
+): Promise<number | undefined> {
+  const [row] = await queryOn<{ ID: number }>(
     connection,
     `SELECT id FROM issue_flags
      WHERE submission_id = :submission_id AND flag_type = 'REPAIR_MISMATCH'
        AND cleared_at IS NULL`,
     { submission_id: submissionId },
   );
-  return rows.length > 0;
-}
-
-export interface RepairMismatch {
-  flagId: number;
-  issueId: number;
-  raisedAt: Date;
-  contractor: string;
-  officer: string;
-  submissionState: string;
-}
-
-export async function findRepairMismatches(): Promise<RepairMismatch[]> {
-  const rows = await query<{
-    ID: number;
-    ISSUE_ID: number;
-    CREATED_AT: Date;
-    COMPANY_NAME: string;
-    FULL_NAME: string;
-    STATE: string;
-  }>(
-    `SELECT f.id, f.issue_id, f.created_at, c.company_name, u.full_name, s.state
-     FROM issue_flags f
-     JOIN repair_submissions s ON s.id = f.submission_id
-     JOIN assignments a ON a.id = s.assignment_id
-     JOIN contractors c ON c.id = a.contractor_id
-     JOIN site_inspections v ON v.id = f.inspection_id
-     JOIN users u ON u.id = v.officer_id
-     WHERE f.flag_type = 'REPAIR_MISMATCH' AND f.cleared_at IS NULL
-     ORDER BY f.id DESC`,
-  );
-  return rows.map((row) => ({
-    flagId: row.ID,
-    issueId: row.ISSUE_ID,
-    raisedAt: row.CREATED_AT,
-    contractor: row.COMPANY_NAME,
-    officer: row.FULL_NAME,
-    submissionState: row.STATE,
-  }));
+  return row?.ID;
 }

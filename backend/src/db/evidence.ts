@@ -1,5 +1,6 @@
 import oracledb, { type Connection } from "oracledb";
 import type { Day } from "../domain/workingDays";
+import type { Finding } from "../domain/repairDecision";
 import { findEvidencePhotos, type EvidencePhoto } from "./issuePhotos";
 import { queryOn } from "./pool";
 
@@ -20,6 +21,9 @@ export interface RepairSubmission extends ProgressUpdate {
   decidedBy: number | null;
   decidedAt: Date | null;
   decisionReason: string | null;
+  // The visit that the decision is based on, and what was found there.
+  decidedVisitId: number | null;
+  decidedFinding: Finding | null;
 }
 
 export interface Evidence {
@@ -41,6 +45,8 @@ interface SubmissionRow extends ProgressRow {
   DECIDED_BY: number | null;
   DECIDED_AT: Date | null;
   DECISION_REASON: string | null;
+  DECIDED_VISIT_ID: number | null;
+  DECIDED_FINDING: Finding | null;
 }
 
 // What contractors sent for an issue, oldest first. With an assignment id, only
@@ -66,13 +72,15 @@ export async function findEvidence(
   );
   const submissions = await queryOn<SubmissionRow>(
     connection,
-    `SELECT id, assignment_id, TO_CHAR(work_date, 'YYYY-MM-DD') AS work_date,
-            note, is_location_missing, state, decided_by, decided_at,
-            decision_reason, created_at
-     FROM repair_submissions
-     WHERE issue_id = :issue_id
-       AND (:assignment_id IS NULL OR assignment_id = :assignment_id)
-     ORDER BY id`,
+    `SELECT s.id, s.assignment_id, TO_CHAR(s.work_date, 'YYYY-MM-DD') AS work_date,
+            s.note, s.is_location_missing, s.state, s.decided_by, s.decided_at,
+            s.decision_reason, s.created_at, s.decided_visit_id,
+            v.finding AS decided_finding
+     FROM repair_submissions s
+     LEFT JOIN site_inspections v ON v.id = s.decided_visit_id
+     WHERE s.issue_id = :issue_id
+       AND (:assignment_id IS NULL OR s.assignment_id = :assignment_id)
+     ORDER BY s.id`,
     binds,
   );
   const photos = await findEvidencePhotos(connection, issueId);
@@ -87,6 +95,8 @@ export async function findEvidence(
       decidedBy: row.DECIDED_BY,
       decidedAt: row.DECIDED_AT,
       decisionReason: row.DECISION_REASON,
+      decidedVisitId: row.DECIDED_VISIT_ID,
+      decidedFinding: row.DECIDED_FINDING,
       photos: photos.filter((photo) => photo.submissionId === row.ID),
     })),
   };
@@ -196,6 +206,18 @@ export async function findSubmission(
   return submission;
 }
 
+export async function findLastSubmission(
+  connection: Connection,
+  issueId: number,
+): Promise<SubmissionToDecide | undefined> {
+  const submissions = await findSubmissions(
+    connection,
+    "s.issue_id = :issue_id",
+    { issue_id: issueId },
+  );
+  return submissions.at(-1);
+}
+
 export function findWaitingSubmissions(
   connection: Connection,
 ): Promise<SubmissionToDecide[]> {
@@ -233,35 +255,42 @@ async function findSubmissions(
 export async function decideSubmission(
   connection: Connection,
   id: number,
-  state: "APPROVED" | "REJECTED",
-  officerId: number,
-  reason: string | undefined,
+  decision: {
+    state: "APPROVED" | "REJECTED";
+    visitId: number;
+    adminId: number;
+    reason?: string;
+  },
 ): Promise<void> {
   await connection.execute(
     `UPDATE repair_submissions
-     SET state = :state, decided_by = :officer_id, decision_reason = :reason,
+     SET state = :state, decided_by = :admin_id, decision_reason = :reason,
+         decided_visit_id = :visit_id,
          decided_at = SYSTIMESTAMP AT TIME ZONE 'UTC'
      WHERE id = :id`,
-    { id, state, officer_id: officerId, reason: reason ?? null },
+    {
+      id,
+      state: decision.state,
+      admin_id: decision.adminId,
+      reason: decision.reason ?? null,
+      visit_id: decision.visitId,
+    },
   );
 }
 
-// The latest approved repair, if the Officer who approved it has visited it.
+// The latest repair that was approved after an Officer found it repaired.
 export async function findApprovedRepair(
   connection: Connection,
   issueId: number,
-): Promise<{ repairRound: number; inspectedBy: number } | null> {
-  const [row] = await queryOn<{ REPAIR_ROUND: number; DECIDED_BY: number }>(
+): Promise<{ repairRound: number } | null> {
+  const [row] = await queryOn<{ REPAIR_ROUND: number }>(
     connection,
-    `SELECT s.repair_round, s.decided_by FROM repair_submissions s
+    `SELECT s.repair_round FROM repair_submissions s
+     JOIN site_inspections v ON v.id = s.decided_visit_id
      WHERE s.issue_id = :issue_id AND s.state = 'APPROVED'
-       AND EXISTS (SELECT 1 FROM site_inspections v
-                   WHERE v.submission_id = s.id AND v.officer_id = s.decided_by
-                     AND v.finished_at IS NOT NULL)
+       AND v.finding = 'REPAIRED'
      ORDER BY s.id DESC FETCH FIRST 1 ROWS ONLY`,
     { issue_id: issueId },
   );
-  return row
-    ? { repairRound: row.REPAIR_ROUND, inspectedBy: row.DECIDED_BY }
-    : null;
+  return row ? { repairRound: row.REPAIR_ROUND } : null;
 }

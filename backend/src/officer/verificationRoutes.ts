@@ -6,18 +6,8 @@ import type { User } from "../db/users";
 import { HttpError } from "../errors";
 import { uploadPhoto } from "../issues/photo";
 import { idField, parseInput } from "../validation";
-import {
-  addSitePhoto,
-  approveRepair,
-  rejectRepair,
-  saveFinding,
-} from "./verification";
-import {
-  approveForm,
-  findingForm,
-  rejectRepairForm,
-  sitePhotoForm,
-} from "./verificationForms";
+import { addSitePhoto, saveFinding } from "./verification";
+import { findingForm, sitePhotoForm } from "./verificationForms";
 import { repairsView, visitList } from "./verificationViews";
 
 export function verificationRoutes(
@@ -59,23 +49,11 @@ export function verificationRoutes(
     const issueId = await saveFinding(currentUser(req), id, form, config);
     res.json(await loadRepairs(currentUser(req), issueId));
   });
-  router.post("/submissions/:id/approve", async (req, res) => {
-    const { reason } = parseInput(approveForm, req.body ?? {});
-    const id = parseInput(idField, req.params.id);
-    const issueId = await approveRepair(currentUser(req), id, reason, config);
-    res.json(await loadRepairs(currentUser(req), issueId));
-  });
-  router.post("/submissions/:id/reject", async (req, res) => {
-    const { reason } = parseInput(rejectRepairForm, req.body ?? {});
-    const id = parseInput(idField, req.params.id);
-    const issueId = await rejectRepair(currentUser(req), id, reason, config);
-    res.json(await loadRepairs(currentUser(req), issueId));
-  });
   return router;
 
   async function loadRepairs(officer: User, issueId: number) {
     const issue = await findIssue(issueId);
-    const view = issue && (await repairsView(issue, officer.id, config));
+    const view = issue && (await repairsView(issue, officer, config));
     if (!view) {
       throw new HttpError(404, "Not found");
     }

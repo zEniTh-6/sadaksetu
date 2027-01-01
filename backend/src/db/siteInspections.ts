@@ -3,9 +3,9 @@ import type { Finding, VisitFacts } from "../domain/repairDecision";
 import { queryOn } from "./pool";
 
 export interface RepairVisit extends VisitFacts {
-  id: number;
   issueId: number;
   submissionId: number;
+  officerId: number;
   officerName: string;
   differenceReason: string | null;
   notes: string | null;
@@ -24,6 +24,8 @@ interface VisitRow {
   IS_FAR_AWAY: number;
   IS_LOCATION_MISSING: number;
   FINISHED_AT: Date | null;
+  REVISIT_ASKED_AT: Date | null;
+  REVISIT_REASON: string | null;
   CREATED_AT: Date;
 }
 
@@ -36,7 +38,8 @@ async function findVisits(
     connection,
     `SELECT v.id, v.issue_id, v.submission_id, v.officer_id, u.full_name,
             v.finding, v.difference_reason, v.notes,
-            v.is_far_away, v.is_location_missing, v.finished_at, v.created_at
+            v.is_far_away, v.is_location_missing, v.finished_at, v.created_at,
+            v.revisit_asked_at, v.revisit_reason
      FROM site_inspections v JOIN users u ON u.id = v.officer_id
      WHERE v.inspection_type = 'REPAIR_VERIFY' AND ${condition}
      ORDER BY v.id`,
@@ -54,6 +57,8 @@ async function findVisits(
     isFarAway: row.IS_FAR_AWAY === 1,
     isLocationMissing: row.IS_LOCATION_MISSING === 1,
     finishedAt: row.FINISHED_AT,
+    revisitAskedAt: row.REVISIT_ASKED_AT,
+    revisitReason: row.REVISIT_REASON,
     startedAt: row.CREATED_AT,
   }));
 }
@@ -76,16 +81,15 @@ export function findSubmissionVisits(
   });
 }
 
-// The Officer's own visits for repairs that still wait for a decision.
-export function findOwnCurrentVisits(
+// The visits for all repairs that still wait for a decision.
+export function findWaitingVisits(
   connection: Connection,
-  officerId: number,
 ): Promise<RepairVisit[]> {
   return findVisits(
     connection,
-    `v.officer_id = :officer_id AND v.submission_id IN
+    `v.submission_id IN
        (SELECT id FROM repair_submissions WHERE state = 'SUBMITTED')`,
-    { officer_id: officerId },
+    {},
   );
 }
 
@@ -149,6 +153,21 @@ export async function finishVisit(
       difference_reason: result.differenceReason ?? null,
       notes: result.notes ?? null,
     },
+  );
+}
+
+export async function askForRevisit(
+  connection: Connection,
+  id: number,
+  adminId: number,
+  reason: string,
+): Promise<void> {
+  await connection.execute(
+    `UPDATE site_inspections
+     SET revisit_reason = :reason, revisit_asked_by = :admin_id,
+         revisit_asked_at = SYSTIMESTAMP AT TIME ZONE 'UTC'
+     WHERE id = :id`,
+    { id, admin_id: adminId, reason },
   );
 }
 

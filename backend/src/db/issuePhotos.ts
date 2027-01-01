@@ -245,8 +245,8 @@ export async function isPhotoHidden(
   return rows.length > 0;
 }
 
-// With an assignment id, only the photos the contractor sent for that job are
-// found.
+// With an assignment id, only the photos of that job are found: those the
+// contractor sent, and the site photos that show what is left to do.
 export async function readEvidencePhoto(
   issueId: number,
   photoId: number,
@@ -258,10 +258,14 @@ export async function readEvidencePhoto(
      FROM issue_photos p
      LEFT JOIN progress_updates u ON u.id = p.progress_update_id
      LEFT JOIN repair_submissions s ON s.id = p.submission_id
+     LEFT JOIN site_inspections v ON v.id = p.inspection_id
+     LEFT JOIN repair_submissions d ON d.decided_visit_id = v.id
      WHERE p.id = :photo_id AND p.issue_id = :issue_id
        AND p.kind IN ('PROGRESS', 'REPAIR', 'INSPECTION')
        AND (:assignment_id IS NULL
-         OR u.assignment_id = :assignment_id OR s.assignment_id = :assignment_id)`,
+         OR u.assignment_id = :assignment_id OR s.assignment_id = :assignment_id
+         OR (d.assignment_id = :assignment_id AND d.state = 'REJECTED'
+             AND v.finding = 'PARTLY_REPAIRED'))`,
     {
       photo_id: photoId,
       issue_id: issueId,

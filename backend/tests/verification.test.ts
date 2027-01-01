@@ -204,12 +204,23 @@ async function visitSite(
   return visit.id;
 }
 
-const decide = (
-  submissionId: number,
-  action: "approve" | "reject",
-  body: object = {},
-  token = patil.accessToken,
-) => post(`/officer/submissions/${submissionId}/${action}`, token).send(body);
+const adminView = (issueId: number) =>
+  get(`/admin/repairs/${issueId}`, boss.accessToken);
+
+// Decides on the finding that the Admin sees now, or on the given one.
+async function decide(
+  issueId: number,
+  action: "approve" | "reject" | "ask-visit",
+  body: { visitId?: number; reason?: string } = {},
+  token = boss.accessToken,
+) {
+  const { issue } = (await adminView(issueId)).body;
+  const { visitId } = issue.submissions.at(-1).decision;
+  return post(`/admin/repairs/${issueId}/${action}`, token).send({
+    visitId: visitId ?? 1,
+    ...body,
+  });
+}
 
 const repairs = (issueId: number, token = patil.accessToken) =>
   get(`/officer/issues/${issueId}/repairs`, token);
@@ -290,8 +301,6 @@ test("only Officers may check repairs", async () => {
     ["get", `/officer/issues/${issueId}/repairs`],
     ["post", `/officer/submissions/${submissionId}/photos`],
     ["post", "/officer/visits/1/finding"],
-    ["post", `/officer/submissions/${submissionId}/approve`],
-    ["post", `/officer/submissions/${submissionId}/reject`],
   ] as const) {
     expect((await request(app)[method](path)).status).toBe(401);
     for (const token of [ashaToken, krishnaToken, boss.accessToken]) {
@@ -299,7 +308,30 @@ test("only Officers may check repairs", async () => {
       expect((await call.auth(token, { type: "bearer" })).status).toBe(403);
     }
   }
+});
+
+test("only an Admin may decide about a repair", async () => {
+  const { issueId, submissionId } = await addWaitingRepair();
+  const visitId = await visitSite(submissionId);
+  const ashaToken = (await login(app, asha.phone)).accessToken;
+
+  for (const action of ["approve", "reject", "ask-visit"] as const) {
+    for (const token of [patil.accessToken, krishnaToken, ashaToken]) {
+      const body = { visitId, reason: "Seen" };
+      expect((await decide(issueId, action, body, token)).status).toBe(403);
+    }
+    const old = `/officer/submissions/${submissionId}/${action}`;
+    expect((await post(old).send({ reason: "Seen" })).status).toBe(404);
+  }
+  for (const path of ["", `/${issueId}`]) {
+    expect((await get(`/admin/repairs${path}`)).status).toBe(403);
+    expect((await request(app).get(`/admin/repairs${path}`)).status).toBe(401);
+  }
+
   expect(await statusOf(issueId)).toBe("IN_PROGRESS");
+  expect((await repairs(issueId)).body.issue.submissions).toMatchObject([
+    { state: "SUBMITTED" },
+  ]);
 });
 
 describe("the visits of today", () => {
@@ -411,7 +443,7 @@ describe("before the own site photo", () => {
     expect((await get(photoUrl, kale.accessToken)).status).toBe(403);
 
     await sendFinding(submission.visits[0].id, "NOT_REPAIRED");
-    await decide(submissionId, "reject", { reason: "Nothing was done" });
+    await decide(issueId, "reject", { reason: "Nothing was done" });
     expect((await get(photoUrl, kale.accessToken)).status).toBe(200);
     await submitRepair(issueId);
     const again = (await repairs(issueId)).body.issue.submissions;
@@ -508,7 +540,7 @@ describe("site photos and findings", () => {
         officer: "Ravi Kale",
       },
     ]);
-    expect((await decide(submissionId, "approve")).status).toBe(409);
+    expect((await decide(issueId, "approve")).status).toBe(409);
   });
 });
 
@@ -516,24 +548,11 @@ describe("approving", () => {
   test("without a site photo and finding is refused", async () => {
     const { issueId, submissionId } = await addWaitingRepair();
 
-    expect((await decide(submissionId, "approve")).status).toBe(409);
+    expect((await decide(issueId, "approve")).status).toBe(409);
     await sendSitePhoto(submissionId);
-    expect((await decide(submissionId, "approve")).status).toBe(409);
+    expect((await decide(issueId, "approve")).status).toBe(409);
 
     expect(await statusOf(issueId)).toBe("IN_PROGRESS");
-  });
-
-  test("needs the own visit, not only that of another Officer", async () => {
-    const { issueId, submissionId } = await addWaitingRepair();
-    await visitSite(submissionId, "REPAIRED", { token: kale.accessToken });
-
-    for (const action of ["approve", "reject"] as const) {
-      const response = await decide(submissionId, action, { reason: "Seen" });
-      expect(response.status).toBe(409);
-    }
-    await visitSite(submissionId);
-    expect((await decide(submissionId, "approve")).status).toBe(200);
-    expect(await statusOf(issueId)).toBe("RESOLVED");
   });
 
   test("resolves the issue and tells everyone once", async () => {
@@ -551,7 +570,7 @@ describe("approving", () => {
     }
     await visitSite(submissionId);
 
-    const response = await decide(submissionId, "approve");
+    const response = await decide(issueId, "approve");
 
     expect(response.status).toBe(200);
     expect(response.body.issue).toMatchObject({
@@ -564,6 +583,7 @@ describe("approving", () => {
       ).toHaveLength(1);
     }
     expect((await notified(krishna)).at(-1)).toBe("REPAIR_APPROVED");
+    expect((await notified(patil.user)).at(-1)).toBe("REPAIR_APPROVED");
     const [issue] = await query(
       `SELECT EXTRACT(DAY FROM feedback_until - resolved_at) AS days
        FROM issues WHERE id = :id`,
@@ -572,7 +592,7 @@ describe("approving", () => {
     expect(issue).toEqual({ DAYS: 14 });
     expect((await get("/contractor/jobs", krishnaToken)).body.jobs).toEqual([]);
     expect((await get("/officer/visits")).body.visits).toEqual([]);
-    expect((await decide(submissionId, "approve")).status).toBe(409);
+    expect((await decide(issueId, "approve")).status).toBe(409);
   });
 
   test.each([
@@ -589,11 +609,9 @@ describe("approving", () => {
     expect(view.flags).toEqual([]);
     expect(view.visits[0].flags).toHaveLength(flag ? 1 : 0);
 
-    expect((await decide(submissionId, "approve")).status).toBe(400);
+    expect((await decide(issueId, "approve")).status).toBe(400);
     const reason = "The phone had no signal under the bridge";
-    expect((await decide(submissionId, "approve", { reason })).status).toBe(
-      200,
-    );
+    expect((await decide(issueId, "approve", { reason })).status).toBe(200);
 
     expect(await audited("REPAIR_APPROVED")).toEqual([
       { REASON: reason, NEW_VALUE: "APPROVED" },
@@ -607,16 +625,20 @@ describe("approving", () => {
   test("does not make any photo public", async () => {
     const { issueId, submissionId } = await addWaitingRepair();
     await visitSite(submissionId);
-    const { issue } = (await decide(submissionId, "approve")).body;
+    const { issue } = (await decide(issueId, "approve")).body;
     const [repair] = issue.submissions;
     const ashaToken = (await login(app, asha.phone)).accessToken;
 
     const seen = await get(`/issues/${issueId}`, ashaToken);
 
     expect(seen.text).not.toMatch(/submissions|visits|photos/);
+    expect(repair.photos[0].photoUrl).toMatch(/^\/admin\/repairs\//);
+    const own = (await repairs(issueId)).body.issue.submissions[0];
     for (const { photoUrl, thumbnailUrl } of [
       ...repair.photos,
       ...repair.visits[0].photos,
+      ...own.photos,
+      ...own.visits[0].photos,
     ]) {
       expect((await get(photoUrl, ashaToken)).status).toBe(403);
       expect((await get(thumbnailUrl, ashaToken)).status).toBe(403);
@@ -631,7 +653,7 @@ describe("approving", () => {
       .spyOn(notifications, "insertNotification")
       .mockRejectedValue(new Error("No space"));
 
-    expect((await decide(submissionId, "approve")).status).toBe(500);
+    expect((await decide(issueId, "approve")).status).toBe(500);
 
     jest.restoreAllMocks();
     expect(await statusOf(issueId)).toBe("IN_PROGRESS");
@@ -652,7 +674,7 @@ describe("the deadline", () => {
 
     const before = (await repairs(issueId)).body.issue;
     expect(before).toMatchObject({ isPaused: true, isOverdue: false });
-    const { issue } = (await decide(submissionId, "approve")).body;
+    const { issue } = (await decide(issueId, "approve")).body;
 
     expect(issue.submissions[0]).toMatchObject({
       isOnTime: true,
@@ -670,7 +692,7 @@ describe("the deadline", () => {
     await setDeadline(issueId, daysAgo(9));
     await visitSite(submissionId);
 
-    await decide(submissionId, "approve");
+    await decide(issueId, "approve");
 
     expect((await job(issueId)).IS_ON_TIME).toBe(0);
   });
@@ -682,7 +704,7 @@ describe("the deadline", () => {
     await setDeadline(issueId, deadline);
     await visitSite(submissionId, "PARTLY_REPAIRED");
 
-    await decide(submissionId, "reject", { reason: "The edge is loose" });
+    await decide(issueId, "reject", { reason: "The edge is loose" });
 
     // Two weeks with one day off in each.
     const { issue } = (await repairs(issueId)).body;
@@ -697,7 +719,7 @@ describe("the deadline", () => {
     await setDeadline(issueId, today());
     await visitSite(submissionId, "NOT_REPAIRED");
 
-    await decide(submissionId, "reject", { reason: "Nothing was done" });
+    await decide(issueId, "reject", { reason: "Nothing was done" });
 
     expect((await repairs(issueId)).body.issue).toMatchObject({
       isPaused: false,
@@ -712,7 +734,7 @@ describe("the deadline", () => {
     await setDeadline(issueId, daysAgo(3));
     await visitSite(submissionId, "NOT_REPAIRED");
 
-    await decide(submissionId, "reject", { reason: "Nothing was done" });
+    await decide(issueId, "reject", { reason: "Nothing was done" });
 
     expect((await repairs(issueId)).body.issue).toMatchObject({
       deadline: daysAgo(3),
@@ -729,7 +751,7 @@ describe("the deadline", () => {
     const submissionId = await submitRepair(issueId);
     await visitSite(submissionId, "NOT_REPAIRED");
 
-    await decide(submissionId, "reject", { reason: "Nothing was done" });
+    await decide(issueId, "reject", { reason: "Nothing was done" });
 
     expect((await repairs(issueId)).body.issue).toMatchObject({
       isPaused: true,
@@ -749,7 +771,7 @@ describe("rejecting", () => {
     await visitSite(submissionId, "NOT_REPAIRED");
 
     for (const body of [{}, { reason: "  " }]) {
-      expect((await decide(submissionId, "reject", body)).status).toBe(400);
+      expect((await decide(issueId, "reject", body)).status).toBe(400);
     }
 
     expect((await repairs(issueId)).body.issue.submissions).toMatchObject([
@@ -759,9 +781,9 @@ describe("rejecting", () => {
 
   test("lets the contractor send another repair, and keeps both", async () => {
     const { issueId, submissionId } = await addWaitingRepair();
-    await visitSite(submissionId, "PARTLY_REPAIRED");
+    await visitSite(submissionId, "NOT_REPAIRED");
     const reason = "The left edge is loose";
-    expect((await decide(submissionId, "reject", { reason })).status).toBe(200);
+    expect((await decide(issueId, "reject", { reason })).status).toBe(200);
 
     expect(await statusOf(issueId)).toBe("IN_PROGRESS");
     expect((await notified(krishna)).at(-1)).toBe("REPAIR_REJECTED");
@@ -771,14 +793,23 @@ describe("rejecting", () => {
     );
     expect(contractorView.body.job).toMatchObject({
       isPaused: false,
-      submissions: [{ state: "REJECTED", decisionReason: reason }],
+      submissions: [
+        {
+          state: "REJECTED",
+          decisionReason: reason,
+          isPartlyRepaired: false,
+          sitePhotos: [],
+        },
+      ],
     });
-    expect(contractorView.text).not.toMatch(/PARTLY|Edges are sealed/);
+    expect(contractorView.text).not.toMatch(
+      /NOT_REPAIRED|Edges are sealed|Sunita/,
+    );
 
     const second = await submitRepair(issueId);
-    expect((await decide(second, "approve")).status).toBe(409);
+    expect((await decide(issueId, "approve")).status).toBe(409);
     await visitSite(second);
-    expect((await decide(second, "approve")).status).toBe(200);
+    expect((await decide(issueId, "approve")).status).toBe(200);
 
     expect((await repairs(issueId)).body.issue).toMatchObject({
       status: "RESOLVED",
@@ -789,7 +820,7 @@ describe("rejecting", () => {
           decisionReason: reason,
           completedAt: null,
           photos: [{}],
-          visits: [{ finding: "PARTLY_REPAIRED", photos: [{}] }],
+          visits: [{ finding: "NOT_REPAIRED", photos: [{}] }],
         },
         {
           id: second,
@@ -803,12 +834,16 @@ describe("rejecting", () => {
 
   test("and approving at the same moment gives one decision", async () => {
     const { issueId, submissionId } = await addWaitingRepair();
-    await visitSite(submissionId);
-    await visitSite(submissionId, "REPAIRED", { token: kale.accessToken });
+    const visitId = await visitSite(submissionId);
+    const other = await createAndLogin(app, {
+      ...admin,
+      fullName: "Meera Joshi",
+      phone: "9876543260",
+    });
 
     const both = await Promise.all([
-      decide(submissionId, "approve"),
-      decide(submissionId, "reject", { reason: "No" }, kale.accessToken),
+      decide(issueId, "approve", { visitId }),
+      decide(issueId, "reject", { visitId, reason: "No" }, other.accessToken),
     ]);
 
     expect(both.map(({ status }) => status).sort()).toEqual([200, 409]);
@@ -819,45 +854,260 @@ describe("rejecting", () => {
   });
 });
 
+describe("a repair that is partly done", () => {
+  const reason = "The right edge is still open";
+
+  test("cannot be approved, and goes back to be finished", async () => {
+    const { issueId, submissionId } = await addWaitingRepair();
+    await visitSite(submissionId, "PARTLY_REPAIRED");
+
+    expect((await decide(issueId, "approve", { reason })).status).toBe(409);
+    expect((await decide(issueId, "reject")).status).toBe(400);
+    const sent = await decide(issueId, "reject", { reason });
+
+    expect(sent.status).toBe(200);
+    expect(sent.body.issue).toMatchObject({
+      status: "IN_PROGRESS",
+      isPaused: false,
+      submissions: [
+        {
+          state: "REJECTED",
+          decidedFinding: "PARTLY_REPAIRED",
+          decisionReason: reason,
+        },
+      ],
+    });
+    expect((await notified(krishna)).at(-1)).toBe("REPAIR_UNFINISHED");
+    expect(await audited("REPAIR_SENT_BACK")).toEqual([
+      { REASON: reason, NEW_VALUE: "REJECTED" },
+    ]);
+    expect(await audited("REPAIR_REJECTED")).toEqual([]);
+    const second = await submitRepair(issueId);
+    await visitSite(second);
+    expect((await decide(issueId, "approve")).status).toBe(200);
+  });
+
+  test("shows the contractor the site photo and nothing else of the visit", async () => {
+    const { issueId, submissionId } = await addWaitingRepair();
+    await visitSite(submissionId, "PARTLY_REPAIRED");
+    const before = await get(`/contractor/jobs/${issueId}`, krishnaToken);
+    expect(before.body.job.submissions[0].sitePhotos).toEqual([]);
+    const [{ ID }] = await query<{ ID: number }>(
+      "SELECT id FROM issue_photos WHERE kind = 'INSPECTION'",
+    );
+    const url = `/contractor/jobs/${issueId}/photos/${ID}`;
+    expect((await get(url, krishnaToken)).status).toBe(404);
+
+    await decide(issueId, "reject", { reason });
+
+    const seen = await get(`/contractor/jobs/${issueId}`, krishnaToken);
+    const [submission] = seen.body.job.submissions;
+    expect(submission).toMatchObject({
+      isPartlyRepaired: true,
+      decisionReason: reason,
+      sitePhotos: [{ photoUrl: url }],
+    });
+    expect(Object.keys(submission.sitePhotos[0]).sort()).toEqual([
+      "capturedAt",
+      "id",
+      "photoUrl",
+      "thumbnailUrl",
+    ]);
+    expect(seen.text).not.toMatch(/rejected|Edges are sealed|Sunita/);
+    expect((await get(url, krishnaToken)).status).toBe(200);
+    expect((await get(`${url}/thumbnail`, krishnaToken)).status).toBe(200);
+  });
+});
+
+describe("asking for another visit", () => {
+  const reason = "The photo does not show the whole pothole";
+
+  test("returns the repair to the Officers, and nothing can be decided", async () => {
+    const { issueId, submissionId } = await addWaitingRepair();
+    const visitId = await visitSite(submissionId, "REPAIRED");
+    expect((await decide(issueId, "ask-visit")).status).toBe(400);
+
+    const asked = await decide(issueId, "ask-visit", { reason });
+
+    expect(asked.status).toBe(200);
+    expect(asked.body.issue).toMatchObject({
+      isPaused: true,
+      waiting: { waitingFor: "VISIT", revisitReason: reason },
+      submissions: [{ state: "SUBMITTED" }],
+    });
+    expect((await notified(patil.user)).at(-1)).toBe("VISIT_ASKED");
+    expect(await audited("VISIT_ASKED")).toMatchObject([{ REASON: reason }]);
+    for (const token of [patil.accessToken, kale.accessToken]) {
+      expect((await get("/officer/visits", token)).body.visits).toMatchObject([
+        { waitingFor: "VISIT", revisitReason: reason, ownVisit: "NONE" },
+      ]);
+    }
+    const { repairs: toDecide } = (
+      await get("/admin/repairs", boss.accessToken)
+    ).body;
+    expect(toDecide).toEqual([]);
+    for (const action of ["approve", "reject", "ask-visit"] as const) {
+      const response = await decide(issueId, action, { visitId, reason });
+      expect(response.status).toBe(409);
+      expect(response.text).toMatch(/Another visit was asked for/);
+    }
+
+    await visitSite(submissionId, "REPAIRED");
+    expect((await decide(issueId, "approve")).status).toBe(200);
+  });
+
+  test("keeps the repair hidden from an Officer who was not there", async () => {
+    const { issueId, submissionId } = await addWaitingRepair();
+    await visitSite(submissionId);
+    await decide(issueId, "ask-visit", { reason });
+
+    const seen = await repairs(issueId, kale.accessToken);
+
+    expect(seen.body.issue).toMatchObject({
+      waiting: { revisitReason: reason },
+      submissions: [{ isHidden: true }],
+    });
+    expect(seen.text).not.toMatch(/Hot mix|Edges/);
+  });
+});
+
+describe("a decision", () => {
+  test("on an older finding is refused", async () => {
+    const { issueId, submissionId } = await addWaitingRepair();
+    const seen = await visitSite(submissionId, "REPAIRED");
+    const more = { differenceReason: "Loose after the rain" };
+    const newer = await visitSite(submissionId, "NOT_REPAIRED", {
+      token: kale.accessToken,
+      more,
+    });
+
+    for (const action of ["approve", "reject", "ask-visit"] as const) {
+      const body = { visitId: seen, reason: "Seen" };
+      const response = await decide(issueId, action, body);
+      expect(response.status).toBe(409);
+      expect(response.text).toMatch(/There is a newer finding/);
+    }
+    const body = { visitId: newer, reason: "Loose" };
+    expect((await decide(issueId, "reject", body)).status).toBe(200);
+  });
+
+  test("has to name a finding", async () => {
+    const { issueId, submissionId } = await addWaitingRepair();
+    await visitSite(submissionId);
+
+    for (const action of ["approve", "reject", "ask-visit"]) {
+      const response = await post(
+        `/admin/repairs/${issueId}/${action}`,
+        boss.accessToken,
+      ).send({ reason: "Seen" });
+      expect(response.status).toBe(400);
+    }
+  });
+});
+
+describe("the wait", () => {
+  const morning = (day: Day) => timeInCity(day, 10);
+  const setFinished = (id: number, time: Date) =>
+    change("UPDATE site_inspections SET finished_at = :time WHERE id = :id", {
+      id,
+      time,
+    });
+
+  test("counts from the submission, the first finding, or the request", async () => {
+    const { issueId, submissionId } = await addWaitingRepair();
+    await moveBack(issueId, morning(daysAgo(9)), morning(daysAgo(6)));
+    const waiting = async () => (await get("/officer/visits")).body.visits[0];
+
+    expect(await waiting()).toMatchObject({
+      waitingFor: "VISIT",
+      waitingSince: morning(daysAgo(6)).toISOString(),
+    });
+
+    await setFinished(await visitSite(submissionId), morning(daysAgo(4)));
+    await setFinished(await visitSite(submissionId), morning(daysAgo(2)));
+    const since = morning(daysAgo(4)).toISOString();
+    expect(await waiting()).toMatchObject({
+      waitingFor: "DECISION",
+      waitingSince: since,
+      ownVisit: "FINISHED",
+    });
+    const list = await get("/admin/repairs", boss.accessToken);
+    expect(list.body.repairs).toMatchObject([
+      { id: issueId, finding: "REPAIRED", waitingSince: since },
+    ]);
+
+    await decide(issueId, "ask-visit", { reason: "Too dark" });
+    const { waitingFor, waitingSince } = await waiting();
+    expect(waitingFor).toBe("VISIT");
+    expect(dayInCity(new Date(waitingSince))).toBe(today());
+  });
+});
+
 describe("a repair that is not there", () => {
-  test("alerts every active Admin once", async () => {
+  test("is flagged once, and every finding tells the Admins once", async () => {
     const { issueId, submissionId } = await addWaitingRepair();
 
     await visitSite(submissionId, "NOT_REPAIRED");
+    expect(await notified(boss.user)).toEqual(["REPAIR_CHECKED"]);
     await visitSite(submissionId, "NOT_REPAIRED");
 
-    expect(await notified(boss.user)).toEqual(["REPAIR_MISMATCH"]);
-    const { mismatches } = (
-      await get("/admin/repair-mismatches", boss.accessToken)
-    ).body;
-    expect(mismatches).toMatchObject([
-      {
-        issueId,
-        contractor: "Krishna Roadworks",
-        officer: patil.user.fullName,
-        submissionState: "SUBMITTED",
-      },
+    expect(await notified(boss.user)).toEqual([
+      "REPAIR_CHECKED",
+      "REPAIR_CHECKED",
     ]);
-    expect((await get("/admin/repair-mismatches")).status).toBe(403);
-
-    const path = `/officer/issues/${issueId}/flags/${mismatches[0].flagId}`;
+    const mismatches = await query<{ ID: number }>(
+      "SELECT id FROM issue_flags WHERE flag_type = 'REPAIR_MISMATCH'",
+    );
+    expect(mismatches).toHaveLength(1);
+    const path = `/officer/issues/${issueId}/flags/${mismatches[0].ID}`;
     for (const action of ["clear", "confirm"]) {
       const response = await post(`${path}/${action}`).send({ reason: "Ok" });
       expect(response.status).toBe(403);
     }
   });
 
-  test("is not what partly repaired means", async () => {
-    const { submissionId } = await addWaitingRepair();
+  const openMismatches = () =>
+    query(
+      `SELECT id FROM issue_flags
+       WHERE flag_type = 'REPAIR_MISMATCH' AND cleared_at IS NULL`,
+    );
 
-    await visitSite(submissionId, "PARTLY_REPAIRED");
+  test("needs a reason if it is approved later, and that closes the flag", async () => {
+    const { issueId, submissionId } = await addWaitingRepair();
+    await visitSite(submissionId, "NOT_REPAIRED");
+    await visitSite(submissionId, "REPAIRED", {
+      more: { differenceReason: "I was in the wrong street" },
+    });
+    expect(
+      (await adminView(issueId)).body.issue.submissions[0].decision,
+    ).toMatchObject({ needsApprovalReason: true });
 
-    expect(await notified(boss.user)).toEqual([]);
+    expect((await decide(issueId, "approve")).status).toBe(400);
+    expect(await openMismatches()).toHaveLength(1);
+    const reason = "The second visit was at the right place";
+    expect((await decide(issueId, "approve", { reason })).status).toBe(200);
+
+    expect(await openMismatches()).toEqual([]);
+    expect(await audited("FLAG_CLEARED")).toMatchObject([
+      { REASON: "The repair was approved" },
+    ]);
+  });
+
+  test("closes the flag when it is rejected", async () => {
+    const { issueId, submissionId } = await addWaitingRepair();
+    await visitSite(submissionId, "NOT_REPAIRED");
+
+    await decide(issueId, "reject", { reason: "Nothing was done" });
+
+    expect(await openMismatches()).toEqual([]);
+    expect(await audited("FLAG_CLEARED")).toMatchObject([
+      { REASON: "The repair was rejected" },
+    ]);
   });
 });
 
 test("the Officer who assigned the job can be kept from checking it", async () => {
-  const { submissionId } = await addWaitingRepair();
+  const { issueId, submissionId } = await addWaitingRepair();
   app = createApp({
     ...config,
     verification: { ...config.verification, assignerMayVerify: false },
@@ -865,14 +1115,10 @@ test("the Officer who assigned the job can be kept from checking it", async () =
 
   expect((await get("/officer/visits")).body.visits).toEqual([]);
   expect((await sendSitePhoto(submissionId)).status).toBe(403);
-  for (const action of ["approve", "reject"] as const) {
-    const response = await decide(submissionId, action, { reason: "Seen" });
-    expect(response.status).toBe(403);
-  }
 
   const { visits } = (await get("/officer/visits", kale.accessToken)).body;
   expect(visits).toHaveLength(1);
   const token = kale.accessToken;
   await visitSite(submissionId, "REPAIRED", { token });
-  expect((await decide(submissionId, "approve", {}, token)).status).toBe(200);
+  expect((await decide(issueId, "approve")).status).toBe(200);
 });

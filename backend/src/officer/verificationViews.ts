@@ -1,3 +1,4 @@
+import type { Connection } from "oracledb";
 import {
   findIssueAssignments,
   findOpenAssignments,
@@ -20,13 +21,18 @@ import { findIssuesWithWaitingRepair, type Issue } from "../db/issues";
 import { withConnection } from "../db/pool";
 import {
   findIssueVisits,
-  findOwnCurrentVisits,
+  findWaitingVisits,
   type RepairVisit,
 } from "../db/siteInspections";
+import type { User } from "../db/users";
 import { distanceM } from "../domain/geo";
 import { readClock } from "../domain/deadlineClock";
 import { PRIORITIES } from "../domain/priority";
-import { readDecision } from "../domain/repairDecision";
+import {
+  currentVisits,
+  readDecision,
+  readWaiting,
+} from "../domain/repairDecision";
 import { issueSummary } from "../issues/views";
 import { loadCalendar } from "./assignments";
 import { hiddenFrom, hiddenView, photoUrls } from "./hiddenRepairs";
@@ -34,76 +40,98 @@ import { mayVerify } from "./verification";
 
 type Settings = Pick<Config, "deadlines" | "priority" | "verification">;
 
+async function findWaitingRepairs(connection: Connection, settings: Settings) {
+  const issues = await findIssuesWithWaitingRepair(connection);
+  const jobs = await findOpenAssignments(
+    connection,
+    issues.map(({ id }) => id),
+  );
+  const calendar = await loadCalendar(connection, settings.deadlines);
+  const submissions = await findWaitingSubmissions(connection);
+  const allVisits = await findWaitingVisits(connection);
+  return submissions
+    .flatMap((submission) => {
+      const issue = issues.find(({ id }) => id === submission.issueId);
+      const job = jobs.get(submission.issueId);
+      if (!issue || !job) {
+        return [];
+      }
+      const visits = allVisits.filter(
+        (visit) => visit.submissionId === submission.id,
+      );
+      const { deadline, isPaused, isOverdue, remainingDays } = readClock(
+        job.events,
+        new Date(),
+        issue.priority!,
+        calendar,
+      );
+      const view = {
+        ...issueSummary(issue),
+        priority: issue.priority!,
+        priorityName: settings.priority.names[issue.priority!],
+        deadline,
+        isPaused,
+        isOverdue,
+        remainingDays,
+        submissionId: submission.id,
+        submittedAt: submission.sentAt,
+        ...readWaiting(submission.sentAt, visits),
+      };
+      return [{ job, visits, view }];
+    })
+    .sort(
+      ({ view: a }, { view: b }) =>
+        PRIORITIES.indexOf(b.priority) - PRIORITIES.indexOf(a.priority) ||
+        a.deadline.localeCompare(b.deadline) ||
+        a.submissionId - b.submissionId,
+    );
+}
+
 // The repairs that wait for a visit or a decision. Nothing here says what the
 // contractor sent, because the Officer may not have been there yet.
 export function visitList(officerId: number, settings: Settings) {
   return withConnection(async (connection) => {
-    const issues = await findIssuesWithWaitingRepair(connection);
-    const jobs = await findOpenAssignments(
-      connection,
-      issues.map(({ id }) => id),
-    );
-    const calendar = await loadCalendar(connection, settings.deadlines);
-    const submissions = new Map(
-      (await findWaitingSubmissions(connection)).map((submission) => [
-        submission.issueId,
-        submission,
-      ]),
-    );
-    const ownVisits = await findOwnCurrentVisits(connection, officerId);
-    return issues
-      .filter(
-        ({ id }) =>
-          submissions.has(id) &&
-          jobs.has(id) &&
-          mayVerify(officerId, jobs.get(id)!, settings),
-      )
-      .map((issue) => {
-        const { deadline, isPaused, isOverdue, remainingDays } = readClock(
-          jobs.get(issue.id)!.events,
-          new Date(),
-          issue.priority!,
-          calendar,
-        );
-        const submission = submissions.get(issue.id)!;
-        return {
-          ...issueSummary(issue),
-          priority: issue.priority!,
-          priorityName: settings.priority.names[issue.priority!],
-          deadline,
-          isPaused,
-          isOverdue,
-          remainingDays,
-          submissionId: submission.id,
-          submittedAt: submission.sentAt,
-          ownVisit: visitState(
-            ownVisits.filter((visit) => visit.submissionId === submission.id),
-          ),
-        };
-      })
-      .sort(
-        (a, b) =>
-          PRIORITIES.indexOf(b.priority) - PRIORITIES.indexOf(a.priority) ||
-          a.deadline.localeCompare(b.deadline) ||
-          a.submissionId - b.submissionId,
-      );
+    const repairs = await findWaitingRepairs(connection, settings);
+    return repairs
+      .filter(({ job }) => mayVerify(officerId, job, settings))
+      .map(({ view, visits }) => ({
+        ...view,
+        ownVisit: visitState(
+          visits.filter((visit) => visit.officerId === officerId),
+          visits,
+        ),
+      }));
   });
 }
 
-function visitState(own: RepairVisit[]): "NONE" | "STARTED" | "FINISHED" {
+// The repairs that wait for the decision of an Admin.
+export function decisionList(settings: Settings) {
+  return withConnection(async (connection) => {
+    const repairs = await findWaitingRepairs(connection, settings);
+    return repairs
+      .filter(({ view }) => view.waitingFor === "DECISION")
+      .map(({ view, visits }) => ({
+        ...view,
+        finding: readDecision(visits, false).finding,
+      }));
+  });
+}
+
+function visitState(
+  own: RepairVisit[],
+  all: RepairVisit[],
+): "NONE" | "STARTED" | "FINISHED" {
   if (own.some((visit) => !visit.finishedAt)) {
     return "STARTED";
   }
-  return own.length > 0 ? "FINISHED" : "NONE";
+  const current = currentVisits(all);
+  return own.some((visit) => current.includes(visit)) ? "FINISHED" : "NONE";
 }
 
-// Every attempt to repair an issue, with the visits and the decision. Returns
-// undefined if nothing was submitted.
-export function repairsView(
-  issue: Issue,
-  officerId: number,
-  settings: Settings,
-) {
+// Every attempt to repair an issue, with the visits and the decision. An Admin
+// sees all of it. Returns undefined if nothing was submitted.
+export function repairsView(issue: Issue, viewer: User, settings: Settings) {
+  const officerId = viewer.role === "OFFICER" ? viewer.id : undefined;
   return withConnection(async (connection) => {
     const { submissions } = await findEvidence(connection, issue.id);
     if (submissions.length === 0) {
@@ -115,9 +143,16 @@ export function repairsView(
     const calendar = await loadCalendar(connection, settings.deadlines);
     const flags = (await findOpenFlags([issue.id], officerId)).get(issue.id)!;
     const reportPhoto = await findReportPhotoDetails(issue.id);
-    const isHidden = hiddenFrom(officerId, visits);
-    const job = jobs.find(({ id }) => id === submissions.at(-1)!.assignmentId)!;
-    const sitePhoto = photoView(issue);
+    const isHidden =
+      officerId === undefined ? () => false : hiddenFrom(officerId, visits);
+    const last = submissions.at(-1)!;
+    const job = jobs.find(({ id }) => id === last.assignmentId)!;
+    const toPhoto = photoView(
+      issue,
+      officerId === undefined ? "/admin/repairs" : undefined,
+    );
+    const visitsOf = ({ id }: RepairSubmission) =>
+      visits.filter((visit) => visit.submissionId === id);
 
     return {
       ...issueSummary(issue),
@@ -132,26 +167,32 @@ export function repairsView(
       },
       // Flags about one submission are shown with it.
       flags: flags.filter((flag) => flag.submissionId === null),
-      mayVerify: mayVerify(officerId, job, settings),
+      waiting:
+        last.state === "SUBMITTED"
+          ? readWaiting(last.receivedAt, visitsOf(last))
+          : null,
+      mayVerify: officerId !== undefined && mayVerify(officerId, job, settings),
       maxSitePhotos: settings.verification.maxSitePhotos,
       submissions: submissions.map((submission) =>
         isHidden(submission)
           ? hiddenView(submission)
           : {
               ...submissionView(submission, jobs, flags),
-              photos: submission.photos.map(sitePhoto),
-              visits: visits
-                .filter((visit) => visit.submissionId === submission.id)
-                .map((visit) => ({
-                  ...visitView(visit, officerId),
-                  flags: flags.filter((flag) => flag.inspectionId === visit.id),
-                  photos: photos
-                    .filter((photo) => photo.inspectionId === visit.id)
-                    .map(sitePhoto),
-                })),
+              photos: submission.photos.map(toPhoto),
+              visits: visitsOf(submission).map((visit) => ({
+                ...visitView(visit, officerId),
+                flags: flags.filter((flag) => flag.inspectionId === visit.id),
+                photos: photos
+                  .filter((photo) => photo.inspectionId === visit.id)
+                  .map(toPhoto),
+              })),
               decision: readDecision(
-                officerId,
-                visits.filter((visit) => visit.submissionId === submission.id),
+                visitsOf(submission),
+                flags.some(
+                  ({ type, submissionId }) =>
+                    type === "REPAIR_MISMATCH" &&
+                    submissionId === submission.id,
+                ),
               ),
             },
       ),
@@ -176,6 +217,7 @@ function submissionView(
     isLocationMissing: submission.isLocationMissing,
     decidedAt: submission.decidedAt,
     decisionReason: submission.decisionReason,
+    decidedFinding: submission.decidedFinding,
     completedAt: isApproved ? job.completedAt : null,
     isOnTime: isApproved ? job.isOnTime : null,
     // Flags about a visit are shown with the visit.
@@ -186,7 +228,7 @@ function submissionView(
   };
 }
 
-function visitView(visit: RepairVisit, officerId: number) {
+function visitView(visit: RepairVisit, officerId: number | undefined) {
   return {
     id: visit.id,
     officer: visit.officerName,
@@ -198,10 +240,12 @@ function visitView(visit: RepairVisit, officerId: number) {
     isLocationMissing: visit.isLocationMissing,
     startedAt: visit.startedAt,
     finishedAt: visit.finishedAt,
+    revisitAskedAt: visit.revisitAskedAt,
+    revisitReason: visit.revisitReason,
   };
 }
 
-function photoView(issue: Issue) {
+function photoView(issue: Issue, base: string | undefined) {
   return ({
     id,
     capturedAt,
@@ -219,7 +263,7 @@ function photoView(issue: Issue) {
     longitude,
     accuracyM,
     distanceM: distanceTo(issue, { latitude, longitude }),
-    ...photoUrls(issue.id, id),
+    ...photoUrls(issue.id, id, base),
   });
 }
 

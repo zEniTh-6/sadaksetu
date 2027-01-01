@@ -3,17 +3,16 @@ import { z } from "zod";
 import { nameField, passwordField, phoneField } from "../auth/accountFields";
 import { createAccount } from "../auth/accounts";
 import { currentUser, requireAuth, requireRole } from "../auth/middleware";
-import type { AuthConfig } from "../config";
+import type { Config } from "../config";
 import { insertAuditEntry } from "../db/auditLog";
-import { findRepairMismatches } from "../db/issueFlags";
 import { withTransaction } from "../db/pool";
 import { revokeUserRefreshTokens } from "../db/refreshTokens";
 import { lockUser, updateUser, type User } from "../db/users";
 import { HttpError } from "../errors";
-import { issueReference } from "../issues/views";
 import { idField, parseInput } from "../validation";
 import { calendarRoutes } from "./calendar";
 import { contractorRoutes } from "./contractors";
+import { repairRoutes, type RepairSettings } from "./repairRoutes";
 
 const accountFields = {
   fullName: nameField,
@@ -35,27 +34,18 @@ const accountChangeBody = z
 
 type AccountChange = z.infer<typeof accountChangeBody>;
 
-export function adminRoutes(auth: AuthConfig): Router {
+export function adminRoutes(
+  config: RepairSettings & Pick<Config, "auth">,
+): Router {
   const router = Router();
-  router.use(requireAuth(auth), requireRole("ADMIN"));
+  router.use(requireAuth(config.auth), requireRole("ADMIN"));
   router.post("/users", createUser);
   router.patch("/users/:id", changeUser);
-  router.get("/repair-mismatches", listRepairMismatches);
+  router.use("/repairs", repairRoutes(config));
   router.use("/contractors", contractorRoutes());
   router.use("/calendar", calendarRoutes());
   return router;
 }
-
-// Repairs that an Officer did not find on site.
-const listRepairMismatches: RequestHandler = async (_req, res) => {
-  const mismatches = await findRepairMismatches();
-  res.json({
-    mismatches: mismatches.map((mismatch) => ({
-      ...mismatch,
-      reference: issueReference(mismatch.issueId),
-    })),
-  });
-};
 
 const createUser: RequestHandler = async (req, res) => {
   const details = parseInput(newAccountBody, req.body);

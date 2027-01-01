@@ -15,7 +15,11 @@ export function hiddenView({ id, state, receivedAt }: RepairSubmission) {
   return { id, state, receivedAt, isHidden: true as const };
 }
 
-export function photoUrls(issueId: number, photoId: number) {
-  const path = `/officer/issues/${issueId}/photos/${photoId}`;
+export function photoUrls(
+  issueId: number,
+  photoId: number,
+  base = "/officer/issues",
+) {
+  const path = `${base}/${issueId}/photos/${photoId}`;
   return { photoUrl: path, thumbnailUrl: `${path}/thumbnail` };
 }
