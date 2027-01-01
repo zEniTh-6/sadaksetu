@@ -1,11 +1,11 @@
-import oracledb, { type Connection } from "oracledb";
+import oracledb, { type BindParameter, type Connection } from "oracledb";
 import type {
   DeadlineEvent,
   DeadlineEventType,
   PauseCause,
 } from "../domain/deadlineClock";
 import type { Day } from "../domain/workingDays";
-import { idList, queryOn } from "./pool";
+import { idList, queryOn, timeBind } from "./pool";
 
 export interface Assignment {
   id: number;
@@ -69,7 +69,7 @@ const SELECT_ASSIGNMENT = `
 async function findAssignments(
   connection: Connection,
   condition: string,
-  binds: Record<string, number | Date>,
+  binds: Record<string, BindParameter | number>,
 ): Promise<Assignment[]> {
   const rows = await queryOn<AssignmentRow>(
     connection,
@@ -189,7 +189,7 @@ export function findStartedJobsAt(
   return findAssignments(
     connection,
     "a.started_at < :time AND (a.ended_at IS NULL OR a.ended_at > :time)",
-    { time },
+    { time: timeBind(time) },
   );
 }
 
@@ -262,7 +262,7 @@ export async function completeAssignment(
      WHERE id = :id`,
     {
       id,
-      completed_at: { val: completedAt, type: oracledb.DB_TYPE_TIMESTAMP_TZ },
+      completed_at: timeBind(completedAt),
       is_on_time: isOnTime ? 1 : 0,
     },
   );

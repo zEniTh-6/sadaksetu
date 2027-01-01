@@ -1,6 +1,6 @@
 import oracledb, { type Connection } from "oracledb";
 import type { Location } from "../domain/geo";
-import { query, queryOn, withConnection } from "./pool";
+import { query, queryOn, timeBind, withConnection } from "./pool";
 import { isHiddenSql } from "./siteInspections";
 
 export interface NewPhoto {
@@ -38,10 +38,6 @@ interface PhotoDetailsRow {
   LATITUDE: number | null;
   LONGITUDE: number | null;
   ACCURACY_M: number | null;
-}
-
-function timeBind(value: Date | undefined) {
-  return { val: value ?? null, type: oracledb.DB_TYPE_TIMESTAMP_TZ };
 }
 
 function numberBind(value: number | undefined) {

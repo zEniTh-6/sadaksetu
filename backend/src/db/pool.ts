@@ -95,3 +95,9 @@ export function idList(ids: number[]): {
     binds: Object.fromEntries(ids.map((id, index) => [`id${index}`, id])),
   };
 }
+
+// The driver stores a plain Date as the local time of the computer, so every
+// time has to be bound with this.
+export function timeBind(value: Date | undefined) {
+  return { val: value ?? null, type: oracledb.DB_TYPE_TIMESTAMP_TZ };
+}

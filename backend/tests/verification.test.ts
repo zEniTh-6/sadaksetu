@@ -6,7 +6,7 @@ import { createApp } from "../src/app";
 import { createAccount } from "../src/auth/accounts";
 import * as notifications from "../src/db/notifications";
 import { insertIssue } from "../src/db/issues";
-import { closePool, query, withTransaction } from "../src/db/pool";
+import { closePool, query, timeBind, withTransaction } from "../src/db/pool";
 import type { User } from "../src/db/users";
 import {
   addWorkingDays,
@@ -90,7 +90,13 @@ const post = (path: string, token = patil.accessToken) =>
   request(app).post(path).auth(token, { type: "bearer" });
 
 function change(sql: string, binds: Record<string, string | number | Date>) {
-  return withTransaction((connection) => connection.execute(sql, binds));
+  const typed = Object.entries(binds).map(([name, value]) => [
+    name,
+    value instanceof Date ? timeBind(value) : value,
+  ]);
+  return withTransaction((connection) =>
+    connection.execute(sql, Object.fromEntries(typed)),
+  );
 }
 
 const workingDay = (count: number, from = today()) =>
