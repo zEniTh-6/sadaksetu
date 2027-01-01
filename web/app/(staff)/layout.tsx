@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { sessionIdleMinutes } from "@/server/config";
 import { SessionProvider } from "@/session/SessionProvider";
+import { UnreadProvider } from "@/session/UnreadProvider";
 
 export default async function StaffLayout({
   children,
@@ -12,7 +13,7 @@ export default async function StaffLayout({
   await connection();
   return (
     <SessionProvider idleMinutes={sessionIdleMinutes()}>
-      {children}
+      <UnreadProvider>{children}</UnreadProvider>
     </SessionProvider>
   );
 }

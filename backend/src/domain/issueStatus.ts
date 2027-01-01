@@ -17,6 +17,7 @@ import {
 import { insertNotification } from "../db/notifications";
 import type { Role, User } from "../db/users";
 import { HttpError } from "../errors";
+import { clearEscalation } from "../issues/systemFlags";
 
 export const ISSUE_STATUSES = [
   "REPORTED",
@@ -201,6 +202,7 @@ async function cancelJob(
     return;
   }
   await endAssignment(connection, job.id, reason);
+  await clearEscalation(connection, job, "The job was cancelled");
   await insertAuditEntry(connection, {
     actor,
     action: "JOB_CANCELLED",

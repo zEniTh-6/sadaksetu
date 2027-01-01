@@ -14,6 +14,7 @@ import {
   Tabs,
   type Tab,
 } from "../../../components";
+import { useUnread } from "../../../inbox/unread";
 import { placeholderReports } from "../../../home/placeholderReports";
 
 type FeedTab = "near" | "ward" | "fixed" | "mine";
@@ -27,6 +28,7 @@ const FEED_TABS: Tab<FeedTab>[] = [
 
 export default function HomeScreen() {
   const router = useRouter();
+  const hasUnread = useUnread() > 0;
   const [tab, setTab] = useState<FeedTab>("near");
 
   function selectTab(key: FeedTab) {
@@ -41,6 +43,7 @@ export default function HomeScreen() {
     <Screen
       header={
         <Header
+          hasUnread={hasUnread}
           onNotifications={() => router.navigate("/inbox")}
           onProfile={() => router.navigate("/profile")}
         />

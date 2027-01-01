@@ -4,7 +4,7 @@ import { findStartedJobsAt, type Assignment } from "../db/assignments";
 import { hasEvidenceOn } from "../db/evidence";
 import { hasMissedProgressFlag } from "../db/issueFlags";
 import { lockIssue } from "../db/issues";
-import { findLastDay, insertDailyJob, isJobKnown } from "../db/jobs";
+import { findLastDay, insertScheduledJob, isJobKnown } from "../db/jobs";
 import { insertNotification } from "../db/notifications";
 import { withTransaction } from "../db/pool";
 import { needsPhotoOn } from "../domain/dailyProgress";
@@ -36,7 +36,12 @@ export async function scheduleProgressChecks(
       const checked = await findLastDay(connection, JOB_TYPE);
       let day = checked === null ? lastDue : nextDay(toDay(checked));
       for (; day <= lastDue; day = nextDay(day)) {
-        await insertDailyJob(connection, JOB_TYPE, toNumber(day), maxAttempts);
+        await insertScheduledJob(
+          connection,
+          JOB_TYPE,
+          toNumber(day),
+          maxAttempts,
+        );
       }
     });
   } catch (error) {

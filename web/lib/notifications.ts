@@ -1,0 +1,173 @@
+import type { ClosureType, IconName, IssueStatus } from "@sadaksetu/tokens";
+import { messages } from "@/messages";
+import { getJson, postJson } from "./api";
+import type { User } from "./user";
+
+export interface LateCounts {
+  overdue: number;
+  visits: number;
+  decisions: number;
+}
+
+export interface Notification {
+  id: number;
+  eventType: string;
+  message: string | null;
+  isRead: boolean;
+  createdAt: string;
+  // Null for a reminder, which is about many reports.
+  issueId: number | null;
+  issue: {
+    reference: string;
+    status: IssueStatus;
+    closureType: ClosureType | null;
+  } | null;
+  lateCounts: LateCounts | null;
+}
+
+export type Show = "all" | "unread";
+
+export interface NotificationPage {
+  notifications: Notification[];
+  page: number;
+  pageSize: number;
+  total: number;
+  unread: number;
+}
+
+export function getNotifications(
+  show: Show,
+  page: number,
+): Promise<NotificationPage> {
+  return getJson(`/me/notifications?show=${show}&page=${page}`);
+}
+
+export async function getUnreadCount(): Promise<number> {
+  return (await getJson<{ unread: number }>("/me/notifications/unread-count"))
+    .unread;
+}
+
+// Both return how many are still unread.
+export async function markRead(id: number): Promise<number> {
+  return (await postJson<{ unread: number }>(`/me/notifications/${id}/read`))
+    .unread;
+}
+
+export async function markAllRead(lastId: number): Promise<number> {
+  return (
+    await postJson<{ unread: number }>("/me/notifications/read", { lastId })
+  ).unread;
+}
+
+interface Entry {
+  icon: IconName;
+  title: string;
+  links: { label: string; href: string }[];
+}
+
+type Page = "job" | "repair";
+type Issue = NonNullable<Notification["issue"]>;
+
+const { inbox } = messages;
+
+const EVENTS: Record<string, { icon: IconName; title: string; page: Page }> = {
+  WORK_STARTED: { icon: "assignment", title: inbox.workStarted, page: "job" },
+  MISSED_PROGRESS: {
+    icon: "camera",
+    title: inbox.missedProgress,
+    page: "job",
+  },
+  DEADLINE_MISSED: {
+    icon: "flag",
+    title: inbox.deadlineMissed,
+    page: "job",
+  },
+  REPAIR_SUBMITTED: {
+    icon: "pinDrop",
+    title: inbox.repairSubmitted,
+    page: "repair",
+  },
+  VISIT_ASKED: { icon: "pinDrop", title: inbox.visitAsked, page: "repair" },
+  VISIT_LATE: { icon: "schedule", title: inbox.visitLate, page: "repair" },
+  REPAIR_CHECKED: {
+    icon: "gavel",
+    title: inbox.findingReady,
+    page: "repair",
+  },
+  DECISION_LATE: {
+    icon: "schedule",
+    title: inbox.decisionLate,
+    page: "repair",
+  },
+  REPAIR_APPROVED: {
+    icon: "checkCircle",
+    title: inbox.repairApproved,
+    page: "repair",
+  },
+  REPAIR_REJECTED: {
+    icon: "error",
+    title: inbox.repairRejected,
+    page: "repair",
+  },
+  REPAIR_UNFINISHED: {
+    icon: "error",
+    title: inbox.repairUnfinished,
+    page: "repair",
+  },
+};
+
+export function describe(
+  { eventType, issueId, issue, lateCounts }: Notification,
+  role: User["role"],
+): Entry {
+  const isAdmin = role === "ADMIN";
+  if (lateCounts) {
+    return {
+      icon: "schedule",
+      title: inbox.reminder,
+      links: reminderLinks(lateCounts, isAdmin),
+    };
+  }
+  const event = EVENTS[eventType];
+  if (!event || !issue || issueId === null) {
+    return { icon: "notifications", title: inbox.other, links: [] };
+  }
+  const { icon, title, page } = event;
+  return { icon, title, links: [pageLink(page, issueId, issue, isAdmin)] };
+}
+
+function pageLink(
+  page: Page,
+  issueId: number,
+  { status, closureType }: Issue,
+  isAdmin: boolean,
+) {
+  if (page === "repair") {
+    const list = isAdmin ? "/repairs" : "/evidence";
+    return { label: inbox.openRepair, href: `${list}/${issueId}` };
+  }
+  if (isAdmin) {
+    return { label: inbox.openOverdue, href: "/overview" };
+  }
+  // The page of a job is only for issues that are still open.
+  return closureType || status === "RESOLVED"
+    ? { label: inbox.openReport, href: `/review/${issueId}` }
+    : { label: inbox.openJob, href: `/assign/${issueId}` };
+}
+
+function reminderLinks(
+  { overdue, visits, decisions }: LateCounts,
+  isAdmin: boolean,
+) {
+  return [
+    {
+      count: overdue,
+      label: inbox.overdue(overdue),
+      href: isAdmin ? "/overview" : "/assign",
+    },
+    { count: visits, label: inbox.visits(visits), href: "/evidence" },
+    { count: decisions, label: inbox.decisions(decisions), href: "/repairs" },
+  ]
+    .filter(({ count }) => count > 0)
+    .map(({ label, href }) => ({ label, href }));
+}

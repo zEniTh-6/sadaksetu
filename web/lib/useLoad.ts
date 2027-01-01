@@ -16,18 +16,32 @@ export function useLoad<T>(load: () => Promise<T>) {
     let isCurrent = true;
     load().then(
       (data) => isCurrent && setResult({ load, data }),
-      (error) => isCurrent && setResult({ load, error: errorMessage(error) }),
+      (error) =>
+        isCurrent &&
+        setResult((before) =>
+          before?.load === load && before.data !== undefined
+            ? before
+            : { load, error: errorMessage(error) },
+        ),
     );
     return () => {
       isCurrent = false;
     };
   }, [load, attempt]);
 
+  // Keeps what is on the page until the new data is there.
+  const refresh = useCallback(() => setAttempt((value) => value + 1), []);
   const reload = useCallback(() => {
     setResult(undefined);
-    setAttempt((value) => value + 1);
-  }, []);
+    refresh();
+  }, [refresh]);
   const setData = useCallback((data: T) => setResult({ load, data }), [load]);
   const current = result?.load === load ? result : undefined;
-  return { data: current?.data, error: current?.error, reload, setData };
+  return {
+    data: current?.data,
+    error: current?.error,
+    reload,
+    refresh,
+    setData,
+  };
 }

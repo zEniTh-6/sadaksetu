@@ -10,7 +10,8 @@ export type SystemFlag =
   | "PHOTO_REUSED"
   | "SUSPICIOUS"
   | "MISSED_PROGRESS"
-  | "REPAIR_MISMATCH";
+  | "REPAIR_MISMATCH"
+  | "ESCALATED";
 
 export interface FlagSubject {
   relatedIssueId?: number;
@@ -276,6 +277,34 @@ export async function clearFlagBySystem(
      WHERE id = :id`,
     { id: flagId, reason },
   );
+}
+
+// The time of the alert for each job that is escalated now.
+export async function findEscalations(
+  connection: Connection,
+): Promise<Map<number, Date>> {
+  const rows = await queryOn<{ ASSIGNMENT_ID: number; CREATED_AT: Date }>(
+    connection,
+    `SELECT assignment_id, created_at FROM issue_flags
+     WHERE flag_type = 'ESCALATED' AND cleared_at IS NULL
+       AND assignment_id IS NOT NULL`,
+    {},
+  );
+  return new Map(rows.map((row) => [row.ASSIGNMENT_ID, row.CREATED_AT]));
+}
+
+export async function findOpenEscalation(
+  connection: Connection,
+  assignmentId: number,
+): Promise<number | undefined> {
+  const [row] = await queryOn<{ ID: number }>(
+    connection,
+    `SELECT id FROM issue_flags
+     WHERE assignment_id = :assignment_id AND flag_type = 'ESCALATED'
+       AND cleared_at IS NULL`,
+    { assignment_id: assignmentId },
+  );
+  return row?.ID;
 }
 
 export async function findOpenRepairMismatch(

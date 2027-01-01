@@ -94,6 +94,15 @@ describe("the /api pass-through", () => {
     );
   });
 
+  test.each(["/me/notifications", "/admin/overdue-jobs"])(
+    "sends %s to the backend",
+    async (path) => {
+      backend.mockResolvedValue(Response.json({}));
+      await pass(GET, path, { method: "GET" });
+      expect(backend.mock.calls[0][0]).toBe(`http://backend.test:3000${path}`);
+    },
+  );
+
   test("always stays on API_URL", async () => {
     backend.mockImplementation(async () => Response.json({}));
 

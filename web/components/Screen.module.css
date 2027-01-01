@@ -109,6 +109,43 @@
   gap: var(--space-md);
 }
 
+.side {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.bell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  color: var(--color-text-dark);
+}
+
+.bell[aria-current="page"] {
+  background: var(--color-green-soft);
+}
+
+.unread {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 20px;
+  padding: 0 var(--space-xxs);
+  background: var(--color-gold);
+  border-radius: var(--radius-full);
+  color: var(--color-text-on-gold);
+  font: var(--text-pill);
+  text-align: center;
+}
+
 .back {
   display: inline-flex;
   align-items: center;

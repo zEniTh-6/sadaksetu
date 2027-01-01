@@ -257,7 +257,7 @@ If the issue is assigned, `job` has the open job as described below. `job.sugges
 
 ### GET /officer/assignments
 
-Returns `issues` and `priorityNames`, paginated: ACKNOWLEDGED issues with a priority, and assigned IN_PROGRESS issues. Unassigned issues come first, then by priority, then the oldest. Each has the fields of `GET /issues/mine`, `priority` and `job`, which is `null` or:
+Returns `issues` and `priorityNames`, paginated: ACKNOWLEDGED issues with a priority, and assigned IN_PROGRESS issues. Unassigned issues come first, then jobs past their deadline, then by priority, then the oldest. Each has the fields of `GET /issues/mine`, `priority` and `job`, which is `null` or:
 
 | Field                                     | Meaning                                                   |
 | ----------------------------------------- | --------------------------------------------------------- |
@@ -265,6 +265,7 @@ Returns `issues` and `priorityNames`, paginated: ACKNOWLEDGED issues with a prio
 | `instructions`, `assignedAt`, `startedAt` | `startedAt` is `null` until this contractor starts        |
 | `deadline`                                | A date such as `2027-01-26`, until the end of that day    |
 | `remainingDays`, `isOverdue`, `isPaused`  | Working days after today. They stand still during a pause |
+| `isStartedLate`                           | Work started after the deadline as it is now              |
 | `suggestedDeadline`                       | After a change of the priority, or `null`                 |
 | `events`                                  | Each with `type`, `at`, `deadline` and `reason`           |
 
@@ -344,6 +345,10 @@ Multipart, with the same fields as `POST /contractor/jobs/:issueId/progress` but
 
 Sending the same again changes nothing. Returns 409 for a different finding, and 404 for the visit of another Officer. Every active Admin gets one notification. `NOT_REPAIRED` also raises `REPAIR_MISMATCH`.
 
+### GET /admin/overdue-jobs
+
+Returns `jobs`: the open jobs with the flag `ESCALATED`, earliest deadline first. Each has the fields of `GET /issues/mine`, `priorityName`, `contractor` (the company), `officer` who assigned it (`fullName`, `isActive`), the deadline clock, `startedAt`, `isStartedLate` and `escalatedAt`.
+
 ### GET /admin/repairs
 
 Admin only, as all endpoints below. Returns `repairs`: those that wait for a decision, in the same order and with the same fields as `GET /officer/visits`, but with `finding` instead of `ownVisit`.
@@ -418,9 +423,13 @@ Multipart. Never changes the status. Returns 201, or 200 for a repeated `client_
 
 The same fields, but with one or more `photos` and a `captured_at` for each of them in the same order. Creates a submission that is `SUBMITTED`, pauses the deadline and notifies the Officer. The issue stays IN_PROGRESS.
 
-## GET /me/notifications
+## Notifications
 
-Any role. Returns `notifications`, newest first, paginated:
+For any role, and only the own ones.
+
+### GET /me/notifications
+
+Query: `show` (`all` or `unread`, `all` if empty), `page` and `pageSize`. Returns `notifications`, newest first, with `page`, `pageSize`, `total` and `unread`, the number of unread ones:
 
 ```json
 {
@@ -428,8 +437,33 @@ Any role. Returns `notifications`, newest first, paginated:
   "issueId": 1,
   "eventType": "ISSUE_REJECTED",
   "message": "The photo is not clear enough: Too dark",
-  "createdAt": "2027-01-04T04:45:10.000Z"
+  "isRead": false,
+  "lateCounts": null,
+  "createdAt": "2027-01-04T04:45:10.000Z",
+  "issue": {
+    "reference": "SMKC-000001",
+    "status": "REPORTED",
+    "closureType": "REJECTED",
+    "isOwnReport": true,
+    "isOwnOpenJob": false
+  }
 }
 ```
 
-`eventType` is `ISSUE_ACCEPTED`, `ISSUE_REJECTED`, `ISSUE_DUPLICATE` or `INFO_REQUESTED` for a citizen, and `JOB_ASSIGNED`, `JOB_TAKEN_AWAY`, `JOB_CANCELLED`, `JOB_PRIORITY_CHANGED`, `DEADLINE_CHANGED`, `DEADLINE_PAUSED`, `DEADLINE_RESUMED`, `REPAIR_APPROVED`, `REPAIR_REJECTED` or `REPAIR_UNFINISHED` (sent back to finish) for a contractor, and `REPAIR_SUBMITTED`, `MISSED_PROGRESS` or `VISIT_ASKED` for an Officer. The Officer who made the visit also gets the result of the repair. `REPAIR_CHECKED` goes to the Admins with the finding, `ISSUE_RESOLVED` to the reporter and the supporters, and `WORK_STARTED` to the reporter and the Officer. `message` holds the reason, the question or the instructions, and is `null` if there is none.
+`eventType` is `ISSUE_ACCEPTED`, `ISSUE_REJECTED`, `ISSUE_DUPLICATE` or `INFO_REQUESTED` for a citizen, and `JOB_ASSIGNED`, `JOB_TAKEN_AWAY`, `JOB_CANCELLED`, `JOB_PRIORITY_CHANGED`, `DEADLINE_CHANGED`, `DEADLINE_PAUSED`, `DEADLINE_RESUMED`, `REPAIR_APPROVED`, `REPAIR_REJECTED` or `REPAIR_UNFINISHED` (sent back to finish) for a contractor, and `REPAIR_SUBMITTED`, `MISSED_PROGRESS`, `VISIT_ASKED` or `VISIT_LATE` for an Officer. The Officer who made the visit also gets the result of the repair. `REPAIR_CHECKED` goes to the Admins with the finding, `DECISION_LATE` to the Admins, `DEADLINE_MISSED` to the Officer and the Admins, `ISSUE_RESOLVED` to the reporter and the supporters, and `WORK_STARTED` to the reporter and the Officer. If work started after the deadline, the Admins get `WORK_STARTED` too. `message` holds the reason, the question or the instructions, and is `null` if there is none.
+
+`isOwnOpenJob` tells whether the contractor has this job now. Ended jobs cannot be opened.
+
+A `REMINDER` sums up what is late for an Officer or an Admin. It has `lateCounts` with `overdue`, `visits` and `decisions`, and `issueId` and `issue` are `null`.
+
+### GET /me/notifications/unread-count
+
+Returns `unread`.
+
+### POST /me/notifications/read
+
+Body: `lastId`, the newest notification the person has seen. Marks this one and all older ones as read, so one that arrives in the meantime stays unread. Returns `unread`.
+
+### POST /me/notifications/:id/read
+
+Returns `unread`, and 404 for a notification of someone else.

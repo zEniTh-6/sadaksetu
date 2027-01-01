@@ -9,13 +9,13 @@ export interface Column<Row> {
 
 interface Props<Row> {
   caption: string;
-  // The first column opens the row.
+  // The first column opens the row, if it can be opened.
   columns: Column<Row>[];
   rows: Row[];
   rowKey: (row: Row) => string;
   selectedKey?: string;
   // Opens the row in this page, or on its own page with rowHref.
-  onSelect: (row: Row) => void;
+  onSelect?: (row: Row) => void;
   rowHref?: (row: Row) => string;
 }
 
@@ -48,12 +48,15 @@ export function DataTable<Row>({
               <tr
                 key={key}
                 aria-selected={key === selectedKey}
-                onClick={() => onSelect(row)}
+                className={onSelect && styles.selectable}
+                onClick={() => onSelect?.(row)}
               >
                 {columns.map(({ heading, cell }, index) => (
                   <td key={heading}>
                     {index > 0 ? (
                       cell(row)
+                    ) : !onSelect ? (
+                      <div className={styles.open}>{cell(row)}</div>
                     ) : rowHref ? (
                       <Link
                         href={rowHref(row)}

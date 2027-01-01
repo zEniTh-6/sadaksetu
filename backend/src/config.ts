@@ -55,6 +55,15 @@ const envSchema = z
     MAX_REPAIR_PHOTOS: z.coerce.number().int().min(1).max(10).default(5),
     MAX_SITE_PHOTOS: z.coerce.number().int().min(1).max(10).default(5),
     ASSIGNER_MAY_VERIFY: z.enum(["true", "false"]).default("true"),
+    DEADLINE_CHECK_MINUTES: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(1440)
+      .default(15),
+    VISIT_LIMIT_DAYS: workingDays.default(2),
+    DECISION_LIMIT_DAYS: workingDays.default(2),
+    REMINDER_REPEAT_DAYS: workingDays.default(1),
     FEEDBACK_WINDOW_DAYS: z.coerce.number().int().min(1).max(365).default(14),
     WEEKLY_DAYS_OFF: weekdayList.prefault("SUNDAY"),
     PRIORITY_NAME_HIGH: priorityName.default("High"),
@@ -127,6 +136,15 @@ export interface VerificationConfig {
   feedbackWindowDays: number;
 }
 
+export interface AlertConfig {
+  // How often the worker looks for late jobs, visits and decisions.
+  checkMinutes: number;
+  // In working days, without counting the day a wait began.
+  visitLimitDays: number;
+  decisionLimitDays: number;
+  reminderRepeatDays: number;
+}
+
 export interface Config {
   isProduction: boolean;
   port: number;
@@ -138,6 +156,7 @@ export interface Config {
   deadlines: DeadlineConfig;
   contractor: ContractorConfig;
   verification: VerificationConfig;
+  alerts: AlertConfig;
   db: DbConfig;
 }
 
@@ -220,6 +239,12 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       maxSitePhotos: values.MAX_SITE_PHOTOS,
       assignerMayVerify: values.ASSIGNER_MAY_VERIFY === "true",
       feedbackWindowDays: values.FEEDBACK_WINDOW_DAYS,
+    },
+    alerts: {
+      checkMinutes: values.DEADLINE_CHECK_MINUTES,
+      visitLimitDays: values.VISIT_LIMIT_DAYS,
+      decisionLimitDays: values.DECISION_LIMIT_DAYS,
+      reminderRepeatDays: values.REMINDER_REPEAT_DAYS,
     },
     db: {
       user: values.DB_USER,

@@ -54,6 +54,26 @@ export function currentPause(events: DeadlineEvent[]): Pause | null {
   return since && causes.length > 0 ? { since, causes } : null;
 }
 
+// A deadline lasts until the end of its day.
+export function isPastDeadline(events: DeadlineEvent[], time: Date): boolean {
+  const day = dayInCity(currentPause(events)?.since ?? time);
+  return day > events.at(-1)!.deadline;
+}
+
+// Compared with the deadline as it is now, so that an extension can make up for
+// a late start.
+export function isStartedLate(
+  startedAt: Date | null,
+  events: DeadlineEvent[],
+): boolean {
+  if (!startedAt) {
+    return false;
+  }
+  const pause = currentPause(events.filter((event) => event.at <= startedAt));
+  const day = dayInCity(pause?.since ?? startedAt);
+  return day > events.at(-1)!.deadline;
+}
+
 // The events are in the order in which they happened, the first one is STARTED.
 export function readClock(
   events: DeadlineEvent[],

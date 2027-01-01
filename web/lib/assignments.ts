@@ -30,6 +30,7 @@ export interface Job extends JobSummary {
   isPaused: boolean;
   remainingDays: number;
   isOverdue: boolean;
+  isStartedLate: boolean;
   // The default of a priority that was changed after the deadline was set.
   suggestedDeadline: string | null;
   events: DeadlineEvent[];

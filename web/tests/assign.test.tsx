@@ -43,6 +43,7 @@ function job(changes: Partial<Job> = {}): Job {
     isPaused: false,
     remainingDays: 6,
     isOverdue: false,
+    isStartedLate: false,
     suggestedDeadline: null,
     submissions: [],
     events: [

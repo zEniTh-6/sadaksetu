@@ -1,8 +1,10 @@
 import { loadConfig, readEnv } from "./config";
 import { closePool, openPool } from "./db/pool";
+import { lateWorkAlerts } from "./jobs/lateWorkAlerts";
 import { progressChecks, scheduleProgressChecks } from "./jobs/progressCheck";
 import { reportChecks } from "./jobs/reportChecks";
 import { runJobs } from "./jobs/runJobs";
+import { scheduleEvery } from "./jobs/schedule";
 
 async function main(): Promise<void> {
   const config = loadConfig(readEnv());
@@ -14,17 +16,23 @@ async function main(): Promise<void> {
 
   console.log("Worker started");
   const { progressCheckHour } = config.contractor;
+  const { jobMaxAttempts } = config.reports;
+  const scheduleLateWork = scheduleEvery(
+    config.alerts.checkMinutes,
+    ["CHECK_DEADLINES", "SEND_REMINDERS"],
+    jobMaxAttempts,
+  );
   await runJobs(
     {
       ...reportChecks(config.locationCheck),
       ...progressChecks(progressCheckHour, config.deadlines),
+      ...lateWorkAlerts(config),
     },
-    () =>
-      scheduleProgressChecks(
-        new Date(),
-        progressCheckHour,
-        config.reports.jobMaxAttempts,
-      ),
+    async () => {
+      const now = new Date();
+      await scheduleProgressChecks(now, progressCheckHour, jobMaxAttempts);
+      await scheduleLateWork(now);
+    },
     stop.signal,
   );
   await closePool();

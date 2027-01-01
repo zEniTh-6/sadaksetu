@@ -40,7 +40,10 @@ import { mayVerify } from "./verification";
 
 type Settings = Pick<Config, "deadlines" | "priority" | "verification">;
 
-async function findWaitingRepairs(connection: Connection, settings: Settings) {
+export async function findWaitingRepairs(
+  connection: Connection,
+  settings: Settings,
+) {
   const issues = await findIssuesWithWaitingRepair(connection);
   const jobs = await findOpenAssignments(
     connection,

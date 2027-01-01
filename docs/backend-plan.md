@@ -18,13 +18,14 @@ Each part gets its own migrations. Columns that point to a later table are added
 
 The first slice works from end to end: a citizen reports a pothole in the mobile app, the worker checks the report, an Officer accepts it in the web dashboard, and the citizen sees the new status. `backend/tests/e2e/firstSlice.test.ts` runs through it.
 
-- Part 1 of the backend, except checking a report on site, raising a flag by hand, answers to an information request, undoing a closure, link suggestions, marking notifications as read, reading the audit log, changing a password, and the AI check itself.
+- Part 1 of the backend, except checking a report on site, raising a flag by hand, answers to an information request, undoing a closure, link suggestions, reading the audit log, changing a password, and the AI check itself.
 - Setting a priority, assigning contractors and the deadline clock, from part 2.
 - The work of the contractor: starting a job, daily progress photos, submitting a repair, and the evening check for missing photos.
 - Checking a repair: the visit of an Officer, and the decision of an Admin.
+- Deadline alerts, reminders and the notification lists in both apps, see [Late work](#late-work).
 - Admins manage contractors and the working calendar through the API only. Prompt 16 must add web pages for both, including a calendar page.
-- In the mobile app, the citizen's screens for sign-in, reporting and My reports, the contractor's screens for jobs, progress photos and repair photos, and the Officer's list of visits and visit screen. The Inbox does not show notifications yet, and Admins see a placeholder.
-- In the web dashboard, sign-in, the review queue, the page of a report with all Officer actions, the page to set priorities, the page to assign contractors and change deadlines, the page with the evidence of a repair, and the page where an Admin decides about repairs. Officers have no page for progress photos yet. Nobody sees notifications on the web yet; prompt 14 adds the bell.
+- In the mobile app, the citizen's screens for sign-in, reporting and My reports, the contractor's screens for jobs, progress photos and repair photos, and the Officer's list of visits and visit screen, and an inbox for all three. Admins see a placeholder.
+- In the web dashboard, sign-in, the review queue, the page of a report with all Officer actions, the page to set priorities, the page to assign contractors and change deadlines, the page with the evidence of a repair, the page where an Admin decides about repairs, the list of overdue jobs for Admins, and the notifications behind the bell. Officers have no page for progress photos yet.
 
 Tables, columns and settings below that belong to other features do not exist yet.
 
@@ -313,7 +314,11 @@ notifications
   event_type         VARCHAR2(40)
   message            VARCHAR2(1000 CHAR) null
   read_at            TSTZ null
+  overdue_count      NUMBER(6) null, only for a REMINDER
+  visit_count        NUMBER(6) null, only for a REMINDER
+  decision_count     NUMBER(6) null, only for a REMINDER
   index notifications_user_ix (user_id, created_at)
+  index notifications_issue_ix (issue_id, event_type)
 
 audit_log
   actor_id           NUMBER(12) null -> users
@@ -351,7 +356,7 @@ idempotency_keys
   unique (user_id, client_request_id)
 ```
 
-- `notifications` stores an event type, and the Officer's own words in `message` when there are any. The app shows the text for the event in the user's language and loads the list when it opens and every minute while it is in use. There are no push notifications.
+- `notifications` stores an event type, and the Officer's own words in `message` when there are any. The app shows the text for the event in the user's language and loads the list when it opens, every minute while it is in use, and when the person comes back to it. It stops in the background. There are no push notifications: a notification is only a row that is saved together with the action, so sending it can never fail on its own. The worker writes the alerts about late work.
 - `actor_id` is empty and `actor_role` is `SYSTEM` for actions by the worker. `entity_id` is empty for a burst of failed logins on an unknown number. `evidence_refs` looks like `photo:12,inspection:3`, or `ip:203.0.113.7` for failed logins.
 - The idempotency key is inserted in the same transaction as the new record. The user's row is locked first, so two copies of a request run one after the other, and the second gets the existing record back. The contents of the two requests are not compared.
 
@@ -377,7 +382,7 @@ Any other change returns 409. A role that may never set the target status gets 4
 
 At the moment only the reporter is notified when an issue is accepted, rejected or linked as a duplicate. Starting work notifies the reporter and the assigning Officer. Resolving notifies the reporter, all supporters, the contractor and the Officer who made the visit. An issue can be closed until work starts. Undoing a closure is not built yet either.
 
-An Officer can clear a flag, which closes it, or confirm it, which records that a person looked and agrees. A confirmed flag stays open and can be cleared later. `VALIDATION_PENDING` can be cleared but not confirmed. Only an Admin decides about `ESCALATED` and `DISPUTED`. `REPAIR_MISMATCH` closes with the decision about the repair.
+An Officer can clear a flag, which closes it, or confirm it, which records that a person looked and agrees. A confirmed flag stays open and can be cleared later. `VALIDATION_PENDING` can be cleared but not confirmed. Only an Admin decides about `DISPUTED`. The system raises and clears `ESCALATED`, see [Late work](#late-work). `REPAIR_MISMATCH` closes with the decision about the repair.
 
 Every Officer action writes one audit row. Asking for information also raises `PENDING_REVIEW`, and that is part of the same row.
 
@@ -398,8 +403,12 @@ These actions leave the status alone but are also audited:
 | Submit a repair                                        | Contractor                                | Assigning officer                        |
 | Add a site photo or save a finding                     | Officer                                   | Admins, if the finding is `NOT_REPAIRED` |
 | Reject a repair (reason needed)                        | Officer                                   | Contractor, with the reason              |
-| Raise or clear a flag                                  | Officer, Admin, system or AI (raise only) | Admins, for ESCALATED and DISPUTED       |
-| Deadline or daily photo missed                         | System                                    | Assigning officer                        |
+| Raise or clear a flag                                  | Officer, Admin, system or AI (raise only) | Admins, for DISPUTED                     |
+| Daily photo missed                                     | System                                    | Assigning officer                        |
+| Deadline missed, `ESCALATED` raised                    | System                                    | Assigning officer, Admins                |
+| Start work after the deadline                          | Contractor                                | Assigning officer, Admins                |
+| Repair waits too long for a visit                      | System                                    | Officers who may visit it                |
+| Repair waits too long for a decision                   | System                                    | Admins                                   |
 
 ## 3. Endpoints and permissions
 
@@ -413,7 +422,8 @@ A wrong role gets 403. A record the user may not see gets 404, so that ids revea
 | `POST /auth/refresh`, `POST /auth/logout`                                       | yes   |     |     |     |       | Need the refresh token                                                                         |
 | `GET /me`, `POST /me/password`                                                  |       | yes | yes | yes | yes   | Own account                                                                                    |
 | `GET /me/notifications`                                                         | yes   | yes | yes | yes | yes   | Own notifications                                                                              |
-| `POST /me/notifications/read`                                                   |       | yes | yes | yes | yes   | Own notifications                                                                              |
+| `GET /me/notifications/unread-count`                                            | yes   | yes | yes | yes | yes   | Own notifications                                                                              |
+| `POST /me/notifications/read`, `/:id/read`                                      | yes   | yes | yes | yes | yes   | Own notifications                                                                              |
 | `POST /issues`                                                                  | yes   | yes |     |     |       | Multipart with one photo. Rate-limited.                                                        |
 | `GET /issues/mine`                                                              | yes   | yes |     |     |       | Own reports                                                                                    |
 | `GET /issues/nearby`                                                            | yes   | yes |     |     |       | Active issues only, without description or reporter. Staff access comes with the review queue. |
@@ -436,7 +446,7 @@ A wrong role gets 403. A record the user may not see gets 404, so that ids revea
 | `GET /officer/issues/:id/priority`                                              | yes   |     |     | yes |       | The same for one issue                                                                         |
 | `POST /officer/issues/:id/priority`                                             | yes   |     |     | yes |       | ACKNOWLEDGED only                                                                              |
 | `POST /issues/:id/flags`                                                        |       |     |     | yes | yes   |                                                                                                |
-| `POST /officer/issues/:id/flags/:flagId/clear`, `.../confirm`                   | yes   |     |     | yes | later | Only Admin decides about ESCALATED and DISPUTED                                                |
+| `POST /officer/issues/:id/flags/:flagId/clear`, `.../confirm`                   | yes   |     |     | yes | later | Not for ESCALATED, DISPUTED and REPAIR_MISMATCH                                                |
 | `GET /officer/assignments`                                                      | yes   |     |     | yes |       | Issues with a priority, to assign or already assigned                                          |
 | `GET /officer/contractors`                                                      | yes   |     |     | yes |       | Active contractors with the number of open jobs                                                |
 | `GET /officer/issues/:id/assignment`                                            | yes   |     |     | yes |       | ACKNOWLEDGED or IN_PROGRESS                                                                    |
@@ -452,6 +462,7 @@ A wrong role gets 403. A record the user may not see gets 404, so that ids revea
 | `GET /officer/issues/:id/repairs`                                               | yes   |     |     | yes |       | Hidden parts until the own site photo                                                          |
 | `POST /officer/submissions/:id/photos`                                          | yes   |     |     | yes |       | Submission waiting                                                                             |
 | `POST /officer/visits/:id/finding`                                              | yes   |     |     | yes |       | Own visit, submission waiting                                                                  |
+| `GET /admin/overdue-jobs`                                                       | yes   |     |     |     | yes   | Open jobs with the flag ESCALATED                                                              |
 | `GET /admin/repairs`                                                            | yes   |     |     |     | yes   | Repairs with a finding that wait for a decision                                                |
 | `GET /admin/repairs/:issueId`, `/photos/:photoId`, `/photos/:photoId/thumbnail` | yes   |     |     |     | yes   | Issues with a submitted repair                                                                 |
 | `POST /admin/repairs/:issueId/approve`, `/reject`, `/ask-visit`                 | yes   |     |     |     | yes   | See [Repair verification](#repair-verification)                                                |
@@ -479,24 +490,26 @@ Officers often share office computers, so the dashboard ends a session in three 
 
 - The refresh token is in a cookie with `HttpOnly`, `SameSite=Strict` and, in production, `Secure`. It has no end date, so the browser drops it when it is closed. The access token is only in the memory of the page.
 - A browser that is set to reopen its last tabs can bring the cookie back. The time without activity still counts then, so the login works for the rest of the 30 minutes at most. Turn this browser setting off on shared computers.
-- The dashboard passes requests on to `API_URL` only, and never to an address from the request. Of the `/admin` endpoints it passes on only those below `/admin/repairs`, so a page that needs another one has to add it. It sends the access token and leaves out cookies.
+- The dashboard passes requests on to `API_URL` only, and never to an address from the request. Of the `/admin` endpoints it passes on only `/admin/repairs` and `/admin/overdue-jobs`, so a page that needs another one has to add it. It sends the access token and leaves out cookies.
+- The automatic refresh of the notifications is not activity. It stops when the tab is in the background and when the 30 minutes are over.
 - The web server passes on `X-Forwarded-For`, so with `TRUST_PROXY_HOPS=1` the login limits count the address of the browser. With 0 they count the web server, and all staff share one limit.
 
 ## 4. Background jobs
 
 A separate worker process (`npm run worker`) polls `jobs` every 5 seconds.
 
-| Job type           | Created by                      | What it does                                                                                    | State         |
-| ------------------ | ------------------------------- | ----------------------------------------------------------------------------------------------- | ------------- |
-| `LOCATION_CHECK`   | New report                      | Compares the chosen place with the phone location. Raises `LOCATION_MISMATCH` and `SUSPICIOUS`. | built         |
-| `PHOTO_HASH_CHECK` | New report                      | Raises `PHOTO_REUSED` if an earlier report from any account has exactly the same photo          | built         |
-| `AI_CHECK`         | New report or repair submission | Sends one photo to the AI service, then raises `AI_INVALID` or `AI_UNCERTAIN` if needed         | placeholder   |
-| `FIND_RELATED`     | New report                      | Looks for nearby issues and stores link suggestions                                             | queued, later |
-| `CHECK_DEADLINES`  | Worker, hourly                  | Alerts staff about overdue jobs                                                                 | later         |
-| `CHECK_PROGRESS`   | Worker, every evening           | Raises `MISSED_PROGRESS` for jobs without a photo that day and alerts the Officer               | built         |
-| `DELETE_OLD_ROWS`  | Worker, daily                   | Deletes finished jobs, idempotency keys and expired refresh tokens older than 30 days           | later         |
+| Job type           | Created by                      | What it does                                                                                                       | State         |
+| ------------------ | ------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------- |
+| `LOCATION_CHECK`   | New report                      | Compares the chosen place with the phone location. Raises `LOCATION_MISMATCH` and `SUSPICIOUS`.                    | built         |
+| `PHOTO_HASH_CHECK` | New report                      | Raises `PHOTO_REUSED` if an earlier report from any account has exactly the same photo                             | built         |
+| `AI_CHECK`         | New report or repair submission | Sends one photo to the AI service, then raises `AI_INVALID` or `AI_UNCERTAIN` if needed                            | placeholder   |
+| `FIND_RELATED`     | New report                      | Looks for nearby issues and stores link suggestions                                                                | queued, later |
+| `CHECK_DEADLINES`  | Worker, every 15 minutes        | Raises `ESCALATED` for jobs past their deadline, and alerts staff about these and about repairs that wait too long | built         |
+| `SEND_REMINDERS`   | Worker, every 15 minutes        | Sends each person at most one summary of late work per working day                                                 | built         |
+| `CHECK_PROGRESS`   | Worker, every evening           | Raises `MISSED_PROGRESS` for jobs without a photo that day and alerts the Officer                                  | built         |
+| `DELETE_OLD_ROWS`  | Worker, daily                   | Deletes finished jobs, idempotency keys and expired refresh tokens older than 30 days                              | later         |
 
-Scheduled jobs use a `dedupe_key` such as `CHECK_DEADLINES:2027-01-04T10`, so each run is created only once.
+Scheduled jobs use a `dedupe_key` such as `CHECK_PROGRESS:20270104`, so each run is created only once. For the jobs that run every few minutes, the number is the time in minutes since 1970. Runs that were missed while the worker was stopped are not caught up, because the next one finds the same late work.
 
 The worker takes only job types it has a handler for, so the others stay queued. For the photo jobs, `entity_id` is the photo id.
 
@@ -650,7 +663,7 @@ The latest finding counts. Each action names the finding that the page showed. I
 
 **When an approval needs a reason.** A site photo taken far away gets `LOCATION_MISMATCH`, and a missing location is recorded. Neither blocks the visit. The approval then needs a reason, and so does an approval while `REPAIR_MISMATCH` is open. The reason is kept in the audit log, and citizens do not see it.
 
-**Waiting time.** Each waiting repair shows since when it waits. For a visit, this is the time of the submission or of the request for another visit. For a decision, it is the first finding after that. Prompt 14 must remind Officers about late visits and Admins about late decisions, with the limits in the config.
+**Waiting time.** Each waiting repair shows since when it waits. For a visit, this is the time of the submission or of the request for another visit. For a decision, it is the first finding after that. [Late work](#late-work) says when staff are reminded.
 
 **Disputes.** Prompt 15 must warn an Admin who opens a dispute about a repair they approved themselves. It only warns and does not block, because SMKC may have one Admin.
 
@@ -659,6 +672,22 @@ The latest finding counts. Each action names the finding that the page showed. I
 **Repair that is not there.** The finding "Not repaired" raises `REPAIR_MISMATCH`, at most once per submission. It blocks nothing. Approving or rejecting the repair closes it, which the audit log records.
 
 **Photos are not public.** Approving does not publish any photo. Repair and site photos stay out of public views until an Officer marks them safe to publish (prompt 17).
+
+### Late work
+
+These alerts are for staff only. They never change the status, the assignment or anything about the contractor, and the contractor is not told.
+
+**Missed deadline.** When the deadline has passed and the clock is running, the worker raises `ESCALATED` once. It alerts the Officer who assigned the job and every active Admin. While the clock is paused there is no alert and no reminder.
+
+- Starting late does not clear the flag. The pages show "Started late, still overdue", and the Officer and the Admins are told once that work has started.
+- The system clears the flag, with a reason in the audit log, when the deadline moves to a later day than today, or when the issue is resolved, reassigned or closed. If the new deadline is missed as well, the flag is raised again with a new alert.
+- If the Officer has been deactivated, the Admins still get the alert. It says that the job needs a new responsible Officer.
+
+**Long waits.** A repair that waits longer than `VISIT_LIMIT_DAYS` for a visit alerts every active Officer who may visit it. One that waits longer than `DECISION_LIMIT_DAYS` for a decision alerts every active Admin. These have their own types, `VISIT_LATE` and `DECISION_LATE`, and no flag, because the contractor is not late. A request for another visit starts a new wait.
+
+The limits are in working days, without the day the wait began. With a limit of 2, a repair sent on Monday is late on Thursday. Days off and holidays are skipped. Restricted periods are not, because a limit on road work does not stop a visit or a decision.
+
+**Reminders.** The first alert about each job or repair is a message of its own. After that, each person gets at most one `REMINDER` per working day with the number of overdue jobs, late visits and late decisions.
 
 ## 6. Settings SMKC may want to change
 
@@ -672,6 +701,10 @@ SMKC has not decided these, so we use the defaults below. All of them are enviro
 | Names of the priorities                          | `PRIORITY_NAME_HIGH`, `_NORMAL`, `_LOW`    | High, Normal and Low. The database and the API always use `HIGH`, `NORMAL` and `LOW`.                                                                                                                                                                                                                          |
 | Lowest priority near a sensitive place           | `SENSITIVE_MIN_PRIORITY`                   | None. An administrator of the server sets it in `backend/.env`.                                                                                                                                                                                                                                                |
 | Feedback window                                  | `FEEDBACK_WINDOW_DAYS`                     | 14 days, SMKC to confirm. The end date is stored when the issue is resolved, so later changes do not affect it.                                                                                                                                                                                                |
+| How long a repair may wait for a visit           | `VISIT_LIMIT_DAYS`                         | 2 working days, SMKC to confirm                                                                                                                                                                                                                                                                                |
+| How long a repair may wait for a decision        | `DECISION_LIMIT_DAYS`                      | 2 working days, SMKC to confirm                                                                                                                                                                                                                                                                                |
+| Working days between two reminders               | `REMINDER_REPEAT_DAYS`                     | 1, SMKC to confirm                                                                                                                                                                                                                                                                                             |
+| How often the worker looks for late work         | `DEADLINE_CHECK_MINUTES`                   | 15 minutes, SMKC to confirm                                                                                                                                                                                                                                                                                    |
 | May the assigning Officer also visit the repair? | `ASSIGNER_MAY_VERIFY`                      | Yes, SMKC to confirm. A small team could otherwise get stuck. The audit log shows when it happens.                                                                                                                                                                                                             |
 | What is public                                   | `PUBLIC_DETAILS_FROM_STATUS`               | `ACKNOWLEDGED`. Before that, other citizens see only the location, status, date and a small photo. After it, also priority, support count, report photo and the repair photos that an Officer marked safe to publish. Never names or descriptions. Not used yet: other citizens can only open the nearby list. |
 
@@ -702,7 +735,7 @@ The rules do not list these, but the code needs a value for them too:
 
 ### Decided by the team
 
-1. **No push notifications for now.** They need Google's and Apple's services, which the rules do not allow. Users see updates in the app's notification list.
+1. **No push notifications for now.** They need Google's and Apple's services, which the rules do not allow. Users see updates in the app's notification list. Push can be added later if SMKC wants it: the worker would send it from the saved notifications, so that a failure never affects the action itself. It would need a table with the phones of each user and permission to use those services.
 2. **ACKNOWLEDGED issues can be closed.** The rules only allowed this for REPORTED issues, which left no exit for an accepted issue that turns out to be a duplicate. This is possible until work starts, also if a contractor is assigned. The job then ends and the contractor is notified.
 3. **An Admin can undo a closure,** with a reason. The rules had no way back from a wrong rejection.
 
@@ -717,7 +750,7 @@ The rules do not list these, but the code needs a value for them too:
 
 8. **"Approved submission" after a reopening.** Read literally, the old approval would allow resolving the issue again without new work. _Decision: the approval must belong to the current `repair_round`._
 9. **On-site verification** is in the introduction but not in the status table. _Decision: see [Repair verification](#repair-verification)._
-10. **`ESCALATED` has no trigger.** _Decision: an Officer raises it by hand. A missed deadline only sends an alert._
+10. **`ESCALATED` has no trigger.** _Decision: the system raises it when a deadline is missed, see [Late work](#late-work)._
 11. **What counts as a dispute.** _Decision: feedback with "not satisfied" raises `DISPUTED`. The Admin reopens the issue or clears the flag with a reason._
 12. **"Override" is not defined.** _Decision: it means clearing a flag, undoing a closure, choosing another priority than suggested, or changing a priority that was already set._
 13. **One account per contractor company** means the audit log shows which company acted, not which person. _Decision: accepted._
