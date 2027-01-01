@@ -1,5 +1,9 @@
 import oracledb, { type Connection } from "oracledb";
-import type { DeadlineEvent, DeadlineEventType } from "../domain/deadlineClock";
+import type {
+  DeadlineEvent,
+  DeadlineEventType,
+  PauseCause,
+} from "../domain/deadlineClock";
 import type { Day } from "../domain/workingDays";
 import { idList, queryOn } from "./pool";
 
@@ -12,6 +16,7 @@ export interface Assignment {
     contactPhone: string | null;
     userId: number;
   };
+  assignedBy: number;
   instructions: string | null;
   defaultDeadline: Day;
   assignedAt: Date;
@@ -28,6 +33,7 @@ interface AssignmentRow {
   COMPANY_NAME: string;
   CONTACT_PHONE: string | null;
   USER_ID: number;
+  ASSIGNED_BY: number;
   INSTRUCTIONS: string | null;
   DEFAULT_DEADLINE: Day;
   CREATED_AT: Date;
@@ -41,12 +47,13 @@ interface EventRow {
   EVENT_TYPE: DeadlineEventType;
   DEADLINE: Day;
   REASON: string | null;
+  PAUSE_CAUSE: PauseCause | null;
   CREATED_AT: Date;
 }
 
 const SELECT_ASSIGNMENT = `
   SELECT a.id, a.issue_id, a.contractor_id, c.company_name, c.contact_phone,
-         u.id AS user_id, a.instructions,
+         u.id AS user_id, a.assigned_by, a.instructions,
          TO_CHAR(a.default_deadline_on, 'YYYY-MM-DD') AS default_deadline,
          a.created_at, a.started_at, a.ended_at, a.end_reason
   FROM assignments a
@@ -56,7 +63,7 @@ const SELECT_ASSIGNMENT = `
 async function findAssignments(
   connection: Connection,
   condition: string,
-  binds: Record<string, number>,
+  binds: Record<string, number | Date>,
 ): Promise<Assignment[]> {
   const rows = await queryOn<AssignmentRow>(
     connection,
@@ -76,6 +83,7 @@ async function findAssignments(
       contactPhone: row.CONTACT_PHONE,
       userId: row.USER_ID,
     },
+    assignedBy: row.ASSIGNED_BY,
     instructions: row.INSTRUCTIONS,
     defaultDeadline: row.DEFAULT_DEADLINE,
     assignedAt: row.CREATED_AT,
@@ -97,7 +105,8 @@ async function findDeadlineEvents(
     const rows = await queryOn<EventRow>(
       connection,
       `SELECT assignment_id, event_type,
-              TO_CHAR(deadline_on, 'YYYY-MM-DD') AS deadline, reason, created_at
+              TO_CHAR(deadline_on, 'YYYY-MM-DD') AS deadline, reason,
+              pause_cause, created_at
        FROM deadline_events WHERE assignment_id IN (${ids.sql})
        ORDER BY created_at, id`,
       ids.binds,
@@ -108,6 +117,7 @@ async function findDeadlineEvents(
         at: row.CREATED_AT,
         deadline: row.DEADLINE,
         reason: row.REASON,
+        pauseCause: row.PAUSE_CAUSE,
       };
       const known = events.get(row.ASSIGNMENT_ID);
       if (known) {
@@ -160,6 +170,18 @@ export function findContractorJobs(
     connection,
     "a.contractor_id = :contractor_id AND a.ended_at IS NULL",
     { contractor_id: contractorId },
+  );
+}
+
+// Jobs that a contractor had started and still had at this time.
+export function findStartedJobsAt(
+  connection: Connection,
+  time: Date,
+): Promise<Assignment[]> {
+  return findAssignments(
+    connection,
+    "a.started_at < :time AND (a.ended_at IS NULL OR a.ended_at > :time)",
+    { time },
   );
 }
 
@@ -225,19 +247,21 @@ export async function insertDeadlineEvent(
     type: DeadlineEventType;
     deadline: Day;
     reason?: string;
+    pauseCause?: PauseCause;
     createdBy: number;
   },
 ): Promise<void> {
   await connection.execute(
     `INSERT INTO deadline_events (assignment_id, event_type, deadline_on, reason,
-                                  created_by, created_at)
+                                  pause_cause, created_by, created_at)
      VALUES (:assignment_id, :event_type, TO_DATE(:deadline, 'YYYY-MM-DD'),
-             :reason, :created_by, SYSTIMESTAMP AT TIME ZONE 'UTC')`,
+             :reason, :pause_cause, :created_by, SYSTIMESTAMP AT TIME ZONE 'UTC')`,
     {
       assignment_id: event.assignmentId,
       event_type: event.type,
       deadline: event.deadline,
       reason: event.reason ?? null,
+      pause_cause: event.pauseCause ?? null,
       created_by: event.createdBy,
     },
   );

@@ -60,6 +60,20 @@ export const closurePills: Record<ClosureType, PillStyle> = {
   },
 };
 
+export type Priority = "HIGH" | "NORMAL" | "LOW";
+
+// The names of the levels are settings of the backend, so they are not here.
+export const priorityPills: Record<Priority, Omit<PillStyle, "label">> = {
+  HIGH: {
+    background: "goldPale",
+    border: "goldPaleBorder",
+    text: "textOnGold",
+    icon: "error",
+  },
+  NORMAL: { background: "greenPale", border: "greenPaleBorder", text: "text" },
+  LOW: { background: "surfaceSoft", border: "border", text: "textMuted" },
+};
+
 export type FlagType =
   | "SUSPICIOUS"
   | "PENDING_REVIEW"
@@ -71,7 +85,8 @@ export type FlagType =
   | "AI_INVALID"
   | "AI_UNCERTAIN"
   | "VALIDATION_PENDING"
-  | "OUTSIDE_BOUNDARY";
+  | "OUTSIDE_BOUNDARY"
+  | "MISSED_PROGRESS";
 
 export type FlagTone = "attention" | "waiting";
 
@@ -106,4 +121,5 @@ export const flags: Record<FlagType, { label: string; tone: FlagTone }> = {
   AI_UNCERTAIN: { label: "Photo check unsure", tone: "attention" },
   VALIDATION_PENDING: { label: "Check pending", tone: "waiting" },
   OUTSIDE_BOUNDARY: { label: "Outside city", tone: "attention" },
+  MISSED_PROGRESS: { label: "Daily photo missed", tone: "attention" },
 };

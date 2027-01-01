@@ -53,6 +53,8 @@ export function testConfig(env: NodeJS.ProcessEnv): Config {
     SLA_WORKING_DAYS_NORMAL: "7",
     SLA_WORKING_DAYS_LOW: "15",
     WEEKLY_DAYS_OFF: "SUNDAY",
+    PROGRESS_CHECK_HOUR: "20",
+    MAX_REPAIR_PHOTOS: "3",
   });
 }
 
@@ -71,8 +73,6 @@ export async function deleteTestData(): Promise<void> {
     await connection.execute("DELETE FROM jobs");
     await connection.execute("DELETE FROM idempotency_keys");
     await connection.execute("DELETE FROM notifications");
-    await connection.execute("DELETE FROM deadline_events");
-    await connection.execute("DELETE FROM assignments");
     await connection.execute("DELETE FROM calendar_periods");
     await connection.execute("DELETE FROM priority_decisions");
     await connection.execute("DELETE FROM issue_links");
@@ -81,6 +81,10 @@ export async function deleteTestData(): Promise<void> {
     await connection.execute("DELETE FROM issue_status_history");
     await connection.execute("DELETE FROM issue_flags");
     await connection.execute("DELETE FROM issue_photos");
+    await connection.execute("DELETE FROM progress_updates");
+    await connection.execute("DELETE FROM repair_submissions");
+    await connection.execute("DELETE FROM deadline_events");
+    await connection.execute("DELETE FROM assignments");
     await connection.execute("DELETE FROM issues");
     await connection.execute("DELETE FROM refresh_tokens");
     await connection.execute("UPDATE users SET created_by = NULL");

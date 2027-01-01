@@ -283,6 +283,8 @@ Returns `priorityNames` and `issue`, with the same fields as in the list and:
 | `restrictedPeriods` | Restricted periods that have not ended                                                  |
 | `earlierJobs`       | Jobs that were reassigned, with `endedAt` and `endReason`                               |
 
+`job` and each of the `earlierJobs` also have the `progressUpdates` and `submissions` of the contractor, with `isLocationMissing`. Each photo has `capturedAt`, `deviceTime`, `receivedAt`, `latitude`, `longitude` and `accuracyM`, and is served at `GET /officer/issues/:id/photos/:photoId` and `/thumbnail`. `pausedBy` lists `OFFICER` and `SUBMISSION`. While a repair waits, reassigning, moving the deadline and resuming it give 409.
+
 Returns 404 for an issue that is closed, REPORTED or RESOLVED. The endpoints below return the same.
 
 ### POST /officer/issues/:id/assign
@@ -303,15 +305,48 @@ Body: `reason`.
 
 ## Contractor jobs
 
-Contractor only. Another company's job, or one that was reassigned, gives 404.
+Contractor only. Another company's job, or one that was reassigned or closed, gives 404. No endpoint here can resolve an issue.
 
-### GET /me/assignments
+### GET /contractor/jobs
 
-Returns `assignments`, the open jobs of the own company. Each has `id`, `issueId`, `reference`, `status`, `priority`, `description`, `latitude`, `longitude`, `photoUrl`, and the fields of `job` above without `contractor` and `suggestedDeadline`.
+Returns `jobs`, the open jobs of the own company, earliest deadline first.
 
-### GET /me/assignments/:id and /me/assignments/:id/photo
+| Field                                                                                  | Meaning                                                                                        |
+| -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `issueId`, `reference`, `status`, `description`, `reportedAt`, `latitude`, `longitude` | The issue                                                                                      |
+| `priority`, `priorityName`                                                             | The level and the name to show                                                                 |
+| `photoUrl`, `thumbnailUrl`                                                             | The photo of the report                                                                        |
+| `instructions`, `assignedAt`, `startedAt`                                              | The job. `startedAt` is `null` until this contractor starts.                                   |
+| `deadline`, `remainingDays`, `isPaused`, `pausedBy`, `isOverdue`, `events`             | The deadline clock, see `job` above                                                            |
+| `isMultiDay`, `hasPhotoToday`                                                          | Whether daily photos are expected, and whether one arrived today                               |
+| `progressUpdates`                                                                      | `id`, `workDate`, `note`, `receivedAt` and `photos`, oldest first                              |
+| `submissions`                                                                          | The same, with `state` (`SUBMITTED`, `APPROVED`, `REJECTED`), `decidedAt` and `decisionReason` |
 
-One `assignment` with the same fields, and the photo of the report.
+### GET /contractor/jobs/:issueId
+
+Returns one `job`, and `maxRepairPhotos`. The three endpoints below return the same.
+
+The photos are at `/photo`, `/thumbnail`, `/photos/:photoId` and `/photos/:photoId/thumbnail` below this address.
+
+### POST /contractor/jobs/:issueId/start
+
+No body. The issue becomes IN_PROGRESS. Calling it again changes nothing.
+
+### POST /contractor/jobs/:issueId/progress
+
+Multipart. Never changes the status. Returns 201, or 200 for a repeated `client_request_id`. Returns 409 before the start and while a repair waits.
+
+| Field                                                          | Required | Meaning                  |
+| -------------------------------------------------------------- | -------- | ------------------------ |
+| `photo`                                                        | yes      | JPEG or PNG              |
+| `client_request_id`                                            | yes      | UUID                     |
+| `captured_at`                                                  | yes      | When the photo was taken |
+| `note`                                                         | no       | Up to 1000 characters    |
+| `device_time`, `device_lat`, `device_lng`, `device_accuracy_m` | no       | As in `POST /issues`     |
+
+### POST /contractor/jobs/:issueId/submissions
+
+The same fields, but with one or more `photos` and a `captured_at` for each of them in the same order. Creates a submission that is `SUBMITTED`, pauses the deadline and notifies the Officer. The issue stays IN_PROGRESS.
 
 ## GET /me/notifications
 
@@ -327,4 +362,4 @@ Any role. Returns `notifications`, newest first, paginated:
 }
 ```
 
-`eventType` is `ISSUE_ACCEPTED`, `ISSUE_REJECTED`, `ISSUE_DUPLICATE` or `INFO_REQUESTED` for a citizen, and `JOB_ASSIGNED`, `JOB_TAKEN_AWAY`, `JOB_CANCELLED`, `JOB_PRIORITY_CHANGED`, `DEADLINE_CHANGED`, `DEADLINE_PAUSED` or `DEADLINE_RESUMED` for a contractor. `message` holds the reason, the question or the instructions, and is `null` if there is none.
+`eventType` is `ISSUE_ACCEPTED`, `ISSUE_REJECTED`, `ISSUE_DUPLICATE` or `INFO_REQUESTED` for a citizen, and `JOB_ASSIGNED`, `JOB_TAKEN_AWAY`, `JOB_CANCELLED`, `JOB_PRIORITY_CHANGED`, `DEADLINE_CHANGED`, `DEADLINE_PAUSED` or `DEADLINE_RESUMED` for a contractor, and `REPAIR_SUBMITTED` or `MISSED_PROGRESS` for an Officer. `WORK_STARTED` goes to the reporter and the Officer. `message` holds the reason, the question or the instructions, and is `null` if there is none.

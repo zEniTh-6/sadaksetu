@@ -12,7 +12,10 @@ export type NotificationEvent =
   | "JOB_PRIORITY_CHANGED"
   | "DEADLINE_PAUSED"
   | "DEADLINE_RESUMED"
-  | "DEADLINE_CHANGED";
+  | "DEADLINE_CHANGED"
+  | "WORK_STARTED"
+  | "REPAIR_SUBMITTED"
+  | "MISSED_PROGRESS";
 
 export interface Notification {
   id: number;

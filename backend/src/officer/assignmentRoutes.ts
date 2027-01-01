@@ -1,7 +1,8 @@
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import { currentUser } from "../auth/middleware";
 import type { DeadlineConfig } from "../config";
 import { findContractors } from "../db/contractors";
+import { readEvidencePhoto } from "../db/issuePhotos";
 import {
   countIssuesToAssign,
   findIssue,
@@ -9,6 +10,7 @@ import {
 } from "../db/issues";
 import type { PriorityConfig } from "../domain/priority";
 import { HttpError } from "../errors";
+import { sendImage } from "../issues/sendImage";
 import { idField, pageQuery, parseInput } from "../validation";
 import {
   assignForm,
@@ -59,6 +61,11 @@ export function assignmentRoutes(
   router.get("/issues/:id/assignment", async (req, res) => {
     res.json(await loadAssignment(parseInput(idField, req.params.id)));
   });
+  router.get("/issues/:id/photos/:photoId", sendEvidence("photo"));
+  router.get(
+    "/issues/:id/photos/:photoId/thumbnail",
+    sendEvidence("thumbnail"),
+  );
   router.post("/issues/:id/assign", async (req, res) => {
     const form = parseInput(assignForm, req.body ?? {});
     const id = parseInput(idField, req.params.id);
@@ -98,4 +105,18 @@ export function assignmentRoutes(
     }
     return { issue: await assignmentView(issue, deadlines), priorityNames };
   }
+}
+
+function sendEvidence(size: "photo" | "thumbnail"): RequestHandler {
+  return async (req, res) => {
+    const image = await readEvidencePhoto(
+      parseInput(idField, req.params.id),
+      parseInput(idField, req.params.photoId),
+      size,
+    );
+    if (!image) {
+      throw new HttpError(404, "Not found");
+    }
+    sendImage(res, image.content, image.mimeType);
+  };
 }

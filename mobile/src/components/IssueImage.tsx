@@ -10,7 +10,7 @@ interface Props {
   path: string;
   description: string;
   width?: number;
-  height: number;
+  height: number | "100%";
 }
 
 export function IssueImage({ path, description, width, height }: Props) {

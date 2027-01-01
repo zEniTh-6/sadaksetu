@@ -58,6 +58,7 @@ test("reads the settings from the environment", () => {
       workingDays: { HIGH: 2, NORMAL: 7, LOW: 15 },
       weeklyDaysOff: ["SUNDAY"],
     },
+    contractor: { progressCheckHour: 20, maxRepairPhotos: 5 },
     db: {
       user: "SADAKSETU",
       password: "app-password",

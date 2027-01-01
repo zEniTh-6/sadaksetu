@@ -22,11 +22,11 @@ function numberField(
   );
 }
 
-function required<T extends z.ZodType>(field: T) {
+export function required<T extends z.ZodType>(field: T) {
   return z.preprocess(blankAsMissing, field);
 }
 
-function optional<T extends z.ZodType>(field: T) {
+export function optional<T extends z.ZodType>(field: T) {
   return z.preprocess(blankAsMissing, field.optional());
 }
 
@@ -43,7 +43,7 @@ const accuracy = numberField(0, 999_999, 1, "Enter the accuracy in metres");
 const EARLIEST_TIME = new Date("1970-01-01T00:00:00Z");
 const LATEST_TIME = new Date("2100-01-01T00:00:00Z");
 
-const time = z.iso
+export const time = z.iso
   .datetime({ offset: true, error: "Enter a time like 2027-01-04T10:15:00Z" })
   .transform((value) => new Date(value))
   .refine(
@@ -56,6 +56,26 @@ export const nearbyQuery = z.object({
   lng: required(longitude),
 });
 
+// Where and when the phone took the photo.
+export const phoneFields = {
+  device_lat: optional(latitude),
+  device_lng: optional(longitude),
+  device_accuracy_m: optional(accuracy),
+  device_time: optional(time),
+  client_request_id: required(
+    z.uuid("Send a UUID").transform((value) => value.toLowerCase()),
+  ),
+};
+
+export function hasWholeLocation(form: {
+  device_lat?: number;
+  device_lng?: number;
+}): boolean {
+  return (form.device_lat === undefined) === (form.device_lng === undefined);
+}
+
+export const WHOLE_LOCATION = "Send device_lat and device_lng together";
+
 export const reportForm = z
   .strictObject({
     description: required(
@@ -66,19 +86,9 @@ export const reportForm = z
     ),
     lat: required(latitude),
     lng: required(longitude),
-    device_lat: optional(latitude),
-    device_lng: optional(longitude),
-    device_accuracy_m: optional(accuracy),
     captured_at: optional(time),
-    device_time: optional(time),
-    client_request_id: required(
-      z.uuid("Send a UUID").transform((value) => value.toLowerCase()),
-    ),
+    ...phoneFields,
   })
-  .refine(
-    (form) =>
-      (form.device_lat === undefined) === (form.device_lng === undefined),
-    "Send device_lat and device_lng together",
-  );
+  .refine(hasWholeLocation, WHOLE_LOCATION);
 
 export type ReportForm = z.infer<typeof reportForm>;

@@ -36,6 +36,8 @@ export function showPinScript({ latitude, longitude }: Coordinates): string {
   return `window.showPin(${latitude}, ${longitude}); true;`;
 }
 
+export const FIX_PIN_SCRIPT = "window.fixPin(); true;";
+
 export function showPhoneScript(location: PhoneLocation): string {
   if (location.state !== "found") {
     return "true;";

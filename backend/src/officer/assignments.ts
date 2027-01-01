@@ -18,8 +18,10 @@ import {
 import { withTransaction } from "../db/pool";
 import type { User } from "../db/users";
 import {
-  deadlineAfterPause,
+  currentPause,
+  deadlineAfterResume,
   type DeadlineEventType,
+  type PauseCause,
 } from "../domain/deadlineClock";
 import type { Priority } from "../domain/priority";
 import {
@@ -91,6 +93,7 @@ export async function reassignIssue(
   await withTransaction(async (connection) => {
     const issue = await lockAssignable(connection, issueId);
     const current = await requireOpenAssignment(connection, issueId);
+    refuseWaitingRepair(current);
     if (current.contractor.id === job.contractorId) {
       throw new HttpError(409, "This contractor already has the job.");
     }
@@ -166,6 +169,7 @@ export async function pauseDeadline(
     refusePaused(job, "The deadline is already paused.");
     await saveEvent(connection, officer, job, {
       type: "PAUSED",
+      pauseCause: "OFFICER",
       deadline: currentDeadline(job),
       reason,
     });
@@ -181,19 +185,20 @@ export async function resumeDeadline(
   await withTransaction(async (connection) => {
     const issue = await lockAssignable(connection, issueId);
     const job = await requireOpenAssignment(connection, issueId);
-    const last = job.events.at(-1)!;
-    if (last.type !== "PAUSED") {
+    refuseWaitingRepair(job);
+    if (!currentPause(job.events)) {
       throw new HttpError(409, "The deadline is not paused.");
     }
-    const deadline = deadlineAfterPause(
-      last.deadline,
-      dayInCity(last.at),
-      dayInCity(new Date()),
+    const deadline = deadlineAfterResume(
+      job.events,
+      "OFFICER",
+      new Date(),
       issue.priority!,
       await loadCalendar(connection, config),
     );
     await saveEvent(connection, officer, job, {
       type: "RESUMED",
+      pauseCause: "OFFICER",
       deadline: deadline ?? noWorkingDay(),
       reason,
     });
@@ -237,7 +242,12 @@ async function saveEvent(
   connection: Connection,
   officer: User,
   job: Assignment,
-  event: { type: keyof typeof EVENT_RECORDS; deadline: Day; reason: string },
+  event: {
+    type: keyof typeof EVENT_RECORDS;
+    deadline: Day;
+    reason: string;
+    pauseCause?: PauseCause;
+  },
 ): Promise<void> {
   const { action, notification } = EVENT_RECORDS[event.type];
   await insertDeadlineEvent(connection, {
@@ -263,7 +273,7 @@ async function saveEvent(
   });
 }
 
-function currentDeadline(job: Assignment): Day {
+export function currentDeadline(job: Assignment): Day {
   return job.events.at(-1)!.deadline;
 }
 
@@ -302,8 +312,14 @@ async function requireOpenAssignment(
 }
 
 function refusePaused(job: Assignment, message: string): void {
-  if (job.events.at(-1)!.type === "PAUSED") {
+  if (currentPause(job.events)) {
     throw new HttpError(409, message);
+  }
+}
+
+function refuseWaitingRepair(job: Assignment): void {
+  if (currentPause(job.events)?.causes.includes("SUBMISSION")) {
+    throw new HttpError(409, "A submitted repair is waiting for a decision.");
   }
 }
 

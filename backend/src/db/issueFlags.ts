@@ -1,4 +1,5 @@
 import oracledb, { type Connection } from "oracledb";
+import type { Day } from "../domain/workingDays";
 import { idList, query, queryOn } from "./pool";
 
 export type SystemFlag =
@@ -6,7 +7,16 @@ export type SystemFlag =
   | "OUTSIDE_BOUNDARY"
   | "LOCATION_MISMATCH"
   | "PHOTO_REUSED"
-  | "SUSPICIOUS";
+  | "SUSPICIOUS"
+  | "MISSED_PROGRESS";
+
+export interface FlagSubject {
+  relatedIssueId?: number;
+  assignmentId?: number;
+  progressUpdateId?: number;
+  submissionId?: number;
+  workDate?: Day;
+}
 
 export interface OpenFlag {
   id: number;
@@ -53,28 +63,37 @@ export async function insertSystemFlag(
   issueId: number,
   type: SystemFlag,
   reason: string,
-  relatedIssueId?: number,
+  subject: FlagSubject = {},
 ): Promise<number> {
   const result = await connection.execute<{ id: number[] }>(
     `INSERT INTO issue_flags (issue_id, flag_type, raised_source, reason,
-                              related_issue_id, created_at)
+                              related_issue_id, assignment_id,
+                              progress_update_id, submission_id, work_date,
+                              created_at)
      VALUES (:issue_id, :flag_type, 'SYSTEM', :reason, :related_issue_id,
-             SYSTIMESTAMP AT TIME ZONE 'UTC')
+             :assignment_id, :progress_update_id, :submission_id,
+             TO_DATE(:work_date, 'YYYY-MM-DD'), SYSTIMESTAMP AT TIME ZONE 'UTC')
      RETURNING id INTO :id`,
     {
       issue_id: issueId,
       flag_type: type,
       reason,
-      related_issue_id: {
-        val: relatedIssueId ?? null,
-        type: oracledb.NUMBER,
-      },
+      related_issue_id: numberBind(subject.relatedIssueId),
+      assignment_id: numberBind(subject.assignmentId),
+      progress_update_id: numberBind(subject.progressUpdateId),
+      submission_id: numberBind(subject.submissionId),
+      work_date: { val: subject.workDate ?? null, type: oracledb.STRING },
       id: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
     },
   );
   return result.outBinds!.id[0];
 }
 
+function numberBind(value: number | undefined) {
+  return { val: value ?? null, type: oracledb.NUMBER };
+}
+
+// Flags about a job do not count: each one belongs to its own photo or day.
 export async function hasSystemFlag(
   connection: Connection,
   issueId: number,
@@ -84,7 +103,7 @@ export async function hasSystemFlag(
     connection,
     `SELECT id FROM issue_flags
      WHERE issue_id = :issue_id AND flag_type = :flag_type
-       AND raised_source = 'SYSTEM'`,
+       AND raised_source = 'SYSTEM' AND assignment_id IS NULL`,
     { issue_id: issueId, flag_type: type },
   );
   return rows.length > 0;
@@ -193,5 +212,49 @@ export async function confirmFlag(
          confirmed_at = SYSTIMESTAMP AT TIME ZONE 'UTC'
      WHERE id = :id`,
     { id: flagId, user_id: userId, reason },
+  );
+}
+
+export async function hasMissedProgressFlag(
+  connection: Connection,
+  assignmentId: number,
+  day: Day,
+): Promise<boolean> {
+  const rows = await queryOn(
+    connection,
+    `SELECT id FROM issue_flags
+     WHERE assignment_id = :assignment_id AND flag_type = 'MISSED_PROGRESS'
+       AND work_date = TO_DATE(:day, 'YYYY-MM-DD')`,
+    { assignment_id: assignmentId, day },
+  );
+  return rows.length > 0;
+}
+
+export async function findOpenMissedProgress(
+  connection: Connection,
+  assignmentId: number,
+  day: Day,
+): Promise<number | undefined> {
+  const [row] = await queryOn<{ ID: number }>(
+    connection,
+    `SELECT id FROM issue_flags
+     WHERE assignment_id = :assignment_id AND flag_type = 'MISSED_PROGRESS'
+       AND work_date = TO_DATE(:day, 'YYYY-MM-DD') AND cleared_at IS NULL`,
+    { assignment_id: assignmentId, day },
+  );
+  return row?.ID;
+}
+
+export async function clearFlagBySystem(
+  connection: Connection,
+  flagId: number,
+  reason: string,
+): Promise<void> {
+  await connection.execute(
+    `UPDATE issue_flags
+     SET cleared_source = 'SYSTEM', clear_reason = :reason,
+         cleared_at = SYSTIMESTAMP AT TIME ZONE 'UTC'
+     WHERE id = :id`,
+    { id: flagId, reason },
   );
 }

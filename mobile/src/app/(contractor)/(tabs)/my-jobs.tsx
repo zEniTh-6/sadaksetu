@@ -1,0 +1,99 @@
+import { spacing } from "@sadaksetu/tokens";
+import { useRouter } from "expo-router";
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { messageOf } from "../../../api/client";
+import { findMyJobs } from "../../../api/jobs";
+import {
+  EmptyState,
+  Header,
+  JobRow,
+  Message,
+  Screen,
+  SectionTitle,
+  Tabs,
+  type Tab,
+} from "../../../components";
+import { stageOf, type Stage } from "../../../jobs/job";
+import { useLoad } from "../../../lib/useLoad";
+
+type Filter = "all" | Stage;
+
+const FILTERS: Tab<Filter>[] = [
+  { key: "all", label: "All" },
+  { key: "toStart", label: "To start" },
+  { key: "inProgress", label: "In progress" },
+  { key: "waiting", label: "Waiting for SMKC" },
+];
+
+export default function MyJobsScreen() {
+  const router = useRouter();
+  const [filter, setFilter] = useState<Filter>("all");
+  const { data, error, isLoading, reload } = useLoad(findMyJobs);
+  const isIn = (key: Filter) =>
+    (data ?? []).filter((job) => key === "all" || stageOf(job) === key);
+  const jobs = isIn(filter);
+  return (
+    <Screen
+      header={<Header />}
+      isRefreshing={isLoading && data !== undefined}
+      onRefresh={reload}
+    >
+      <View style={styles.title}>
+        <SectionTitle title="My jobs" note="Earliest deadline first" />
+      </View>
+      {data && data.length > 0 && (
+        <Tabs
+          tabs={FILTERS.map((tab) => ({
+            ...tab,
+            label: `${tab.label} (${isIn(tab.key).length})`,
+          }))}
+          selected={filter}
+          onSelect={setFilter}
+        />
+      )}
+      <View style={styles.content}>
+        {error !== undefined && data && (
+          <Message
+            title="The list could not be updated"
+            message={messageOf(error)}
+          />
+        )}
+        {jobs.map((job) => (
+          <JobRow
+            key={job.issueId}
+            job={job}
+            onPress={() => router.push(`/jobs/${job.issueId}`)}
+          />
+        ))}
+        {data && jobs.length === 0 && (
+          <EmptyState
+            title={data.length === 0 ? "No jobs yet" : "No jobs here"}
+            message="Jobs appear here when an SMKC Officer assigns them to you."
+          />
+        )}
+        {!data && isLoading && (
+          <EmptyState kind="loading" title="Loading your jobs" />
+        )}
+        {!data && !isLoading && (
+          <EmptyState
+            kind="error"
+            title="Your jobs could not be loaded"
+            message={messageOf(error)}
+            actionLabel="Try again"
+            onAction={reload}
+          />
+        )}
+      </View>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  title: { paddingHorizontal: spacing.md },
+  content: {
+    gap: spacing.sm,
+    paddingTop: spacing.xs,
+    paddingHorizontal: spacing.md,
+  },
+});

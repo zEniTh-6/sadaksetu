@@ -2,8 +2,11 @@ import oracledb, { type Connection } from "oracledb";
 import type { Location } from "../domain/geo";
 import { query, queryOn, withConnection } from "./pool";
 
-export interface NewReportPhoto {
+export interface NewPhoto {
   issueId: number;
+  kind: "REPORT" | "PROGRESS" | "REPAIR";
+  progressUpdateId?: number;
+  submissionId?: number;
   uploadedBy: number;
   content: Buffer;
   thumbnail: Buffer;
@@ -17,13 +20,22 @@ export interface NewReportPhoto {
   accuracyM?: number;
 }
 
-export interface ReportPhotoDetails {
+export interface PhotoDetails {
   capturedAt: Date | null;
   deviceTime: Date | null;
   receivedAt: Date;
   latitude: number | null;
   longitude: number | null;
   accuracyM: number | null;
+}
+
+interface PhotoDetailsRow {
+  CAPTURED_AT: Date | null;
+  DEVICE_TIME: Date | null;
+  RECEIVED_AT: Date;
+  LATITUDE: number | null;
+  LONGITUDE: number | null;
+  ACCURACY_M: number | null;
 }
 
 function timeBind(value: Date | undefined) {
@@ -34,22 +46,25 @@ function numberBind(value: number | undefined) {
   return { val: value ?? null, type: oracledb.NUMBER };
 }
 
-export async function insertReportPhoto(
+export async function insertPhoto(
   connection: Connection,
-  photo: NewReportPhoto,
+  photo: NewPhoto,
 ): Promise<number> {
   const result = await connection.execute<{ id: number[] }>(
     `INSERT INTO issue_photos (issue_id, kind, uploaded_by, content, thumbnail,
                                mime_type, size_bytes, sha256, captured_at,
                                device_time, received_at, latitude, longitude,
-                               accuracy_m, created_at)
-     VALUES (:issue_id, 'REPORT', :uploaded_by, :content, :thumbnail,
+                               accuracy_m, progress_update_id, submission_id,
+                               created_at)
+     VALUES (:issue_id, :kind, :uploaded_by, :content, :thumbnail,
              :mime_type, :size_bytes, :sha256, :captured_at,
              :device_time, :received_at, :latitude, :longitude,
-             :accuracy_m, SYSTIMESTAMP AT TIME ZONE 'UTC')
+             :accuracy_m, :progress_update_id, :submission_id,
+             SYSTIMESTAMP AT TIME ZONE 'UTC')
      RETURNING id INTO :id`,
     {
       issue_id: photo.issueId,
+      kind: photo.kind,
       uploaded_by: photo.uploadedBy,
       content: { val: photo.content, type: oracledb.DB_TYPE_BLOB },
       thumbnail: { val: photo.thumbnail, type: oracledb.DB_TYPE_BLOB },
@@ -62,6 +77,8 @@ export async function insertReportPhoto(
       latitude: numberBind(photo.latitude),
       longitude: numberBind(photo.longitude),
       accuracy_m: numberBind(photo.accuracyM),
+      progress_update_id: numberBind(photo.progressUpdateId),
+      submission_id: numberBind(photo.submissionId),
       id: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
     },
   );
@@ -70,29 +87,24 @@ export async function insertReportPhoto(
 
 export async function findReportPhotoDetails(
   issueId: number,
-): Promise<ReportPhotoDetails | undefined> {
-  const [row] = await query<{
-    CAPTURED_AT: Date | null;
-    DEVICE_TIME: Date | null;
-    RECEIVED_AT: Date;
-    LATITUDE: number | null;
-    LONGITUDE: number | null;
-    ACCURACY_M: number | null;
-  }>(
+): Promise<PhotoDetails | undefined> {
+  const [row] = await query<PhotoDetailsRow>(
     `SELECT captured_at, device_time, received_at, latitude, longitude, accuracy_m
      FROM issue_photos WHERE issue_id = :issue_id AND kind = 'REPORT'`,
     { issue_id: issueId },
   );
-  return (
-    row && {
-      capturedAt: row.CAPTURED_AT,
-      deviceTime: row.DEVICE_TIME,
-      receivedAt: row.RECEIVED_AT,
-      latitude: row.LATITUDE,
-      longitude: row.LONGITUDE,
-      accuracyM: row.ACCURACY_M,
-    }
-  );
+  return row && toDetails(row);
+}
+
+function toDetails(row: PhotoDetailsRow): PhotoDetails {
+  return {
+    capturedAt: row.CAPTURED_AT,
+    deviceTime: row.DEVICE_TIME,
+    receivedAt: row.RECEIVED_AT,
+    latitude: row.LATITUDE,
+    longitude: row.LONGITUDE,
+    accuracyM: row.ACCURACY_M,
+  };
 }
 
 export interface PhotoToCheck {
@@ -166,7 +178,7 @@ export async function readReportPhoto(
   const row = await readBlob<[Buffer, string]>(
     `SELECT content, mime_type FROM issue_photos
      WHERE issue_id = :issue_id AND kind = 'REPORT'`,
-    issueId,
+    { issue_id: issueId },
   );
   return row && { content: row[0], mimeType: row[1] };
 }
@@ -177,26 +189,81 @@ export async function readReportThumbnail(
   const row = await readBlob<[Buffer]>(
     `SELECT thumbnail FROM issue_photos
      WHERE issue_id = :issue_id AND kind = 'REPORT'`,
-    issueId,
+    { issue_id: issueId },
   );
   return row?.[0];
 }
 
+export interface EvidencePhoto extends PhotoDetails {
+  id: number;
+  progressUpdateId: number | null;
+  submissionId: number | null;
+}
+
+// The progress and repair photos of an issue, in the order they were sent.
+export async function findEvidencePhotos(
+  connection: Connection,
+  issueId: number,
+): Promise<EvidencePhoto[]> {
+  const rows = await queryOn<
+    PhotoDetailsRow & {
+      ID: number;
+      PROGRESS_UPDATE_ID: number | null;
+      SUBMISSION_ID: number | null;
+    }
+  >(
+    connection,
+    `SELECT id, progress_update_id, submission_id, captured_at, device_time,
+            received_at, latitude, longitude, accuracy_m
+     FROM issue_photos
+     WHERE issue_id = :issue_id AND kind IN ('PROGRESS', 'REPAIR')
+     ORDER BY id`,
+    { issue_id: issueId },
+  );
+  return rows.map((row) => ({
+    id: row.ID,
+    progressUpdateId: row.PROGRESS_UPDATE_ID,
+    submissionId: row.SUBMISSION_ID,
+    ...toDetails(row),
+  }));
+}
+
+// With an assignment id, only the photos of that job are found.
+export async function readEvidencePhoto(
+  issueId: number,
+  photoId: number,
+  size: "photo" | "thumbnail",
+  assignmentId?: number,
+): Promise<{ content: Buffer; mimeType: string } | undefined> {
+  const row = await readBlob<[Buffer, string]>(
+    `SELECT ${size === "photo" ? "p.content, p.mime_type" : "p.thumbnail, 'image/jpeg'"}
+     FROM issue_photos p
+     LEFT JOIN progress_updates u ON u.id = p.progress_update_id
+     LEFT JOIN repair_submissions s ON s.id = p.submission_id
+     WHERE p.id = :photo_id AND p.issue_id = :issue_id
+       AND p.kind IN ('PROGRESS', 'REPAIR')
+       AND (:assignment_id IS NULL
+         OR u.assignment_id = :assignment_id OR s.assignment_id = :assignment_id)`,
+    {
+      photo_id: photoId,
+      issue_id: issueId,
+      assignment_id: assignmentId ?? null,
+    },
+  );
+  return row && { content: row[0], mimeType: row[1] };
+}
+
 async function readBlob<Row>(
   sql: string,
-  issueId: number,
+  binds: Record<string, number | null>,
 ): Promise<Row | undefined> {
   return withConnection(async (connection) => {
-    const result = await connection.execute<Row>(
-      sql,
-      { issue_id: issueId },
-      {
-        fetchTypeHandler: ({ dbType }) =>
-          dbType === oracledb.DB_TYPE_BLOB
-            ? { type: oracledb.BUFFER }
-            : undefined,
-      },
-    );
+    const result = await connection.execute<Row>(sql, binds, {
+      fetchTypeHandler: ({ dbType }) =>
+        dbType === oracledb.DB_TYPE_BLOB
+          ? { type: oracledb.BUFFER }
+          : undefined,
+    });
     return result.rows?.[0];
   });
 }

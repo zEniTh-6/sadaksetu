@@ -367,6 +367,7 @@ describe("several workers", () => {
             return "ok";
           },
         },
+        async () => undefined,
         stop.signal,
         10,
       );
@@ -456,7 +457,7 @@ describe("several workers", () => {
       },
     });
 
-    await runJobs(broken, stop.signal, 10);
+    await runJobs(broken, async () => undefined, stop.signal, 10);
 
     expect(errorLog).toHaveBeenCalledTimes(1);
     expect(await jobRows()).toMatchObject([{ STATE: "DONE" }]);

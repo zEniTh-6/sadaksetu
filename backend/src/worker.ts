@@ -1,5 +1,6 @@
 import { loadConfig, readEnv } from "./config";
 import { closePool, openPool } from "./db/pool";
+import { progressChecks, scheduleProgressChecks } from "./jobs/progressCheck";
 import { reportChecks } from "./jobs/reportChecks";
 import { runJobs } from "./jobs/runJobs";
 
@@ -12,7 +13,20 @@ async function main(): Promise<void> {
   process.on("SIGTERM", () => stop.abort());
 
   console.log("Worker started");
-  await runJobs(reportChecks(config.locationCheck), stop.signal);
+  const { progressCheckHour } = config.contractor;
+  await runJobs(
+    {
+      ...reportChecks(config.locationCheck),
+      ...progressChecks(progressCheckHour, config.deadlines),
+    },
+    () =>
+      scheduleProgressChecks(
+        new Date(),
+        progressCheckHour,
+        config.reports.jobMaxAttempts,
+      ),
+    stop.signal,
+  );
   await closePool();
   console.log("Worker stopped");
 }

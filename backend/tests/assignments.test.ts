@@ -178,9 +178,9 @@ async function tokenOf(user: User) {
 }
 
 async function ownJobs(user: User) {
-  const response = await get("/me/assignments", await tokenOf(user));
+  const response = await get("/contractor/jobs", await tokenOf(user));
   expect(response.status).toBe(200);
-  return response.body.assignments;
+  return response.body.jobs;
 }
 
 function count(table: string) {
@@ -198,7 +198,7 @@ function moveEvents(days: number, deadline: Day) {
   );
 }
 
-test("only officers may assign, only contractors have jobs", async () => {
+test("only officers may assign", async () => {
   const id = await addIssue();
   const supervisor = await createAndLogin(app, admin);
   const tokens = [
@@ -222,9 +222,6 @@ test("only officers may assign, only contractors have jobs", async () => {
       const call = request(app)[method](path);
       expect((await call.auth(as, { type: "bearer" })).status).toBe(403);
     }
-  }
-  for (const as of [token, supervisor.accessToken, await tokenOf(asha)]) {
-    expect((await get("/me/assignments", as)).status).toBe(403);
   }
 });
 
@@ -744,52 +741,4 @@ test("the list has unassigned issues first, then by priority", async () => {
   expect(second.issues).toMatchObject([
     { id: assigned, job: { contractor: { companyName: "Krishna Roadworks" } } },
   ]);
-});
-
-describe("a contractor", () => {
-  test("sees only the jobs of the own company", async () => {
-    const first = await addIssue();
-    const second = await addIssue();
-    await assign(first, krishna, { instructions: "Use hot mix" });
-    await assign(second, warana);
-
-    const [job, ...others] = await ownJobs(krishna);
-    const [otherJob] = await ownJobs(warana);
-
-    expect(others).toEqual([]);
-    expect(job).toMatchObject({
-      issueId: first,
-      priority: "NORMAL",
-      instructions: "Use hot mix",
-      deadline: workingDay(7),
-    });
-    expect(otherJob.issueId).toBe(second);
-    const as = await tokenOf(krishna);
-    expect(
-      (await get(`/me/assignments/${job.id}`, as)).body.assignment,
-    ).toEqual(job);
-    for (const path of [otherJob.id, `${otherJob.id}/photo`, 999999]) {
-      expect((await get(`/me/assignments/${path}`, as)).status).toBe(404);
-    }
-  });
-
-  test("sees nothing about the citizens", async () => {
-    await assign(await addIssue(), krishna);
-
-    const text = JSON.stringify(await ownJobs(krishna));
-
-    expect(text).not.toMatch(/reporter|support|Asha/i);
-    expect(text).not.toContain(citizen.phone);
-  });
-
-  test("loses the job when it is reassigned", async () => {
-    const id = await addIssue();
-    await assign(id, krishna);
-    const [job] = await ownJobs(krishna);
-    const as = await tokenOf(krishna);
-    await reassign(id, warana);
-
-    expect(await ownJobs(krishna)).toEqual([]);
-    expect((await get(`/me/assignments/${job.id}`, as)).status).toBe(404);
-  });
 });

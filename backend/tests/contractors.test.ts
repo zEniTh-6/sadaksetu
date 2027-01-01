@@ -149,7 +149,9 @@ describe("contractors", () => {
     const { contractor } = (await send("post", "/contractors", krishna)).body;
     const { accessToken } = await login(app, krishna.phone);
     const jobs = () =>
-      request(app).get("/me/assignments").auth(accessToken, { type: "bearer" });
+      request(app)
+        .get("/contractor/jobs")
+        .auth(accessToken, { type: "bearer" });
     expect((await jobs()).status).toBe(200);
 
     const path = `/contractors/${contractor.id}`;

@@ -25,6 +25,7 @@ export interface TimelineStep {
   state: "done" | "current" | "upcoming" | "closed";
   at?: string;
   text?: string;
+  photos?: { path: string; description: string }[];
 }
 
 export function buildTimeline(

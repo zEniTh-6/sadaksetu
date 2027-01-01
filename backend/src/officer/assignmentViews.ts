@@ -7,6 +7,7 @@ import {
 } from "../db/assignments";
 import type { Issue } from "../db/issues";
 import { withConnection } from "../db/pool";
+import { findEvidence, type Evidence } from "../db/evidence";
 import { findPriorityTimes } from "../db/priorityDecisions";
 import { readClock } from "../domain/deadlineClock";
 import { dayInCity, type Day, type WorkCalendar } from "../domain/workingDays";
@@ -30,6 +31,8 @@ export function assignmentView(issue: Issue, config: DeadlineConfig) {
     const today = dayInCity(new Date());
     const jobs = await openJobViews(connection, [issue], config);
     const assignments = await findIssueAssignments(connection, issue.id);
+    const evidence = await findEvidence(connection, issue.id);
+    const openJob = jobs.get(issue.id);
     const suggested =
       issue.priority && defaultDeadline(issue.priority, config, calendar);
     return {
@@ -44,17 +47,39 @@ export function assignmentView(issue: Issue, config: DeadlineConfig) {
       restrictedPeriods: calendar.periods.filter(
         (period) => period.type === "RESTRICTED" && period.lastDay >= today,
       ),
-      job: jobs.get(issue.id) ?? null,
+      job: openJob
+        ? { ...openJob, ...evidenceView(issue.id, openJob.id, evidence) }
+        : null,
       earlierJobs: assignments
         .filter((assignment) => assignment.endedAt)
         .map((assignment) => ({
           ...jobSummary(assignment),
+          ...evidenceView(issue.id, assignment.id, evidence),
           deadline: assignment.events.at(-1)!.deadline,
           endedAt: assignment.endedAt,
           endReason: assignment.endReason,
         })),
     };
   });
+}
+
+function evidenceView(issueId: number, assignmentId: number, all: Evidence) {
+  const withUrls = <Entry extends { photos: { id: number }[] }>(
+    entry: Entry,
+  ) => ({
+    ...entry,
+    photos: entry.photos.map((photo) => ({
+      ...photo,
+      photoUrl: `/officer/issues/${issueId}/photos/${photo.id}`,
+      thumbnailUrl: `/officer/issues/${issueId}/photos/${photo.id}/thumbnail`,
+    })),
+  });
+  const isOfJob = (entry: { assignmentId: number }) =>
+    entry.assignmentId === assignmentId;
+  return {
+    progressUpdates: all.progressUpdates.filter(isOfJob).map(withUrls),
+    submissions: all.submissions.filter(isOfJob).map(withUrls),
+  };
 }
 
 export async function openJobViews(

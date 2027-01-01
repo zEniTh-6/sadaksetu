@@ -3,6 +3,7 @@ import { insertAuditEntry } from "../db/auditLog";
 import {
   hasSystemFlag,
   insertSystemFlag,
+  type FlagSubject,
   type SystemFlag,
 } from "../db/issueFlags";
 
@@ -18,12 +19,34 @@ export async function raiseSystemFlag(
   if (await hasSystemFlag(connection, issueId, type)) {
     return false;
   }
+  await saveFlag(connection, issueId, type, reason, { relatedIssueId });
+  return true;
+}
+
+// A flag about one photo or one day of a job, so there can be many.
+export async function raiseJobFlag(
+  connection: Connection,
+  issueId: number,
+  type: SystemFlag,
+  reason: string,
+  subject: FlagSubject & { assignmentId: number },
+): Promise<void> {
+  await saveFlag(connection, issueId, type, reason, subject);
+}
+
+async function saveFlag(
+  connection: Connection,
+  issueId: number,
+  type: SystemFlag,
+  reason: string,
+  subject: FlagSubject,
+): Promise<void> {
   const flagId = await insertSystemFlag(
     connection,
     issueId,
     type,
     reason,
-    relatedIssueId,
+    subject,
   );
   await insertAuditEntry(connection, {
     action: "FLAG_RAISED",
@@ -32,7 +55,17 @@ export async function raiseSystemFlag(
     issueId,
     newValue: type,
     reason,
-    evidenceRefs: relatedIssueId ? `issue:${relatedIssueId}` : undefined,
+    evidenceRefs: evidence(subject),
   });
-  return true;
+}
+
+function evidence(subject: FlagSubject): string | undefined {
+  const { relatedIssueId, progressUpdateId, submissionId } = subject;
+  if (relatedIssueId) {
+    return `issue:${relatedIssueId}`;
+  }
+  if (progressUpdateId) {
+    return `progress:${progressUpdateId}`;
+  }
+  return submissionId ? `submission:${submissionId}` : undefined;
 }

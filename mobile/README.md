@@ -1,6 +1,6 @@
 # Mobile app
 
-Expo app for citizens, contractors and officers. Citizens can sign in, report a pothole and follow their reports. Officers and contractors see a placeholder, and the reports on Home are sample data.
+Expo app for citizens, contractors and officers. Citizens can report a pothole and follow their reports. Contractors see their jobs, start work, and send progress and repair photos. Officers see a placeholder, and the reports on Home are sample data.
 
 ```powershell
 npm ci

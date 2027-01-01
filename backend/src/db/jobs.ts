@@ -1,7 +1,12 @@
 import oracledb, { type Connection } from "oracledb";
+import { queryOn } from "./pool";
 
 export type JobType =
-  "LOCATION_CHECK" | "PHOTO_HASH_CHECK" | "AI_CHECK" | "FIND_RELATED";
+  | "LOCATION_CHECK"
+  | "PHOTO_HASH_CHECK"
+  | "AI_CHECK"
+  | "FIND_RELATED"
+  | "CHECK_PROGRESS";
 
 export interface Job {
   id: number;
@@ -24,6 +29,44 @@ export async function insertJob(
              SYSTIMESTAMP AT TIME ZONE 'UTC', SYSTIMESTAMP AT TIME ZONE 'UTC')`,
     { job_type: type, entity_id: entityId, max_attempts: maxAttempts },
   );
+}
+
+// The entity id of a daily job is its day as a number, such as 20270104.
+export async function insertDailyJob(
+  connection: Connection,
+  type: JobType,
+  day: number,
+  maxAttempts: number,
+): Promise<void> {
+  // The dedupe key is unique, so a second worker cannot add the same day.
+  await connection.execute(
+    `INSERT INTO jobs (job_type, entity_id, dedupe_key, state, attempts,
+                       max_attempts, run_at, created_at)
+     VALUES (:job_type, :day, :job_type || ':' || :day, 'QUEUED', 0,
+             :max_attempts, SYSTIMESTAMP AT TIME ZONE 'UTC',
+             SYSTIMESTAMP AT TIME ZONE 'UTC')`,
+    { job_type: type, day, max_attempts: maxAttempts },
+  );
+}
+
+export function isJobKnown(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    error.message.startsWith("ORA-00001") &&
+    error.message.includes("JOBS_DEDUPE_UK")
+  );
+}
+
+export async function findLastDay(
+  connection: Connection,
+  type: JobType,
+): Promise<number | null> {
+  const [row] = await queryOn<{ LAST_DAY: number | null }>(
+    connection,
+    "SELECT MAX(entity_id) AS last_day FROM jobs WHERE job_type = :job_type",
+    { job_type: type },
+  );
+  return row.LAST_DAY;
 }
 
 // Takes the next due job of these types and marks it RUNNING. A RUNNING job
