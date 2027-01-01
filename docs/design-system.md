@@ -74,6 +74,8 @@ A pill always has its text. The colour only supports it.
 
 A report that an Officer closed keeps its status, but its pill says how it ended: "Not accepted" with a cross, or "Same as another report". Both are grey, because red is for errors.
 
+A RESOLVED issue with an open dispute has the pill "Being checked again", pale gold with the history icon.
+
 The Reported pill is not in the approved design, the other three are.
 
 ## Flags
@@ -96,7 +98,7 @@ Flags are never red, because a flag is not a rejection.
 | `Tabs`                   | Filters for the list below them                                                                                                                                                            |
 | `Card`                   | One thing with its details                                                                                                                                                                 |
 | `NumberCard`             | One number that opens the list behind it, in a `NumberRow` (web)                                                                                                                           |
-| `PhotoCard`              | A report or a verified repair with its photo, or a before and after pair                                                                                                                   |
+| `PhotoCard`              | A report or a verified repair with its photo, a before and after pair, or a note that there is no photo to show                                                                            |
 | `ComparePhotos`          | Before and after a repair, side by side, with "Photo not available" for one that may not be shown (mobile)                                                                                 |
 | `ScreenHeader`           | Top bar with a back button, for screens opened from another one (mobile)                                                                                                                   |
 | `TextField`              | Any text input, with its label, hint and error                                                                                                                                             |
@@ -107,6 +109,7 @@ Flags are never red, because a flag is not a rejection.
 | `Message`                | A problem or a note inside a screen, with at most one action                                                                                                                               |
 | `IssueImage`             | A photo from the API, which needs the login                                                                                                                                                |
 | `MapPicker`              | A map with one pin to drag, or a fixed pin if no `onPin` is given (mobile)                                                                                                                 |
+| `IssueMap`               | The map with pins of all reports in the visible area (mobile)                                                                                                                              |
 | `PlaceCard`              | The place of a report on a map, with directions (mobile)                                                                                                                                   |
 | `PriorityPill`           | The priority of a job, with the name from the API (mobile)                                                                                                                                 |
 | `JobRow`                 | A job of a contractor or a visit of an Officer in a list (mobile)                                                                                                                          |
@@ -120,7 +123,7 @@ Flags are never red, because a flag is not a rejection.
 | `ReportMap`              | The place of a report, the place of the phone and its accuracy (web)                                                                                                                       |
 | `Button`                 | `primary` once per screen or panel, `secondary` for the rest, `positive` for a friendly yes, `danger` to reject or delete. On mobile, `size="large"` for the main action of a form or step |
 | `StatusPill`, `FlagChip` | See above                                                                                                                                                                                  |
-| `OfflineBanner`          | No connection                                                                                                                                                                              |
+| `OfflineBanner`          | No connection, with the time of the saved data if there is any                                                                                                                             |
 | `EmptyState`             | Nothing to show, loading and errors                                                                                                                                                        |
 | `Illustration`           | The row of trees                                                                                                                                                                           |
 | `Leaves`                 | Pale leaves behind a long list (mobile)                                                                                                                                                    |
