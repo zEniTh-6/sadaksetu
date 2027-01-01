@@ -4,6 +4,7 @@ import { Detail } from "@/components/SidePanel";
 import { publishPhoto, unpublishPhoto } from "@/lib/publication";
 import { messages } from "@/messages";
 import { ActionDialog } from "./ActionDialog";
+import styles from "./PhotoPublishing.module.css";
 import { ReasonField } from "./ReasonField";
 
 const { publishing } = messages;
@@ -25,31 +26,33 @@ export function PhotoPublishing({ issueId, photo, canPublish, onDone }: Props) {
   const form = { issueId, photoId: photo.id, onDone, onClose: close };
   return (
     <Detail label={publishing.label}>
-      <p>
-        {isPublic
-          ? publishing.isPublic
-          : isPublic === null
-            ? publishing.never
-            : publishing.isPrivate}
-      </p>
-      {isPublic ? (
-        <Button
-          label={publishing.undo.open}
-          icon="visibilityOff"
-          kind="secondary"
-          onClick={() => setOpen("undo")}
-        />
-      ) : (
-        isPublic === false &&
-        canPublish && (
+      <div className={styles.state}>
+        <p>
+          {isPublic
+            ? publishing.isPublic
+            : isPublic === null
+              ? publishing.never
+              : publishing.isPrivate}
+        </p>
+        {isPublic ? (
           <Button
-            label={publishing.publish.open}
-            icon="visibility"
+            label={publishing.undo.open}
+            icon="visibilityOff"
             kind="secondary"
-            onClick={() => setOpen("publish")}
+            onClick={() => setOpen("undo")}
           />
-        )
-      )}
+        ) : (
+          isPublic === false &&
+          canPublish && (
+            <Button
+              label={publishing.publish.open}
+              icon="visibility"
+              kind="secondary"
+              onClick={() => setOpen("publish")}
+            />
+          )
+        )}
+      </div>
       {open === "publish" && <PublishForm {...form} />}
       {open === "undo" && <UnpublishForm {...form} />}
     </Detail>
@@ -78,7 +81,12 @@ function PublishForm({ issueId, photoId, onDone, onClose }: FormProps) {
   );
 }
 
-function UnpublishForm({ issueId, photoId, onDone, onClose }: FormProps) {
+export function UnpublishForm({
+  issueId,
+  photoId,
+  onDone,
+  onClose,
+}: FormProps) {
   const [reason, setReason] = useState("");
   const [isChecked, setChecked] = useState(false);
   const { undo } = publishing;
