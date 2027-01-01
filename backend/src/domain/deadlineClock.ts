@@ -60,6 +60,11 @@ export function isPastDeadline(events: DeadlineEvent[], time: Date): boolean {
   return day > events.at(-1)!.deadline;
 }
 
+// Nobody is late while the clock is paused.
+export function isOverdueNow(events: DeadlineEvent[], time: Date): boolean {
+  return !currentPause(events) && isPastDeadline(events, time);
+}
+
 // Compared with the deadline as it is now, so that an extension can make up for
 // a late start.
 export function isStartedLate(

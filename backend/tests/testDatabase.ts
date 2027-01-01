@@ -57,6 +57,7 @@ export function testConfig(env: NodeJS.ProcessEnv): Config {
     MAX_REPAIR_PHOTOS: "3",
     MAX_SITE_PHOTOS: "2",
     ASSIGNER_MAY_VERIFY: "true",
+    ADMIN_MAY_CHANGE_JOBS: "false",
     FEEDBACK_WINDOW_DAYS: "14",
   });
 }

@@ -16,7 +16,10 @@ export interface Assignment {
     contactPhone: string | null;
     userId: number;
   };
+  // Who gave the job to the contractor. This never changes.
   assignedBy: number;
+  // The Officer who is responsible now.
+  officerId: number;
   repairRound: number;
   instructions: string | null;
   defaultDeadline: Day;
@@ -38,6 +41,7 @@ interface AssignmentRow {
   CONTACT_PHONE: string | null;
   USER_ID: number;
   ASSIGNED_BY: number;
+  OFFICER_ID: number;
   REPAIR_ROUND: number;
   INSTRUCTIONS: string | null;
   DEFAULT_DEADLINE: Day;
@@ -60,7 +64,8 @@ interface EventRow {
 
 const SELECT_ASSIGNMENT = `
   SELECT a.id, a.issue_id, a.contractor_id, c.company_name, c.contact_phone,
-         u.id AS user_id, a.assigned_by, a.repair_round, a.instructions,
+         u.id AS user_id, a.assigned_by, a.officer_id, a.repair_round,
+         a.instructions,
          TO_CHAR(a.default_deadline_on, 'YYYY-MM-DD') AS default_deadline,
          a.created_at, a.started_at, a.ended_at, a.end_reason,
          a.completed_at, a.is_on_time
@@ -92,6 +97,7 @@ async function findAssignments(
       userId: row.USER_ID,
     },
     assignedBy: row.ASSIGNED_BY,
+    officerId: row.OFFICER_ID,
     repairRound: row.REPAIR_ROUND,
     instructions: row.INSTRUCTIONS,
     defaultDeadline: row.DEFAULT_DEADLINE,
@@ -184,6 +190,28 @@ export function findContractorJobs(
   );
 }
 
+export function findOfficerJobs(
+  connection: Connection,
+  officerId: number,
+): Promise<Assignment[]> {
+  return findAssignments(
+    connection,
+    "a.officer_id = :officer_id AND a.ended_at IS NULL",
+    { officer_id: officerId },
+  );
+}
+
+export async function setJobOfficer(
+  connection: Connection,
+  id: number,
+  officerId: number,
+): Promise<void> {
+  await connection.execute(
+    "UPDATE assignments SET officer_id = :officer_id WHERE id = :id",
+    { id, officer_id: officerId },
+  );
+}
+
 export function findAllOpenAssignments(
   connection: Connection,
 ): Promise<Assignment[]> {
@@ -208,15 +236,16 @@ export async function insertAssignment(
     issueId: number;
     contractorId: number;
     assignedBy: number;
+    officerId: number;
     repairRound: number;
     instructions?: string;
     defaultDeadline: Day;
   },
 ): Promise<number> {
   const result = await connection.execute<{ id: number[] }>(
-    `INSERT INTO assignments (issue_id, contractor_id, assigned_by, repair_round,
-                              instructions, default_deadline_on, created_at)
-     VALUES (:issue_id, :contractor_id, :assigned_by, :repair_round,
+    `INSERT INTO assignments (issue_id, contractor_id, assigned_by, officer_id,
+                              repair_round, instructions, default_deadline_on, created_at)
+     VALUES (:issue_id, :contractor_id, :assigned_by, :officer_id, :repair_round,
              :instructions, TO_DATE(:default_deadline, 'YYYY-MM-DD'),
              SYSTIMESTAMP AT TIME ZONE 'UTC')
      RETURNING id INTO :id`,
@@ -224,6 +253,7 @@ export async function insertAssignment(
       issue_id: assignment.issueId,
       contractor_id: assignment.contractorId,
       assigned_by: assignment.assignedBy,
+      officer_id: assignment.officerId,
       repair_round: assignment.repairRound,
       instructions: assignment.instructions ?? null,
       default_deadline: assignment.defaultDeadline,

@@ -55,6 +55,7 @@ const envSchema = z
     MAX_REPAIR_PHOTOS: z.coerce.number().int().min(1).max(10).default(5),
     MAX_SITE_PHOTOS: z.coerce.number().int().min(1).max(10).default(5),
     ASSIGNER_MAY_VERIFY: z.enum(["true", "false"]).default("true"),
+    ADMIN_MAY_CHANGE_JOBS: z.enum(["true", "false"]).default("false"),
     DEADLINE_CHECK_MINUTES: z.coerce
       .number()
       .int()
@@ -138,6 +139,11 @@ export interface VerificationConfig {
   feedbackWindowDays: number;
 }
 
+export interface SupervisionConfig {
+  // Whether an Admin may move the deadline of an overdue job or reassign it.
+  adminMayChangeJobs: boolean;
+}
+
 export interface AlertConfig {
   // How often the worker looks for late work and ended feedback.
   checkMinutes: number;
@@ -160,6 +166,7 @@ export interface Config {
   deadlines: DeadlineConfig;
   contractor: ContractorConfig;
   verification: VerificationConfig;
+  supervision: SupervisionConfig;
   alerts: AlertConfig;
   db: DbConfig;
 }
@@ -243,6 +250,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       maxSitePhotos: values.MAX_SITE_PHOTOS,
       assignerMayVerify: values.ASSIGNER_MAY_VERIFY === "true",
       feedbackWindowDays: values.FEEDBACK_WINDOW_DAYS,
+    },
+    supervision: {
+      adminMayChangeJobs: values.ADMIN_MAY_CHANGE_JOBS === "true",
     },
     alerts: {
       checkMinutes: values.DEADLINE_CHECK_MINUTES,

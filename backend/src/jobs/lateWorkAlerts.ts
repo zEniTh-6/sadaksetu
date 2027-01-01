@@ -19,11 +19,7 @@ import {
 } from "../db/notifications";
 import { findSubmissionVisits } from "../db/siteInspections";
 import { findActiveAdmins, findActiveOfficers, lockUser } from "../db/users";
-import {
-  currentPause,
-  isPastDeadline,
-  isStartedLate,
-} from "../domain/deadlineClock";
+import { isOverdueNow, isStartedLate } from "../domain/deadlineClock";
 import { readDisputeWaiting } from "../domain/disputes";
 import { isReminderDue, isWaitTooLong } from "../domain/lateWork";
 import { readWaiting, type Waiting } from "../domain/repairDecision";
@@ -65,16 +61,12 @@ export function lateWorkAlerts(
   };
 }
 
-function isLate({ events }: Assignment, now: Date): boolean {
-  return !currentPause(events) && isPastDeadline(events, now);
-}
-
 async function alertOverdueJobs(
   connection: Connection,
   now: Date,
 ): Promise<number> {
   const jobs = (await findAllOpenAssignments(connection)).filter((job) =>
-    isLate(job, now),
+    isOverdueNow(job.events, now),
   );
   // Always in the same order, so that two workers cannot block each other.
   jobs.sort((a, b) => a.issueId - b.issueId);
@@ -87,7 +79,7 @@ async function alertOverdueJobs(
       job?.id !== id ||
       issue?.status === "RESOLVED" ||
       isEscalated ||
-      !isLate(job, now)
+      !isOverdueNow(job.events, now)
     ) {
       continue;
     }
@@ -113,10 +105,10 @@ async function escalate(
     ? `${reason}.`
     : `${reason}. Work has not started.`;
   const officers = await findActiveOfficers(connection);
-  const hasOfficer = officers.includes(job.assignedBy);
+  const hasOfficer = officers.includes(job.officerId);
   if (hasOfficer) {
     await insertNotification(connection, {
-      userId: job.assignedBy,
+      userId: job.officerId,
       issueId: job.issueId,
       eventType: "DEADLINE_MISSED",
       message,
@@ -129,7 +121,7 @@ async function escalate(
       eventType: "DEADLINE_MISSED",
       message: hasOfficer
         ? message
-        : `${message} The Officer who assigned it is no longer an active Officer, so the job needs a new responsible Officer.`,
+        : `${message} The responsible Officer is no longer active, so the job needs a new one.`,
     });
   }
 }
@@ -276,13 +268,13 @@ async function findOverdueItems(
   const officers = await findActiveOfficers(connection);
   const escalations = await findEscalations(connection);
   return (await findAllOpenAssignments(connection))
-    .filter((job) => escalations.has(job.id) && isLate(job, now))
+    .filter((job) => escalations.has(job.id) && isOverdueNow(job.events, now))
     .map((job) => ({
       kind: "overdue",
       alertedAt: escalations.get(job.id)!,
       userIds: [
         ...admins,
-        ...officers.filter((officerId) => officerId === job.assignedBy),
+        ...officers.filter((officerId) => officerId === job.officerId),
       ],
     }));
 }

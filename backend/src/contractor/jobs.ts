@@ -89,7 +89,7 @@ export async function startWork(
       ? `${startedLateReason(currentDeadline(job))}.`
       : undefined;
     const admins = isLate ? await findActiveAdmins(connection) : [];
-    for (const userId of [job.assignedBy, ...admins]) {
+    for (const userId of [job.officerId, ...admins]) {
       await notifyStart(connection, userId, issueId, message);
     }
   });
@@ -214,7 +214,7 @@ export async function submitRepair(
     await pauseForSubmission(connection, contractor, job);
     // Without the note, because an Officer visits the place before reading it.
     await insertNotification(connection, {
-      userId: job.assignedBy,
+      userId: job.officerId,
       issueId,
       eventType: "REPAIR_SUBMITTED",
     });

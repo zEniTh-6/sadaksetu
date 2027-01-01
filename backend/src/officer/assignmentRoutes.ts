@@ -87,7 +87,7 @@ export function assignmentRoutes(
   router.post("/issues/:id/deadline", async (req, res) => {
     const { deadline, reason } = parseInput(deadlineForm, req.body ?? {});
     const id = parseInput(idField, req.params.id);
-    await moveDeadline(currentUser(req), id, deadline, reason);
+    await moveDeadline(currentUser(req), id, deadline, reason, deadlines);
     res.json(await loadAssignment(currentUser(req), id));
   });
   router.post("/issues/:id/deadline/pause", async (req, res) => {

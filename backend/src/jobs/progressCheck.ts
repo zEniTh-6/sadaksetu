@@ -106,7 +106,7 @@ async function alertIfMissed(
     workDate: day,
   });
   await insertNotification(connection, {
-    userId: job.assignedBy,
+    userId: job.officerId,
     issueId: issue.id,
     eventType: "MISSED_PROGRESS",
     message: reason,

@@ -158,7 +158,8 @@ describe("contractors", () => {
     await send("patch", path, { isActive: false });
     expect((await jobs()).status).toBe(403);
     await send("patch", path, { isActive: true });
-    expect((await jobs()).status).toBe(200);
+    expect((await jobs()).status).toBe(401);
+    await login(app, krishna.phone);
 
     expect(await audit("CONTRACTOR")).toMatchObject([
       { ACTION: "CONTRACTOR_DISABLED" },

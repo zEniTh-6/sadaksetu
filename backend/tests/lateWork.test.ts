@@ -474,7 +474,9 @@ describe("with the database", () => {
         const [alert, reminder] = (await inbox(person)).filter(
           ({ eventType }) => LATE.includes(eventType),
         );
-        expect(alert.message).toContain("needs a new responsible Officer");
+        expect(alert.message).toContain(
+          "The responsible Officer is no longer active",
+        );
         expect(reminder.lateCounts).toMatchObject({ overdue: 1 });
       }
       expect(
@@ -518,12 +520,12 @@ describe("with the database", () => {
       ).toMatchObject({
         issue: { job: { isOverdue: true, isStartedLate: true } },
       });
-      expect((await get("/admin/overdue-jobs", boss)).body).toMatchObject({
-        jobs: [
+      expect((await get("/admin/escalations", boss)).body).toMatchObject({
+        overdue: [
           {
             id,
             isStartedLate: true,
-            contractor: "Krishna Roadworks",
+            contractor: { companyName: "Krishna Roadworks" },
             officer: { isActive: true },
           },
         ],
@@ -559,7 +561,7 @@ describe("with the database", () => {
       const later = inWorkingDays(3);
       await extend(id, later);
       expect(await clearReason()).toBe(`The deadline moved to ${later}`);
-      expect((await get("/admin/overdue-jobs", boss)).body.jobs).toEqual([]);
+      expect((await get("/admin/escalations", boss)).body.overdue).toEqual([]);
       const { body } = await get(`/officer/issues/${id}/assignment`);
       expect(body.issue.job.isStartedLate).toBe(false);
     });
@@ -715,8 +717,8 @@ describe("with the database", () => {
   });
 
   test("only an Admin sees the overdue jobs", async () => {
-    await get("/admin/overdue-jobs", patil).expect(403);
-    await request(app).get("/admin/overdue-jobs").expect(401);
+    await get("/admin/escalations", patil).expect(403);
+    await request(app).get("/admin/escalations").expect(401);
   });
 
   describe("reading messages", () => {
