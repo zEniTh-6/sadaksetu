@@ -1,5 +1,7 @@
+import type { Closure } from "./issues";
+import type { IssueStatus } from "../domain/issueStatus";
 import oracledb, { type Connection } from "oracledb";
-import { query } from "./pool";
+import { query, queryOn } from "./pool";
 
 export type NotificationEvent =
   | "ISSUE_ACCEPTED"
@@ -21,13 +23,31 @@ export type NotificationEvent =
   | "REPAIR_UNFINISHED"
   | "REPAIR_CHECKED"
   | "VISIT_ASKED"
-  | "ISSUE_RESOLVED";
+  | "ISSUE_RESOLVED"
+  | "DEADLINE_MISSED"
+  | "VISIT_LATE"
+  | "DECISION_LATE"
+  | "REMINDER";
+
+// How much is late for one person, only for a REMINDER.
+export interface LateCounts {
+  overdue: number;
+  visits: number;
+  decisions: number;
+}
 
 export interface Notification {
   id: number;
   issueId: number | null;
+  issue: {
+    status: IssueStatus;
+    closureType: Closure["type"] | null;
+    isOwnReport: boolean;
+  } | null;
   eventType: NotificationEvent;
   message: string | null;
+  isRead: boolean;
+  lateCounts: LateCounts | null;
   createdAt: Date;
 }
 
@@ -53,37 +73,141 @@ export async function insertNotification(
   );
 }
 
+export async function insertReminder(
+  connection: Connection,
+  userId: number,
+  { overdue, visits, decisions }: LateCounts,
+): Promise<void> {
+  await connection.execute(
+    `INSERT INTO notifications (user_id, event_type, overdue_count, visit_count,
+                                decision_count, created_at)
+     VALUES (:user_id, 'REMINDER', :overdue, :visits, :decisions,
+             SYSTIMESTAMP AT TIME ZONE 'UTC')`,
+    { user_id: userId, overdue, visits, decisions },
+  );
+}
+
+export async function findLastReminder(
+  connection: Connection,
+  userId: number,
+): Promise<Date | null> {
+  const [row] = await queryOn<{ LAST_AT: Date | null }>(
+    connection,
+    `SELECT MAX(created_at) AS last_at FROM notifications
+     WHERE user_id = :user_id AND event_type = 'REMINDER'`,
+    { user_id: userId },
+  );
+  return row.LAST_AT;
+}
+
+export async function findLastNotification(
+  connection: Connection,
+  issueId: number,
+  eventType: NotificationEvent,
+): Promise<Date | null> {
+  const [row] = await queryOn<{ LAST_AT: Date | null }>(
+    connection,
+    `SELECT MAX(created_at) AS last_at FROM notifications
+     WHERE issue_id = :issue_id AND event_type = :event_type`,
+    { issue_id: issueId, event_type: eventType },
+  );
+  return row.LAST_AT;
+}
+
+const WHOSE = {
+  all: "user_id = :user_id",
+  unread: "user_id = :user_id AND read_at IS NULL",
+};
+
 export async function findNotifications(
   userId: number,
+  which: keyof typeof WHOSE,
   offset: number,
   limit: number,
 ): Promise<Notification[]> {
   const rows = await query<{
     ID: number;
     ISSUE_ID: number | null;
+    STATUS: IssueStatus;
+    CLOSURE_TYPE: Closure["type"] | null;
+    REPORTER_ID: number;
     EVENT_TYPE: NotificationEvent;
     MESSAGE: string | null;
+    READ_AT: Date | null;
+    OVERDUE_COUNT: number | null;
+    VISIT_COUNT: number | null;
+    DECISION_COUNT: number | null;
     CREATED_AT: Date;
   }>(
-    `SELECT id, issue_id, event_type, message, created_at FROM notifications
-     WHERE user_id = :user_id
-     ORDER BY created_at DESC, id DESC
+    `SELECT n.id, n.issue_id, n.event_type, n.message, n.read_at,
+            n.overdue_count, n.visit_count, n.decision_count, n.created_at,
+            i.status, i.closure_type, i.reporter_id
+     FROM notifications n LEFT JOIN issues i ON i.id = n.issue_id
+     WHERE ${WHOSE[which]}
+     ORDER BY n.created_at DESC, n.id DESC
      OFFSET :first ROWS FETCH NEXT :page_size ROWS ONLY`,
     { user_id: userId, first: offset, page_size: limit },
   );
   return rows.map((row) => ({
     id: row.ID,
     issueId: row.ISSUE_ID,
+    issue:
+      row.ISSUE_ID === null
+        ? null
+        : {
+            status: row.STATUS,
+            closureType: row.CLOSURE_TYPE,
+            isOwnReport: row.REPORTER_ID === userId,
+          },
     eventType: row.EVENT_TYPE,
     message: row.MESSAGE,
+    isRead: row.READ_AT !== null,
+    lateCounts:
+      row.EVENT_TYPE === "REMINDER"
+        ? {
+            overdue: row.OVERDUE_COUNT!,
+            visits: row.VISIT_COUNT!,
+            decisions: row.DECISION_COUNT!,
+          }
+        : null,
     createdAt: row.CREATED_AT,
   }));
 }
 
-export async function countNotifications(userId: number): Promise<number> {
+export async function countNotifications(
+  userId: number,
+  which: keyof typeof WHOSE,
+): Promise<number> {
   const [row] = await query<{ TOTAL: number }>(
-    "SELECT COUNT(*) AS total FROM notifications WHERE user_id = :user_id",
+    `SELECT COUNT(*) AS total FROM notifications WHERE ${WHOSE[which]}`,
     { user_id: userId },
   );
   return row.TOTAL;
+}
+
+// Returns false if the person has no such notification.
+export async function markRead(
+  connection: Connection,
+  userId: number,
+  id: number,
+): Promise<boolean> {
+  const result = await connection.execute(
+    `UPDATE notifications
+     SET read_at = NVL(read_at, SYSTIMESTAMP AT TIME ZONE 'UTC')
+     WHERE id = :id AND user_id = :user_id`,
+    { id, user_id: userId },
+  );
+  return result.rowsAffected === 1;
+}
+
+export async function markReadUpTo(
+  connection: Connection,
+  userId: number,
+  lastId: number,
+): Promise<void> {
+  await connection.execute(
+    `UPDATE notifications SET read_at = SYSTIMESTAMP AT TIME ZONE 'UTC'
+     WHERE user_id = :user_id AND id <= :last_id AND read_at IS NULL`,
+    { user_id: userId, last_id: lastId },
+  );
 }

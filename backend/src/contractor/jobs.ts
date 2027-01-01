@@ -21,8 +21,8 @@ import { insertPhoto } from "../db/issuePhotos";
 import { lockIssue, type Issue } from "../db/issues";
 import { insertNotification } from "../db/notifications";
 import { withTransaction } from "../db/pool";
-import { lockUser, type User } from "../db/users";
-import { currentPause } from "../domain/deadlineClock";
+import { findActiveAdmins, lockUser, type User } from "../db/users";
+import { currentPause, isStartedLate } from "../domain/deadlineClock";
 import { changeStatus } from "../domain/issueStatus";
 import {
   checkLocation,
@@ -31,7 +31,7 @@ import {
 import { dayInCity, type Day } from "../domain/workingDays";
 import { HttpError } from "../errors";
 import { checkPhoto, type CheckedPhoto } from "../issues/photo";
-import { raiseJobFlag } from "../issues/systemFlags";
+import { raiseJobFlag, startedLateReason } from "../issues/systemFlags";
 import { currentDeadline } from "../officer/assignments";
 import type { ProgressForm, SubmissionForm } from "./forms";
 
@@ -84,15 +84,28 @@ export async function startWork(
       await changeStatus(connection, contractor, issueId, "IN_PROGRESS");
       await notifyStart(connection, issue.reporterId, issueId);
     }
-    await notifyStart(connection, job.assignedBy, issueId);
+    const isLate = isStartedLate(new Date(), job.events);
+    const message = isLate
+      ? `${startedLateReason(currentDeadline(job))}.`
+      : undefined;
+    const admins = isLate ? await findActiveAdmins(connection) : [];
+    for (const userId of [job.assignedBy, ...admins]) {
+      await notifyStart(connection, userId, issueId, message);
+    }
   });
 }
 
-function notifyStart(connection: Connection, userId: number, issueId: number) {
+function notifyStart(
+  connection: Connection,
+  userId: number,
+  issueId: number,
+  message?: string,
+) {
   return insertNotification(connection, {
     userId,
     issueId,
     eventType: "WORK_STARTED",
+    message,
   });
 }
 

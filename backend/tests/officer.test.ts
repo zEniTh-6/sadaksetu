@@ -306,12 +306,21 @@ describe("accept", () => {
           issueId: id,
           eventType: "ISSUE_ACCEPTED",
           message: null,
+          isRead: false,
+          lateCounts: null,
+          issue: {
+            reference: expect.stringContaining(String(id)),
+            status: "ACKNOWLEDGED",
+            closureType: null,
+            isOwnReport: true,
+          },
           createdAt: expect.any(String),
         },
       ],
       page: 1,
       pageSize: 20,
       total: 1,
+      unread: 1,
     });
   });
 

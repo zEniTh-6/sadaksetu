@@ -30,6 +30,7 @@ import { deadlineAfterResume, readClock } from "../domain/deadlineClock";
 import { changeStatus } from "../domain/issueStatus";
 import { checkApproval, checkDecision } from "../domain/repairDecision";
 import { HttpError } from "../errors";
+import { clearEscalation, clearEscalationIfMoved } from "../issues/systemFlags";
 import {
   currentDeadline,
   loadCalendar,
@@ -109,6 +110,7 @@ export async function approveRepair(
       await loadCalendar(connection, settings.deadlines),
     );
     await completeAssignment(connection, job.id, submission.sentAt, !isOverdue);
+    await clearEscalation(connection, job, "The issue was resolved");
     await notifyCitizens(connection, issue);
     await notifyResult(connection, repair, "REPAIR_APPROVED");
   });
@@ -295,4 +297,5 @@ async function endSubmissionPause(
     newValue: deadline,
     reason,
   });
+  await clearEscalationIfMoved(connection, job, deadline);
 }

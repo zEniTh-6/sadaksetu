@@ -14,7 +14,7 @@ import {
 } from "../db/evidence";
 import { findPriorityTimes } from "../db/priorityDecisions";
 import { findIssueVisits } from "../db/siteInspections";
-import { readClock } from "../domain/deadlineClock";
+import { isStartedLate, readClock } from "../domain/deadlineClock";
 import { dayInCity, type Day, type WorkCalendar } from "../domain/workingDays";
 import { issueSummary } from "../issues/views";
 import { defaultDeadline, loadCalendar } from "./assignments";
@@ -131,6 +131,7 @@ export async function openJobViews(
           {
             ...jobSummary(job),
             ...readClock(job.events, new Date(), issue.priority!, calendar),
+            isStartedLate: isStartedLate(job.startedAt, job.events),
             suggestedDeadline: suggestion,
             events: job.events,
           },

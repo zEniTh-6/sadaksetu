@@ -130,13 +130,38 @@ export function isPhoneTaken(error: unknown): boolean {
   );
 }
 
-export async function findActiveAdmins(
+export function findActiveAdmins(connection: Connection): Promise<number[]> {
+  return findActiveUsers(connection, "ADMIN");
+}
+
+export function findActiveOfficers(connection: Connection): Promise<number[]> {
+  return findActiveUsers(connection, "OFFICER");
+}
+
+async function findActiveUsers(
   connection: Connection,
+  role: Role,
 ): Promise<number[]> {
   const rows = await queryOn<{ ID: number }>(
     connection,
-    "SELECT id FROM users WHERE role = 'ADMIN' AND is_active = 1 ORDER BY id",
-    {},
+    "SELECT id FROM users WHERE role = :role AND is_active = 1 ORDER BY id",
+    { role },
   );
   return rows.map((row) => row.ID);
+}
+
+export async function findStaff(
+  connection: Connection,
+): Promise<Map<number, { fullName: string; isActive: boolean }>> {
+  const rows = await queryOn<UserRow>(
+    connection,
+    `SELECT ${COLUMNS} FROM users WHERE role IN ('OFFICER', 'ADMIN')`,
+    {},
+  );
+  return new Map(
+    rows.map((row) => [
+      row.ID,
+      { fullName: row.FULL_NAME, isActive: row.IS_ACTIVE === 1 },
+    ]),
+  );
 }

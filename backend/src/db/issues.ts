@@ -2,7 +2,7 @@ import oracledb, { type Connection } from "oracledb";
 import type { Box } from "../domain/geo";
 import type { IssueStatus } from "../domain/issueStatus";
 import type { Priority } from "../domain/priority";
-import { query, queryOn } from "./pool";
+import { idList, query, queryOn } from "./pool";
 import type { User } from "./users";
 
 export interface Closure {
@@ -119,6 +119,24 @@ export async function findIssuesWithWaitingRepair(
   return rows.map(toIssue);
 }
 
+export async function findIssuesByIds(
+  connection: Connection,
+  issueIds: number[],
+): Promise<Map<number, Issue>> {
+  const issues = new Map<number, Issue>();
+  // Oracle allows 1000 values in one IN list.
+  for (let start = 0; start < issueIds.length; start += 1000) {
+    const ids = idList(issueIds.slice(start, start + 1000));
+    const rows = await queryOn<IssueRow>(
+      connection,
+      `${SELECT_ISSUE} WHERE i.id IN (${ids.sql})`,
+      ids.binds,
+    );
+    rows.forEach((row) => issues.set(row.ID, toIssue(row)));
+  }
+  return issues;
+}
+
 const IN_REVIEW = "i.status = 'REPORTED' AND i.closure_type IS NULL";
 
 export async function findReviewQueue(
@@ -172,14 +190,20 @@ const TO_ASSIGN = `i.closure_type IS NULL AND i.priority IS NOT NULL
   AND (i.status = 'ACKNOWLEDGED'
        OR (i.status = 'IN_PROGRESS' AND ${IS_ASSIGNED}))`;
 
-// Unassigned issues come first, then by priority, then the oldest.
+const IS_ESCALATED = `EXISTS (SELECT 1 FROM issue_flags f
+                              WHERE f.issue_id = i.id AND f.cleared_at IS NULL
+                                AND f.flag_type = 'ESCALATED')`;
+
+// Unassigned issues come first, then jobs past their deadline, then by priority
+// and then the oldest.
 export async function findIssuesToAssign(
   offset: number,
   limit: number,
 ): Promise<Issue[]> {
   const rows = await query<IssueRow>(
     `${SELECT_ISSUE} WHERE ${TO_ASSIGN}
-     ORDER BY CASE WHEN ${IS_ASSIGNED} THEN 1 ELSE 0 END,
+     ORDER BY CASE WHEN NOT ${IS_ASSIGNED} THEN 0
+                   WHEN ${IS_ESCALATED} THEN 1 ELSE 2 END,
               CASE i.priority WHEN 'HIGH' THEN 0 WHEN 'NORMAL' THEN 1 ELSE 2 END,
               i.created_at, i.id
      OFFSET :first ROWS FETCH NEXT :page_size ROWS ONLY`,

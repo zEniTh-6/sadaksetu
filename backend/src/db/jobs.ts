@@ -6,7 +6,9 @@ export type JobType =
   | "PHOTO_HASH_CHECK"
   | "AI_CHECK"
   | "FIND_RELATED"
-  | "CHECK_PROGRESS";
+  | "CHECK_PROGRESS"
+  | "CHECK_DEADLINES"
+  | "SEND_REMINDERS";
 
 export interface Job {
   id: number;
@@ -31,21 +33,22 @@ export async function insertJob(
   );
 }
 
-// The entity id of a daily job is its day as a number, such as 20270104.
-export async function insertDailyJob(
+// The entity id of a scheduled job is its time as a number. For a daily job that
+// is the day, such as 20270104.
+export async function insertScheduledJob(
   connection: Connection,
   type: JobType,
-  day: number,
+  time: number,
   maxAttempts: number,
 ): Promise<void> {
-  // The dedupe key is unique, so a second worker cannot add the same day.
+  // The dedupe key is unique, so a second worker cannot add the same job.
   await connection.execute(
     `INSERT INTO jobs (job_type, entity_id, dedupe_key, state, attempts,
                        max_attempts, run_at, created_at)
-     VALUES (:job_type, :day, :job_type || ':' || :day, 'QUEUED', 0,
+     VALUES (:job_type, :time, :job_type || ':' || :time, 'QUEUED', 0,
              :max_attempts, SYSTIMESTAMP AT TIME ZONE 'UTC',
              SYSTIMESTAMP AT TIME ZONE 'UTC')`,
-    { job_type: type, day, max_attempts: maxAttempts },
+    { job_type: type, time, max_attempts: maxAttempts },
   );
 }
 

@@ -32,6 +32,7 @@ import {
   type WorkCalendar,
 } from "../domain/workingDays";
 import { HttpError } from "../errors";
+import { clearEscalation, clearEscalationIfMoved } from "../issues/systemFlags";
 
 export interface NewJob {
   contractorId: number;
@@ -98,6 +99,11 @@ export async function reassignIssue(
       throw new HttpError(409, "This contractor already has the job.");
     }
     await endAssignment(connection, current.id, reason);
+    await clearEscalation(
+      connection,
+      current,
+      "The job went to another contractor",
+    );
     await insertNotification(connection, {
       userId: current.contractor.userId,
       issueId,
@@ -265,6 +271,9 @@ async function saveEvent(
     newValue: event.deadline,
     reason: event.reason,
   });
+  if (event.type !== "PAUSED") {
+    await clearEscalationIfMoved(connection, job, event.deadline);
+  }
   await insertNotification(connection, {
     userId: job.contractor.userId,
     issueId: job.issueId,

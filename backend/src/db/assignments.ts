@@ -181,6 +181,12 @@ export function findContractorJobs(
   );
 }
 
+export function findAllOpenAssignments(
+  connection: Connection,
+): Promise<Assignment[]> {
+  return findAssignments(connection, "a.ended_at IS NULL", {});
+}
+
 // Jobs that a contractor had started and still had at this time.
 export function findStartedJobsAt(
   connection: Connection,

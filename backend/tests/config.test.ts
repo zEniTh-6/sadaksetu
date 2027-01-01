@@ -59,6 +59,12 @@ test("reads the settings from the environment", () => {
       weeklyDaysOff: ["SUNDAY"],
     },
     contractor: { progressCheckHour: 20, maxRepairPhotos: 5 },
+    alerts: {
+      checkMinutes: 15,
+      visitLimitDays: 2,
+      decisionLimitDays: 2,
+      reminderRepeatDays: 1,
+    },
     verification: {
       maxSitePhotos: 5,
       assignerMayVerify: true,
