@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { messages } from "@/messages";
 import { StaffScreen } from "@/session/StaffScreen";
-import { OverdueJobs } from "./OverdueJobs";
+import { Numbers } from "./Numbers";
 
 const { overview } = messages;
 
@@ -17,7 +17,7 @@ export default function OverviewPage() {
       note={overview.note}
       currentHref="/overview"
     >
-      <OverdueJobs />
+      <Numbers />
     </StaffScreen>
   );
 }

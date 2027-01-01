@@ -13,7 +13,9 @@ export interface FormProps<Issue> extends ActionProps<Issue> {
   onClose: () => void;
 }
 
-interface Props<Issue> extends Omit<FormProps<Issue>, "issue"> {
+interface Props<Issue> extends Omit<FormProps<Issue>, "issue" | "onReload"> {
+  // Only for a page that can load its report again.
+  onReload?: () => void;
   title: string;
   note?: string;
   submitLabel: string;
@@ -21,7 +23,7 @@ interface Props<Issue> extends Omit<FormProps<Issue>, "issue"> {
   doneMessage: string;
   // Returns null if a field still has to be filled in.
   onSubmit: () => Promise<Issue> | null;
-  children: (busy: boolean) => ReactNode;
+  children?: (busy: boolean) => ReactNode;
 }
 
 export function ActionDialog<Issue>({
@@ -46,7 +48,7 @@ export function ActionDialog<Issue>({
 
   return (
     <Dialog {...dialog} busy={busy} onSubmit={submit}>
-      {children(busy)}
+      {children?.(busy)}
       {error && <ActionFailed error={error} onReload={onReload} />}
     </Dialog>
   );

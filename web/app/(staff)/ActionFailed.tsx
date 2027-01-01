@@ -4,19 +4,20 @@ import { messages } from "@/messages";
 
 interface Props {
   error: ActionError;
-  onReload: () => void;
+  onReload?: () => void;
 }
 
 export function ActionFailed({ error, onReload }: Props) {
+  const canReload = error.isOutdated && onReload;
   return (
     <Message
       title={messages.actions.failed}
       message={
-        error.isOutdated
+        canReload
           ? `${error.message} ${messages.errors.outdated}`
           : error.message
       }
-      actionLabel={error.isOutdated ? messages.errors.reload : undefined}
+      actionLabel={canReload ? messages.errors.reload : undefined}
       onAction={onReload}
     />
   );

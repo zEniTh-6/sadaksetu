@@ -26,6 +26,11 @@ const NAV: Record<StaffRole, NavItem[]> = {
     { label: messages.repairs.title, href: "/repairs", icon: "verified" },
     { label: messages.disputes.title, href: "/disputes", icon: "gavel" },
     { label: messages.overview.title, href: "/overview", icon: "explore" },
+    { label: messages.escalations.title, href: "/escalations", icon: "flag" },
+    { label: messages.auditLog.title, href: "/audit-log", icon: "history" },
+    { label: messages.staff.title, href: "/staff", icon: "badge" },
+    { label: messages.contractors.title, href: "/contractors", icon: "group" },
+    { label: messages.calendar.title, href: "/calendar", icon: "schedule" },
   ],
 };
 
