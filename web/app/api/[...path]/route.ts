@@ -8,6 +8,8 @@ import {
 
 // Not /auth, because its answers hold the refresh token.
 const FORWARDED_PATHS = ["issues", "officer"];
+// The other /admin addresses stay closed until a page needs them.
+const FORWARDED_ADMIN_PATHS = ["admin/repair-mismatches"];
 const RETURNED_HEADERS = ["content-type", "cache-control", "retry-after"];
 
 async function forward(
@@ -15,10 +17,10 @@ async function forward(
   { params }: RouteContext<"/api/[...path]">,
 ): Promise<Response> {
   const { path } = await params;
-  if (
-    !FORWARDED_PATHS.includes(path[0]) ||
-    path.some((part) => part === "." || part === "..")
-  ) {
+  const isForwarded =
+    FORWARDED_PATHS.includes(path[0]) ||
+    FORWARDED_ADMIN_PATHS.includes(path.join("/"));
+  if (!isForwarded || path.some((part) => part === "." || part === "..")) {
     return errorResponse(404, messages.errors.notFound);
   }
 

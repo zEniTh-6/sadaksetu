@@ -74,11 +74,23 @@ describe("the /api pass-through", () => {
     "/auth/login",
     "/auth/refresh",
     "/admin/users",
+    "/admin/repair-mismatches/../users",
+    "/admin/repair-mismatches%2F..%2Fusers",
   ])("does not send %s anywhere", async (path) => {
     const response = await pass(POST, path);
 
     expect(response.status).toBe(404);
     expect(backend).not.toHaveBeenCalled();
+  });
+
+  test("sends the one Admin address that a page needs", async () => {
+    backend.mockResolvedValue(Response.json({ mismatches: [] }));
+
+    await pass(GET, "/admin/repair-mismatches", { method: "GET" });
+
+    expect(backend.mock.calls[0][0]).toBe(
+      "http://backend.test:3000/admin/repair-mismatches",
+    );
   });
 
   test("always stays on API_URL", async () => {

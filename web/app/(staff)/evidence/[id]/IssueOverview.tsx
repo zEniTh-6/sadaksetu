@@ -1,0 +1,53 @@
+import Link from "next/link";
+import { Card } from "@/components/Card";
+import { SectionTitle } from "@/components/SectionTitle";
+import { Detail } from "@/components/SidePanel";
+import { StatusPill } from "@/components/StatusPill";
+import { formatDay, formatPlace } from "@/lib/format";
+import type { RepairDetails } from "@/lib/repairs";
+import { messages } from "@/messages";
+import { clockText } from "../../assign/clockText";
+import styles from "../Evidence.module.css";
+import { FlagList } from "./FlagList";
+
+const { assign, report } = messages;
+
+export function IssueOverview({ issue }: { issue: RepairDetails }) {
+  return (
+    <Card>
+      <div className={styles.section}>
+        <SectionTitle
+          title={report.details}
+          actions={<StatusPill status={issue.status} />}
+        />
+        <div className={styles.columns}>
+          <div className={styles.section}>
+            <Detail label={report.description}>
+              <p className={styles.text}>{issue.description}</p>
+            </Detail>
+            <Detail label={report.location}>
+              {formatPlace(issue.latitude, issue.longitude)}
+            </Detail>
+            <Link href={`/review/${issue.id}`} className={styles.strong}>
+              {messages.prioritise.openReport}
+            </Link>
+          </div>
+          <div className={styles.section}>
+            <Detail label={assign.priority}>
+              <span className={styles.strong}>{issue.priorityName}</span>
+            </Detail>
+            <Detail label={assign.deadline}>
+              <p className={styles.strong}>{formatDay(issue.deadline)}</p>
+              {issue.status !== "RESOLVED" && <p>{clockText(issue)}</p>}
+            </Detail>
+            {issue.flags.length > 0 && (
+              <Detail label={messages.evidence.flags}>
+                <FlagList flags={issue.flags} />
+              </Detail>
+            )}
+          </div>
+        </div>
+      </div>
+    </Card>
+  );
+}

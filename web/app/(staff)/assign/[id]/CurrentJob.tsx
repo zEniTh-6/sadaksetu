@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
@@ -52,6 +53,14 @@ export function CurrentJob({ job, ...actions }: Props) {
           <p className={styles.strong}>{formatDay(job.deadline)}</p>
           <p>{clockText(job)}</p>
         </Detail>
+        {job.submissions.length > 0 && (
+          <Link
+            href={`/evidence/${actions.issue.id}`}
+            className={styles.strong}
+          >
+            {messages.evidence.open}
+          </Link>
+        )}
         <RestrictedNote issue={actions.issue} deadline={job.deadline} />
         {job.suggestedDeadline && (
           <Message

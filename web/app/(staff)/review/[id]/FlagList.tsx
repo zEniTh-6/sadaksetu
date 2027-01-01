@@ -23,6 +23,8 @@ import styles from "./ReportReview.module.css";
 
 const { actions, flag: texts, report } = messages;
 
+const ADMIN_FLAGS: string[] = ["ESCALATED", "DISPUTED", "REPAIR_MISMATCH"];
+
 type FlagAction = "clear" | "confirm";
 
 interface Selected {
@@ -67,7 +69,7 @@ function FlagItem({
   onSelect: (action: FlagAction) => void;
 }) {
   const { label } = flags[flag.type];
-  const isForAdmin = flag.type === "ESCALATED" || flag.type === "DISPUTED";
+  const isForAdmin = ADMIN_FLAGS.includes(flag.type);
   const canConfirm = !flag.confirmation && flag.type !== "VALIDATION_PENDING";
   return (
     <div className={styles.flag}>

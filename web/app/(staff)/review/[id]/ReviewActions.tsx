@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
@@ -48,6 +49,9 @@ export function ReviewActions({
           <p className={styles.muted}>
             {issue.closure ? report.closed : report.nothingToDo}
           </p>
+        )}
+        {issue.status === "RESOLVED" && (
+          <Link href={`/evidence/${issue.id}`}>{messages.evidence.open}</Link>
         )}
         <div className={styles.buttons}>
           {isNew && (
