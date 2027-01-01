@@ -1,0 +1,36 @@
+.row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: var(--space-md);
+}
+
+.card {
+  display: grid;
+  align-content: start;
+  gap: var(--space-xxs);
+  padding: var(--space-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-card);
+  text-decoration: none;
+}
+
+.card:hover {
+  background: var(--color-surface-soft);
+}
+
+.value {
+  color: var(--color-text-dark);
+  font: var(--text-display);
+}
+
+.label {
+  color: var(--color-text-dark);
+  font: var(--text-label-strong);
+}
+
+.note {
+  color: var(--color-text-muted);
+  font: var(--text-meta);
+}

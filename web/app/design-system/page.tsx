@@ -18,6 +18,7 @@ import { Card } from "@/components/Card";
 import { EmptyState } from "@/components/EmptyState";
 import { FlagChip } from "@/components/FlagChip";
 import { Icon } from "@/components/Icon";
+import { NumberCard, NumberRow } from "@/components/NumberCard";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { PhotoCard } from "@/components/PhotoCard";
 import { Screen, type NavItem } from "@/components/Screen";
@@ -165,6 +166,16 @@ export default function DesignSystemPage() {
       </section>
 
       <section id="cards" className={styles.section}>
+        <SectionTitle title="Number cards" />
+        <NumberRow>
+          <NumberCard label="Overdue" value={3} href="#cards" />
+          <NumberCard
+            label="Repairs waiting for a visit"
+            value={2}
+            note="Oldest: 3 days ago"
+            href="#cards"
+          />
+        </NumberRow>
         <SectionTitle title="Photo card" />
         <div className={styles.columns}>
           <PhotoCard

@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import { NextRequest } from "next/server";
-import { GET, POST } from "@/app/api/[...path]/route";
+import { DELETE, GET, PATCH, POST, PUT } from "@/app/api/[...path]/route";
 import { POST as login } from "@/app/session/login/route";
 import { POST as logout } from "@/app/session/logout/route";
 import { POST as refresh } from "@/app/session/refresh/route";
@@ -73,7 +73,7 @@ describe("the /api pass-through", () => {
     "/officer/%2e%2e/auth/login",
     "/auth/login",
     "/auth/refresh",
-    "/admin/users",
+    "/admin/settings",
     "/admin",
     "/admin/repairs/../users",
     "/admin/repairs%2F..%2Fusers",
@@ -94,14 +94,35 @@ describe("the /api pass-through", () => {
     );
   });
 
-  test.each(["/me/notifications", "/admin/overdue-jobs", "/admin/disputes/1"])(
-    "sends %s to the backend",
-    async (path) => {
-      backend.mockResolvedValue(Response.json({}));
-      await pass(GET, path, { method: "GET" });
-      expect(backend.mock.calls[0][0]).toBe(`http://backend.test:3000${path}`);
-    },
-  );
+  test.each([
+    "/me/notifications",
+    "/admin/disputes/1",
+    "/admin/overview",
+    "/admin/issues?list=REPORTED",
+    "/admin/jobs?list=OPEN",
+    "/admin/escalations/1",
+    "/admin/audit-log?page=2",
+    "/admin/users",
+    "/admin/contractors/1/sessions",
+    "/admin/calendar",
+  ])("sends %s to the backend", async (path) => {
+    backend.mockResolvedValue(Response.json({}));
+    await pass(GET, path, { method: "GET" });
+    expect(backend.mock.calls[0][0]).toBe(`http://backend.test:3000${path}`);
+  });
+
+  test.each([
+    ["PATCH", PATCH, "/admin/users/1"],
+    ["PUT", PUT, "/admin/calendar/1"],
+    ["DELETE", DELETE, "/admin/calendar/1"],
+  ] as const)("sends a %s request as it is", async (method, handler, path) => {
+    backend.mockResolvedValue(new Response(null, { status: 204 }));
+
+    const response = await pass(handler, path, { method });
+
+    expect(backend.mock.calls[0][1].method).toBe(method);
+    expect(response.status).toBe(204);
+  });
 
   test("always stays on API_URL", async () => {
     backend.mockImplementation(async () => Response.json({}));

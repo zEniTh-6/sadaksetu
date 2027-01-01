@@ -25,6 +25,8 @@ export interface Notification {
     closureType: ClosureType | null;
   } | null;
   lateCounts: LateCounts | null;
+  // Only for jobs that were handed over.
+  jobCount: number | null;
 }
 
 export type Show = "all" | "unread";
@@ -68,11 +70,12 @@ interface Entry {
 }
 
 type Page = "job" | "repair" | "dispute" | "reinspection";
+type Event = { icon: IconName; title: string };
 type Issue = NonNullable<Notification["issue"]>;
 
 const { inbox } = messages;
 
-const EVENTS: Record<string, { icon: IconName; title: string; page: Page }> = {
+const EVENTS: Record<string, Event & { page: Page }> = {
   WORK_STARTED: { icon: "assignment", title: inbox.workStarted, page: "job" },
   MISSED_PROGRESS: {
     icon: "camera",
@@ -138,10 +141,25 @@ const EVENTS: Record<string, { icon: IconName; title: string; page: Page }> = {
     page: "job",
   },
   JOB_REOPENED: { icon: "assignment", title: inbox.jobReopened, page: "job" },
+  ACTION_REQUESTED: {
+    icon: "flag",
+    title: inbox.actionRequested,
+    page: "job",
+  },
+  ADMIN_MOVED_DEADLINE: {
+    icon: "schedule",
+    title: inbox.adminMovedDeadline,
+    page: "job",
+  },
+  ADMIN_REASSIGNED: {
+    icon: "assignment",
+    title: inbox.adminReassigned,
+    page: "job",
+  },
 };
 
 export function describe(
-  { eventType, issueId, issue, lateCounts }: Notification,
+  { eventType, issueId, issue, lateCounts, jobCount }: Notification,
   role: User["role"],
 ): Entry {
   const isAdmin = role === "ADMIN";
@@ -150,6 +168,20 @@ export function describe(
       icon: "schedule",
       title: inbox.reminder,
       links: reminderLinks(lateCounts, isAdmin),
+    };
+  }
+  if (eventType === "JOBS_HANDED_OVER" && jobCount !== null) {
+    return {
+      icon: "assignment",
+      title: inbox.jobsHandedOver(jobCount),
+      links: [{ label: inbox.openJobs, href: "/assign" }],
+    };
+  }
+  if (eventType === "ADMIN_PASSWORD_RESET") {
+    return {
+      icon: "badge",
+      title: inbox.adminPasswordReset,
+      links: [{ label: inbox.openStaff, href: "/staff" }],
     };
   }
   const event = EVENTS[eventType];
@@ -177,7 +209,7 @@ function pageLink(
     return { label: inbox.openRepair, href: `${list}/${issueId}` };
   }
   if (isAdmin) {
-    return { label: inbox.openOverdue, href: "/overview" };
+    return { label: inbox.openJob, href: `/escalations/${issueId}` };
   }
   // The page of a job is only for issues that are still open.
   return closureType || status === "RESOLVED"
@@ -193,7 +225,7 @@ function reminderLinks(
     {
       count: overdue,
       label: inbox.overdue(overdue),
-      href: isAdmin ? "/overview" : "/assign",
+      href: isAdmin ? "/escalations" : "/assign",
     },
     { count: visits, label: inbox.visits(visits), href: "/evidence" },
     { count: decisions, label: inbox.decisions(decisions), href: "/repairs" },

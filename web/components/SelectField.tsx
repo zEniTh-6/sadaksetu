@@ -9,6 +9,7 @@ interface Props<Value extends string> {
   value: Value | "";
   onChange: (value: Value | "") => void;
   error?: string;
+  required?: boolean;
   disabled?: boolean;
 }
 
@@ -19,6 +20,7 @@ export function SelectField<Value extends string>({
   value,
   onChange,
   error,
+  required = true,
   disabled,
 }: Props<Value>) {
   const id = useId();
@@ -29,7 +31,7 @@ export function SelectField<Value extends string>({
         value={value}
         disabled={disabled}
         className={styles.control}
-        aria-required
+        aria-required={required}
         aria-invalid={error !== undefined}
         aria-describedby={error ? `${id}-note` : undefined}
         onChange={(event) => onChange(event.target.value as Value | "")}
