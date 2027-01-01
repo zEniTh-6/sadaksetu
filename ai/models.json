@@ -1,0 +1,46 @@
+{
+  "road": {
+    "name": "siglip2-base-patch16-224",
+    "version": "dedd1e35"
+  },
+  "pothole": {
+    "name": "afroviewz-rfdetr-nano",
+    "version": "5e6aaaaf"
+  },
+  "text": {
+    "name": "LaBSE",
+    "version": "147002d5"
+  },
+  "files": {
+    "road.onnx": {
+      "url": "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/dedd1e35000301332db9d8d769b3c0f9d5af72ad/onnx/vision_model_quantized.onnx",
+      "sha256": "5f2b401c1a4fc095702a5d45348e17ad46c4f87064085365b43c6e8eaa5c0070"
+    },
+    "pothole.onnx": {
+      "url": "https://huggingface.co/JBWan94/afroviewz-pothole-detector/resolve/5e6aaaafac54a31fbf1aca3ce216dab30314ddb7/afroviewz-nano-roi-fp16.onnx",
+      "sha256": "fabb7ab27e3ab0c8c3ff8b46442f5fb591ec7b06489df35c64f99ba52d42d1e1"
+    },
+    "text.onnx": {
+      "url": "https://huggingface.co/Xenova/LaBSE/resolve/147002d501fc76ecd313c631999ea796520fea74/onnx/model_quantized.onnx",
+      "sha256": "2d209704455c8e5718dbef9c46ca22c823eb35256b74b4122d90845310c7ef82"
+    },
+    "text-tokenizer.json": {
+      "url": "https://huggingface.co/sentence-transformers/LaBSE/resolve/836121a0533e5664b21c7aacc5d22951f2b8b25b/tokenizer.json",
+      "sha256": "d09046654dc5151fc313613f16768b6ecc1e5e3bddbc9c8aca209a5f23fe3cd3"
+    },
+    "text-last-layer.safetensors": {
+      "url": "https://huggingface.co/sentence-transformers/LaBSE/resolve/836121a0533e5664b21c7aacc5d22951f2b8b25b/2_Dense/model.safetensors",
+      "sha256": "f866c945fa2147ce4940c8ead0b4b20af4217e0f4664bd35f41c2a0967c4fe77"
+    }
+  },
+  "prompt_files": {
+    "prompt-text.onnx": {
+      "url": "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/dedd1e35000301332db9d8d769b3c0f9d5af72ad/onnx/text_model_fp16.onnx",
+      "sha256": "711da56ada0a4aa11c7dd3320df741081a3cae4f0ae1b5e5c6d5b294738d0eb0"
+    },
+    "prompt-tokenizer.json": {
+      "url": "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/dedd1e35000301332db9d8d769b3c0f9d5af72ad/tokenizer.json",
+      "sha256": "cb9140fae3ac5122c972d37adf83e1248471a38147ad76f8215c8872c6fd8322"
+    }
+  }
+}
