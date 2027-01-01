@@ -23,7 +23,12 @@ import styles from "./ReportReview.module.css";
 
 const { actions, flag: texts, report } = messages;
 
-const ADMIN_FLAGS: string[] = ["ESCALATED", "DISPUTED", "REPAIR_MISMATCH"];
+const ADMIN_FLAGS: string[] = [
+  "ESCALATED",
+  "DISPUTED",
+  "REPAIR_MISMATCH",
+  "DAMAGE_VISIBLE",
+];
 
 type FlagAction = "clear" | "confirm";
 

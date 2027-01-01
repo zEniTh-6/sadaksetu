@@ -13,8 +13,10 @@ import { useLoad } from "@/lib/useLoad";
 import { messages } from "@/messages";
 import { PhotoPublishing } from "../../PhotoPublishing";
 import { DuplicateList } from "./DuplicateList";
+import { EarlierRepair } from "./EarlierRepair";
 import { FlagList } from "./FlagList";
 import { History } from "./History";
+import { PhotoCheck } from "./PhotoCheck";
 import { ReportDetails } from "./ReportDetails";
 import styles from "./ReportReview.module.css";
 import { ReviewActions } from "./ReviewActions";
@@ -97,7 +99,21 @@ export function ReportReview({
             />
           </div>
         </Card>
-        <DuplicateList issues={issue.possibleDuplicates} />
+        <PhotoCheck issue={issue} />
+        {issue.recurrence && <EarlierRepair recurrence={issue.recurrence} />}
+        <DuplicateList
+          title={report.duplicates}
+          note={report.duplicatesNote}
+          empty={report.noDuplicates}
+          issues={issue.possibleDuplicates}
+        />
+        {issue.otherNearby.length > 0 && (
+          <DuplicateList
+            title={report.otherNearby}
+            note={report.otherNearbyNote}
+            issues={issue.otherNearby}
+          />
+        )}
         <History issue={issue} />
       </div>
     </div>
