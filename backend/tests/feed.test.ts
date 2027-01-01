@@ -657,6 +657,37 @@ describe("photos that are safe to publish", () => {
     expect(await list()).toMatchObject({ issues: [], total: 0 });
   });
 
+  test("Officers get a list of exactly the photos that citizens can see", async () => {
+    const list = async () =>
+      (await get("/officer/public-photos", kale).expect(200)).body;
+    const waiting = await addIssue({ status: "REPORTED" });
+    await mark(waiting, (await photoIds(waiting, "REPORT"))[0]).expect(200);
+    const rejected = await addIssue();
+    await mark(rejected, (await photoIds(rejected, "REPORT"))[0]).expect(200);
+    await close(rejected, "REJECTED");
+    const id = await addRepaired();
+    const [report] = await photoIds(id, "REPORT");
+    const [repair] = await photoIds(id, "REPAIR");
+    expect(await list()).toMatchObject({ photos: [], total: 0 });
+
+    await mark(id, report).expect(200);
+    await mark(id, repair).expect(200);
+
+    const body = await list();
+    expect(body).toMatchObject({
+      photos: [
+        { id: repair, issueId: id, kind: "REPAIR" },
+        { id: report, issueId: id, kind: "REPORT" },
+      ],
+      total: 2,
+    });
+    for (const { thumbnailUrl } of body.photos) {
+      await get(thumbnailUrl, kale).expect(200);
+    }
+    await unmark(id, repair).send({ reason: "A face is visible" }).expect(200);
+    expect(await list()).toMatchObject({ photos: [{ id: report }], total: 1 });
+  });
+
   test("only an Officer can mark a photo", async () => {
     const id = await addIssue();
     const [photoId] = await photoIds(id, "REPORT");
@@ -664,6 +695,7 @@ describe("photos that are safe to publish", () => {
       await mark(id, photoId, who).expect(403);
       await unmark(id, photoId, who).send({ reason: "x" }).expect(403);
       await get("/officer/repairs-to-publish", who).expect(403);
+      await get("/officer/public-photos", who).expect(403);
     }
     const other = await addIssue();
     await mark(other, photoId).expect(404);

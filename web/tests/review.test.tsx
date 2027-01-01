@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ReportReview } from "@/app/(staff)/review/[id]/ReportReview";
+import { PublicPhotoList } from "@/app/(staff)/public-photos/PublicPhotoList";
 import { ReviewQueue } from "@/app/(staff)/review/ReviewQueue";
 import * as api from "@/lib/api";
 import type { ReviewIssue } from "@/lib/issues";
@@ -357,4 +358,42 @@ test("the photo of a closed report cannot be published", async () => {
   expect(
     screen.queryByRole("button", { name: "Mark as safe to publish" }),
   ).toBeNull();
+});
+
+test("a public photo can be made private from the list", async () => {
+  const user = userEvent.setup();
+  const page = { page: 1, pageSize: 20 };
+  const photo = {
+    issueId: 1,
+    reference: "SMKC-000001",
+    description: "Deep pothole",
+    thumbnailUrl: "/issues/1/thumbnail",
+  };
+  getJson.mockResolvedValue({
+    ...page,
+    photos: [
+      { ...photo, id: 8, kind: "REPAIR" },
+      { ...photo, id: 7, kind: "REPORT" },
+    ],
+    total: 2,
+  });
+  render(<PublicPhotoList />);
+
+  const links = await screen.findAllByRole("link", { name: "SMKC-000001" });
+  expect(links.map((link) => link.getAttribute("href"))).toEqual([
+    "/evidence/1",
+    "/review/1",
+  ]);
+  await user.click(
+    button("Make private again, SMKC-000001, Contractor's repair"),
+  );
+  await user.type(inDialog().getByRole("textbox"), "A face is visible");
+  getJson.mockResolvedValue({ ...page, photos: [], total: 0 });
+  await user.click(inDialog().getByRole("button", { name: "Make private" }));
+
+  expect(postJson.mock.calls).toEqual([
+    ["/officer/issues/1/photos/8/unpublish", { reason: "A face is visible" }],
+  ]);
+  expect(await screen.findByText("No public photos")).toBeVisible();
+  expect(screen.getByText("The photo is private again")).toBeVisible();
 });

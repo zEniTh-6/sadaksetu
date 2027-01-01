@@ -1,7 +1,7 @@
 import oracledb, { type Connection } from "oracledb";
 import type { Finding } from "../domain/repairDecision";
 import type { SubmissionState } from "./evidence";
-import { idList, queryOn, readBlob } from "./pool";
+import { idList, query, queryOn, readBlob } from "./pool";
 
 // Photos p that may become public at all: of the report, of a repair that was
 // not rejected, and of a visit that found it repaired.
@@ -37,6 +37,10 @@ export const NEEDS_AFTER_PHOTO = `i.status = 'RESOLVED'
   AND NOT EXISTS (SELECT 1 FROM issue_photos p
                   WHERE p.issue_id = i.id AND ${IS_MARKED} AND ${IS_AFTER})`;
 
+// What citizens can see at this moment, for photos p of issues i.
+const IS_VISIBLE = `i.status <> 'REPORTED' AND i.closure_type IS NULL
+  AND ${IS_MARKED} AND (p.kind = 'REPORT' OR (${IS_AFTER}))`;
+
 export type ComparedPhoto = "before" | "after";
 
 // The first public photo of each kind, for the cards of the feed.
@@ -52,9 +56,7 @@ export async function findPublicPhotos(
     connection,
     `SELECT p.id, p.issue_id, p.kind
      FROM issue_photos p JOIN issues i ON i.id = p.issue_id
-     WHERE p.issue_id IN (${ids.sql}) AND ${IS_MARKED}
-       AND i.status <> 'REPORTED' AND i.closure_type IS NULL
-       AND (p.kind = 'REPORT' OR (${IS_AFTER}))
+     WHERE p.issue_id IN (${ids.sql}) AND ${IS_VISIBLE}
      ORDER BY p.id`,
     ids.binds,
   );
@@ -96,9 +98,7 @@ export async function readPublicPhoto(
   const row = await readBlob<[Buffer]>(
     `SELECT p.public_copy
      FROM issue_photos p JOIN issues i ON i.id = p.issue_id
-     WHERE p.id = :photo_id AND p.issue_id = :issue_id
-       AND i.status <> 'REPORTED' AND i.closure_type IS NULL
-       AND ${IS_MARKED} AND (p.kind = 'REPORT' OR (${IS_AFTER}))`,
+     WHERE p.id = :photo_id AND p.issue_id = :issue_id AND ${IS_VISIBLE}`,
     { photo_id: photoId, issue_id: issueId },
   );
   return row?.[0];
@@ -127,6 +127,45 @@ export async function findPublicMarks(
     { issue_id: issueId },
   );
   return new Map(rows.map((row) => [row.ID, row.IS_PUBLIC === 1]));
+}
+
+export interface VisiblePhoto {
+  id: number;
+  issueId: number;
+  kind: PhotoToMark["kind"];
+  description: string;
+}
+
+// The newest photos first.
+export async function findVisiblePhotos(
+  offset: number,
+  limit: number,
+): Promise<{ photos: VisiblePhoto[]; total: number }> {
+  const from = `FROM issue_photos p JOIN issues i ON i.id = p.issue_id
+     WHERE ${IS_VISIBLE}`;
+  const rows = await query<{
+    ID: number;
+    ISSUE_ID: number;
+    KIND: VisiblePhoto["kind"];
+    DESCRIPTION: string;
+  }>(
+    `SELECT p.id, p.issue_id, p.kind, i.description ${from}
+     ORDER BY p.id DESC
+     OFFSET :first ROWS FETCH NEXT :page_size ROWS ONLY`,
+    { first: offset, page_size: limit },
+  );
+  const [{ TOTAL }] = await query<{ TOTAL: number }>(
+    `SELECT COUNT(*) AS total ${from}`,
+  );
+  return {
+    photos: rows.map((row) => ({
+      id: row.ID,
+      issueId: row.ISSUE_ID,
+      kind: row.KIND,
+      description: row.DESCRIPTION,
+    })),
+    total: TOTAL,
+  };
 }
 
 export interface PhotoToMark {

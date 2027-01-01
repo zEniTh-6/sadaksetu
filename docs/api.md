@@ -428,6 +428,10 @@ Sending the same again changes nothing. Returns 409 for a different finding, and
 
 Marks a photo as safe to publish, or undoes it. `unpublish` needs a `reason`. Returns `photo` with `id` and `isPublic`. Returns 403 before the own site photo of a waiting repair, 404 for a photo of another kind, and 409 for a closed report, a rejected repair or a visit that did not find it repaired. Repeating it changes nothing.
 
+### GET /officer/public-photos
+
+Returns `photos`, paginated, newest first: every photo that citizens can see now, with `id`, `issueId`, `reference`, `description`, `thumbnailUrl` and `kind` (`REPORT`, `REPAIR` or `INSPECTION`).
+
 ### GET /officer/repairs-to-publish
 
 Returns `issues`, paginated: RESOLVED issues without a public photo of the repair.

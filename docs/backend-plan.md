@@ -479,6 +479,7 @@ A wrong role gets 403. A record the user may not see gets 404, so that ids revea
 | `GET /feed`, `/feed/map`, `/feed/issues/:id`                                                                     | yes   | yes |     |     |       | Public fields only, see [Home and the map](#home-and-the-map)                             |
 | `GET /feed/issues/:id/photos/:photoId`                                                                           | yes   | yes |     |     |       | Only photos that are marked as safe to publish                                            |
 | `GET`, `PUT /me/ward`                                                                                            | yes   | yes |     |     |       | The ward for My ward                                                                      |
+| `GET /officer/public-photos`                                                                                     | yes   |     |     | yes |       | Photos that citizens can see now                                                          |
 | `GET /officer/repairs-to-publish`                                                                                | yes   |     |     | yes |       | Approved repairs without a public photo                                                   |
 | `POST /officer/issues/:id/photos/:photoId/publish`, `/unpublish`                                                 | yes   |     |     | yes |       | See [Safe photos](#safe-photos)                                                           |
 | `GET /officer/queue`                                                                                             | yes   |     |     | yes |       | REPORTED issues, oldest first, paginated                                                  |
@@ -656,6 +657,7 @@ No photo is public by default, and approving a repair does not publish any. An O
 - The report photo is marked on the review page, the repair and site photos under "Evidence to check". That page also lists approved repairs without a public photo.
 - While a repair waits for a decision, an Officer can mark its photos only after taking the own site photo. After the approval, any Officer can.
 - Repair and site photos appear only when the repair is approved. Photos of a rejected repair, of a visit that did not find it repaired, and those that citizens send with "not fixed" can never become public.
+- The page "Public photos" lists every photo that citizens can see now, with a button to make it private again.
 - Undoing needs a reason. Marking and undoing are in the audit log.
 - The mark is checked on every request, and the answer has `Cache-Control: no-store`, so a photo is gone at once after an undo. A phone that shows it at that moment keeps it on the screen until the list is loaded again.
 

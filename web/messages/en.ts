@@ -1035,6 +1035,22 @@ export const en = {
       submit: "Make private",
       done: "The photo is private again",
     },
+    publicPhotos: {
+      title: "Public photos",
+      note: "Photos that citizens can see now, newest first.",
+      caption: "Photos that citizens can see",
+      total: (value: number) => `${count(value, "photo", "photos")} public`,
+      failed: "The public photos could not be loaded",
+      empty: "No public photos",
+      emptyNote:
+        "Photos appear here when an Officer has marked them as safe to publish.",
+      columns: {
+        report: "REPORT",
+        description: "DESCRIPTION",
+        photo: "PHOTO",
+        action: "ACTION",
+      },
+    },
     list: {
       title: "Approved repairs without a public photo",
       note: "Open a repair and mark a photo as safe to publish, so that citizens can see the result.",
