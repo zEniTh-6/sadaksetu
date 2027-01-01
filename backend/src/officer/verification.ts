@@ -31,7 +31,7 @@ import type { FindingForm, SitePhotoForm } from "./verificationForms";
 
 type VerificationSettings = Pick<Config, "verification" | "locationCheck">;
 
-const FINDING_NAMES: Record<Finding, string> = {
+export const FINDING_NAMES: Record<Finding, string> = {
   REPAIRED: "Repaired",
   PARTLY_REPAIRED: "Partly repaired",
   NOT_REPAIRED: "Not repaired",

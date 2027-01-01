@@ -21,6 +21,8 @@ export interface Issue {
   longitude: number;
   closure: Closure | null;
   repairRound: number;
+  // Until when citizens can say if the repair is good. Null unless RESOLVED.
+  feedbackUntil: Date | null;
   supportCount: number;
   createdAt: Date;
   statusChangedAt: Date;
@@ -52,6 +54,7 @@ interface IssueRow {
   CLOSURE_REASON: string | null;
   CLOSED_AT: Date | null;
   REPAIR_ROUND: number;
+  FEEDBACK_UNTIL: Date | null;
   SUPPORT_COUNT: number;
   CREATED_AT: Date;
   STATUS_CHANGED_AT: Date;
@@ -59,7 +62,8 @@ interface IssueRow {
 
 const SELECT_ISSUE = `
   SELECT i.id, i.reporter_id, i.status, i.priority, i.description,
-         i.latitude, i.longitude, i.closure_type, i.closure_reason, i.closed_at, i.repair_round, i.created_at,
+         i.latitude, i.longitude, i.closure_type, i.closure_reason, i.closed_at, i.repair_round,
+         i.feedback_until, i.created_at,
          (SELECT COUNT(*) FROM issue_supports s WHERE s.issue_id = i.id)
            AS support_count,
          (SELECT MAX(h.created_at) FROM issue_status_history h
@@ -81,6 +85,7 @@ function toIssue(row: IssueRow): Issue {
       closedAt: row.CLOSED_AT!,
     },
     repairRound: row.REPAIR_ROUND,
+    feedbackUntil: row.FEEDBACK_UNTIL,
     supportCount: row.SUPPORT_COUNT,
     createdAt: row.CREATED_AT,
     statusChangedAt: row.STATUS_CHANGED_AT,

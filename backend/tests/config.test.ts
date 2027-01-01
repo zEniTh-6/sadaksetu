@@ -63,6 +63,8 @@ test("reads the settings from the environment", () => {
       checkMinutes: 15,
       visitLimitDays: 2,
       decisionLimitDays: 2,
+      disputeLimitDays: 2,
+      reinspectionLimitDays: 2,
       reminderRepeatDays: 1,
     },
     verification: {

@@ -5,10 +5,11 @@ import { isHiddenSql } from "./siteInspections";
 
 export interface NewPhoto {
   issueId: number;
-  kind: "REPORT" | "PROGRESS" | "REPAIR" | "INSPECTION";
+  kind: "REPORT" | "PROGRESS" | "REPAIR" | "INSPECTION" | "FEEDBACK";
   progressUpdateId?: number;
   submissionId?: number;
   inspectionId?: number;
+  feedbackAnswerId?: number;
   uploadedBy: number;
   content: Buffer;
   thumbnail: Buffer;
@@ -53,12 +54,12 @@ export async function insertPhoto(
                                mime_type, size_bytes, sha256, captured_at,
                                device_time, received_at, latitude, longitude,
                                accuracy_m, progress_update_id, submission_id,
-                               inspection_id, created_at)
+                               inspection_id, feedback_answer_id, created_at)
      VALUES (:issue_id, :kind, :uploaded_by, :content, :thumbnail,
              :mime_type, :size_bytes, :sha256, :captured_at,
              :device_time, :received_at, :latitude, :longitude,
              :accuracy_m, :progress_update_id, :submission_id,
-             :inspection_id, SYSTIMESTAMP AT TIME ZONE 'UTC')
+             :inspection_id, :feedback_answer_id, SYSTIMESTAMP AT TIME ZONE 'UTC')
      RETURNING id INTO :id`,
     {
       issue_id: photo.issueId,
@@ -78,6 +79,7 @@ export async function insertPhoto(
       progress_update_id: numberBind(photo.progressUpdateId),
       submission_id: numberBind(photo.submissionId),
       inspection_id: numberBind(photo.inspectionId),
+      feedback_answer_id: numberBind(photo.feedbackAnswerId),
       id: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
     },
   );
@@ -246,7 +248,8 @@ export async function isPhotoHidden(
 }
 
 // With an assignment id, only the photos of that job are found: those the
-// contractor sent, and the site photos that show what is left to do.
+// contractor sent, the site photos that show what is left to do, and the photos
+// of citizens that led to this job.
 export async function readEvidencePhoto(
   issueId: number,
   photoId: number,
@@ -261,16 +264,59 @@ export async function readEvidencePhoto(
      LEFT JOIN site_inspections v ON v.id = p.inspection_id
      LEFT JOIN repair_submissions d ON d.decided_visit_id = v.id
      WHERE p.id = :photo_id AND p.issue_id = :issue_id
-       AND p.kind IN ('PROGRESS', 'REPAIR', 'INSPECTION')
+       AND p.kind IN ('PROGRESS', 'REPAIR', 'INSPECTION', 'FEEDBACK')
        AND (:assignment_id IS NULL
          OR u.assignment_id = :assignment_id OR s.assignment_id = :assignment_id
          OR (d.assignment_id = :assignment_id AND d.state = 'REJECTED'
-             AND v.finding = 'PARTLY_REPAIRED'))`,
+             AND v.finding = 'PARTLY_REPAIRED')
+         OR EXISTS (
+           SELECT 1 FROM feedback_answers fa
+           JOIN disputes fd ON fd.id = fa.dispute_id
+           JOIN assignments fj ON fj.issue_id = fd.issue_id
+                              AND fj.repair_round = fd.repair_round + 1
+           WHERE fa.id = p.feedback_answer_id AND fj.id = :assignment_id
+             AND fd.decision IN ('SAME_CONTRACTOR', 'NEW_ASSIGNMENT')))`,
     {
       photo_id: photoId,
       issue_id: issueId,
       assignment_id: assignmentId ?? null,
     },
+  );
+  return row && { content: row[0], mimeType: row[1] };
+}
+
+export type ComparedPhoto = "before" | "after";
+
+// The photo of the report, or one of the approved repair or its visit. Undefined
+// if none is marked safe to publish.
+export async function findPublicPhoto(
+  connection: Connection,
+  issueId: number,
+  submissionId: number,
+  which: ComparedPhoto,
+): Promise<number | undefined> {
+  const [row] = await queryOn<{ ID: number }>(
+    connection,
+    `SELECT p.id FROM issue_photos p
+     LEFT JOIN repair_submissions s ON s.id = :submission_id
+     WHERE p.issue_id = :issue_id AND p.is_public = 1
+       AND ${
+         which === "before"
+           ? "p.kind = 'REPORT'"
+           : "(p.submission_id = s.id OR p.inspection_id = s.decided_visit_id)"
+       }
+     ORDER BY p.id FETCH FIRST 1 ROWS ONLY`,
+    { issue_id: issueId, submission_id: submissionId },
+  );
+  return row?.ID;
+}
+
+export async function readPhotoById(
+  id: number,
+): Promise<{ content: Buffer; mimeType: string } | undefined> {
+  const row = await readBlob<[Buffer, string]>(
+    "SELECT content, mime_type FROM issue_photos WHERE id = :id",
+    { id },
   );
   return row && { content: row[0], mimeType: row[1] };
 }

@@ -1,10 +1,12 @@
 import type { Connection } from "oracledb";
+import { findReinspectors } from "../admin/disputes";
 import type { Config } from "../config";
 import {
   findAllOpenAssignments,
   findOpenAssignment,
   type Assignment,
 } from "../db/assignments";
+import { findOpenDisputes } from "../db/disputes";
 import { findLastSubmission } from "../db/evidence";
 import { findEscalations } from "../db/issueFlags";
 import { lockIssue } from "../db/issues";
@@ -13,6 +15,7 @@ import {
   findLastReminder,
   insertNotification,
   insertReminder,
+  type LateCounts,
 } from "../db/notifications";
 import { findSubmissionVisits } from "../db/siteInspections";
 import { findActiveAdmins, findActiveOfficers, lockUser } from "../db/users";
@@ -21,6 +24,7 @@ import {
   isPastDeadline,
   isStartedLate,
 } from "../domain/deadlineClock";
+import { readDisputeWaiting } from "../domain/disputes";
 import { isReminderDue, isWaitTooLong } from "../domain/lateWork";
 import { readWaiting, type Waiting } from "../domain/repairDecision";
 import type { WorkCalendar } from "../domain/workingDays";
@@ -217,8 +221,9 @@ async function findResponsible(
 }
 
 interface LateItem {
-  kind: "overdue" | "visits" | "decisions";
-  alertedAt: Date;
+  kind: keyof LateCounts;
+  // Null if there is no message before the reminder.
+  alertedAt: Date | null;
   userIds: number[];
 }
 
@@ -231,6 +236,7 @@ async function sendReminders(
   const items = [
     ...(await findOverdueItems(connection, now)),
     ...(await findWaitingItems(connection, settings, now, calendar)),
+    ...(await findDisputeItems(connection, settings, now, calendar)),
   ];
   const userIds = [...new Set(items.flatMap((item) => item.userIds))];
   userIds.sort((a, b) => a - b);
@@ -253,6 +259,8 @@ async function sendReminders(
         overdue: count("overdue"),
         visits: count("visits"),
         decisions: count("decisions"),
+        disputes: count("disputes"),
+        reinspections: count("reinspections"),
       });
       sent++;
     }
@@ -293,6 +301,34 @@ async function findWaitingItems(
         kind: view.waitingFor === "VISIT" ? "visits" : "decisions",
         alertedAt,
         userIds: await findResponsible(connection, view, job, settings),
+      });
+    }
+  }
+  return items;
+}
+
+async function findDisputeItems(
+  connection: Connection,
+  settings: Settings,
+  now: Date,
+  calendar: WorkCalendar,
+): Promise<LateItem[]> {
+  const { disputeLimitDays, reinspectionLimitDays } = settings.alerts;
+  const items: LateItem[] = [];
+  for (const dispute of await findOpenDisputes(connection)) {
+    const { waitingFor, waitingSince } = readDisputeWaiting(
+      dispute.openedAt,
+      dispute.reinspections,
+    );
+    const isVisit = waitingFor === "VISIT";
+    const limit = isVisit ? reinspectionLimitDays : disputeLimitDays;
+    if (isWaitTooLong(waitingSince, now, limit, calendar)) {
+      items.push({
+        kind: isVisit ? "reinspections" : "disputes",
+        alertedAt: null,
+        userIds: isVisit
+          ? await findReinspectors(connection, dispute, settings)
+          : await findActiveAdmins(connection),
       });
     }
   }

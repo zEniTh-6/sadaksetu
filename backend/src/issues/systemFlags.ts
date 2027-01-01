@@ -37,6 +37,30 @@ export async function raiseJobFlag(
   await saveFlag(connection, issueId, type, reason, subject);
 }
 
+export async function raiseDisputeFlag(
+  connection: Connection,
+  issueId: number,
+  disputeId: number,
+  reason: string,
+): Promise<void> {
+  const flagReason = `A citizen says the repair is not good: ${reason}`;
+  const flagId = await insertSystemFlag(
+    connection,
+    issueId,
+    "DISPUTED",
+    flagReason,
+  );
+  await insertAuditEntry(connection, {
+    action: "FLAG_RAISED",
+    entityType: "ISSUE_FLAG",
+    entityId: flagId,
+    issueId,
+    newValue: "DISPUTED",
+    reason: flagReason,
+    evidenceRefs: `dispute:${disputeId}`,
+  });
+}
+
 export function startedLateReason(deadline: Day): string {
   return `Started late, still overdue. The deadline was ${deadline}`;
 }

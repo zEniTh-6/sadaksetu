@@ -63,6 +63,8 @@ const envSchema = z
       .default(15),
     VISIT_LIMIT_DAYS: workingDays.default(2),
     DECISION_LIMIT_DAYS: workingDays.default(2),
+    DISPUTE_LIMIT_DAYS: workingDays.default(2),
+    REINSPECTION_LIMIT_DAYS: workingDays.default(2),
     REMINDER_REPEAT_DAYS: workingDays.default(1),
     FEEDBACK_WINDOW_DAYS: z.coerce.number().int().min(1).max(365).default(14),
     WEEKLY_DAYS_OFF: weekdayList.prefault("SUNDAY"),
@@ -137,11 +139,13 @@ export interface VerificationConfig {
 }
 
 export interface AlertConfig {
-  // How often the worker looks for late jobs, visits and decisions.
+  // How often the worker looks for late work and ended feedback.
   checkMinutes: number;
   // In working days, without counting the day a wait began.
   visitLimitDays: number;
   decisionLimitDays: number;
+  disputeLimitDays: number;
+  reinspectionLimitDays: number;
   reminderRepeatDays: number;
 }
 
@@ -244,6 +248,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       checkMinutes: values.DEADLINE_CHECK_MINUTES,
       visitLimitDays: values.VISIT_LIMIT_DAYS,
       decisionLimitDays: values.DECISION_LIMIT_DAYS,
+      disputeLimitDays: values.DISPUTE_LIMIT_DAYS,
+      reinspectionLimitDays: values.REINSPECTION_LIMIT_DAYS,
       reminderRepeatDays: values.REMINDER_REPEAT_DAYS,
     },
     db: {

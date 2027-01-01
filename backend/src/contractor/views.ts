@@ -6,11 +6,13 @@ import {
   type RepairSubmission,
 } from "../db/evidence";
 import { findEvidencePhotos, type EvidencePhoto } from "../db/issuePhotos";
+import { findIssueDisputes } from "../db/disputes";
 import { findIssue } from "../db/issues";
 import { isMultiDay } from "../domain/dailyProgress";
 import { readClock } from "../domain/deadlineClock";
 import type { PriorityConfig } from "../domain/priority";
 import { dayInCity, type WorkCalendar } from "../domain/workingDays";
+import { anonymousAnswers } from "../issues/disputeAnswers";
 import { issueReference } from "../issues/views";
 
 // Nothing about the citizens who reported or support the issue, and nothing
@@ -42,6 +44,7 @@ export async function jobView(
     photoUrl: `${path}/photo`,
     thumbnailUrl: `${path}/thumbnail`,
     instructions: job.instructions,
+    reopening: await reopening(connection, job),
     assignedAt: job.assignedAt,
     startedAt: job.startedAt,
     ...clock,
@@ -69,6 +72,29 @@ export async function jobView(
       ...remainingWork(submission, photos, path),
     })),
   };
+}
+
+// Why the issue was reopened, if this job came from a dispute.
+async function reopening(
+  connection: Connection,
+  { issueId, repairRound }: Assignment,
+) {
+  const dispute = (await findIssueDisputes(connection, issueId)).find(
+    (entry) =>
+      entry.repairRound === repairRound - 1 &&
+      (entry.decision === "SAME_CONTRACTOR" ||
+        entry.decision === "NEW_ASSIGNMENT"),
+  );
+  return dispute
+    ? {
+        reason: dispute.decisionReason!,
+        answers: await anonymousAnswers(
+          connection,
+          dispute,
+          "/contractor/jobs",
+        ),
+      }
+    : null;
 }
 
 // Of a visit, the contractor sees only the photos that show what is left to do.

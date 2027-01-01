@@ -11,7 +11,8 @@ export type SystemFlag =
   | "SUSPICIOUS"
   | "MISSED_PROGRESS"
   | "REPAIR_MISMATCH"
-  | "ESCALATED";
+  | "ESCALATED"
+  | "DISPUTED";
 
 export interface FlagSubject {
   relatedIssueId?: number;
@@ -303,6 +304,20 @@ export async function findOpenEscalation(
      WHERE assignment_id = :assignment_id AND flag_type = 'ESCALATED'
        AND cleared_at IS NULL`,
     { assignment_id: assignmentId },
+  );
+  return row?.ID;
+}
+
+export async function findOpenDisputeFlag(
+  connection: Connection,
+  issueId: number,
+): Promise<number | undefined> {
+  const [row] = await queryOn<{ ID: number }>(
+    connection,
+    `SELECT id FROM issue_flags
+     WHERE issue_id = :issue_id AND flag_type = 'DISPUTED'
+       AND cleared_at IS NULL`,
+    { issue_id: issueId },
   );
   return row?.ID;
 }

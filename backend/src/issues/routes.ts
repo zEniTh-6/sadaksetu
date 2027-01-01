@@ -15,6 +15,7 @@ import type { User } from "../db/users";
 import { isActive } from "../domain/issueStatus";
 import { HttpError } from "../errors";
 import { idField, parseInput } from "../validation";
+import { feedbackRoutes } from "./feedbackRoutes";
 import { findActiveIssuesNear } from "./nearby";
 import { uploadPhoto } from "./photo";
 import { nearbyQuery, reportForm } from "./reportForm";
@@ -43,6 +44,7 @@ export function issueRoutes(config: {
   router.get("/:id/photo", citizenOrStaff, getPhoto);
   router.get("/:id/thumbnail", citizenOrStaff, getThumbnail);
   router.post("/:id/support", citizenOnly, supportIssue);
+  router.use("/:id/feedback", feedbackRoutes(config.reports));
   return router;
 }
 

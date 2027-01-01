@@ -17,6 +17,7 @@ export interface Assignment {
     userId: number;
   };
   assignedBy: number;
+  repairRound: number;
   instructions: string | null;
   defaultDeadline: Day;
   assignedAt: Date;
@@ -37,6 +38,7 @@ interface AssignmentRow {
   CONTACT_PHONE: string | null;
   USER_ID: number;
   ASSIGNED_BY: number;
+  REPAIR_ROUND: number;
   INSTRUCTIONS: string | null;
   DEFAULT_DEADLINE: Day;
   CREATED_AT: Date;
@@ -58,7 +60,7 @@ interface EventRow {
 
 const SELECT_ASSIGNMENT = `
   SELECT a.id, a.issue_id, a.contractor_id, c.company_name, c.contact_phone,
-         u.id AS user_id, a.assigned_by, a.instructions,
+         u.id AS user_id, a.assigned_by, a.repair_round, a.instructions,
          TO_CHAR(a.default_deadline_on, 'YYYY-MM-DD') AS default_deadline,
          a.created_at, a.started_at, a.ended_at, a.end_reason,
          a.completed_at, a.is_on_time
@@ -90,6 +92,7 @@ async function findAssignments(
       userId: row.USER_ID,
     },
     assignedBy: row.ASSIGNED_BY,
+    repairRound: row.REPAIR_ROUND,
     instructions: row.INSTRUCTIONS,
     defaultDeadline: row.DEFAULT_DEADLINE,
     assignedAt: row.CREATED_AT,

@@ -14,6 +14,7 @@ import { HttpError } from "../errors";
 import { idField, pageQuery, parseInput } from "../validation";
 import { assignmentRoutes } from "./assignmentRoutes";
 import { needsPriority, setPriority } from "./priorities";
+import { reinspectionRoutes } from "./reinspectionRoutes";
 import {
   acceptIssue,
   clearIssueFlag,
@@ -111,6 +112,7 @@ export function officerRoutes(
   });
   router.use(assignmentRoutes(config.deadlines, config.priority.names));
   router.use(verificationRoutes(config));
+  router.use("/reinspections", reinspectionRoutes(config));
   return router;
 }
 
