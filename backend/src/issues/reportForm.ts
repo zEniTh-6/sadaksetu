@@ -30,8 +30,13 @@ export function optional<T extends z.ZodType>(field: T) {
   return z.preprocess(blankAsMissing, field.optional());
 }
 
-const latitude = numberField(-90, 90, 6, "Enter a latitude from -90 to 90");
-const longitude = numberField(
+export const latitude = numberField(
+  -90,
+  90,
+  6,
+  "Enter a latitude from -90 to 90",
+);
+export const longitude = numberField(
   -180,
   180,
   6,

@@ -163,11 +163,11 @@ Refused with 400 for invalid fields, a photo that is damaged or not a JPEG or PN
 
 ### GET /issues/nearby?lat=&lng=
 
-Citizen only. Returns `issues`: active issues within 50 m, closest first, each with `id`, `distanceM`, `status`, `thumbnailUrl` and `createdAt`.
+Citizen only. Returns `issues`: active issues within 50 m, closest first, each with `id`, `distanceM`, `latitude`, `longitude`, `status`, `isOwn`, `photoUrl` and `createdAt`. REPORTED issues are only there if they are the citizen's own. `photoUrl` is `null` if no photo may be shown.
 
 ### GET /issues/mine
 
-Citizen only. Returns `issues`, newest first, without `timeline`.
+Citizen only. Returns `issues`, newest first, without `timeline`. `isBeingChecked` is `true` for a RESOLVED issue with an open dispute.
 
 ### GET /issues/:id
 
@@ -179,11 +179,11 @@ The reporter, an Officer or an Admin. Returns the photo as it was sent. Image re
 
 ### GET /issues/:id/thumbnail
 
-A small JPEG. Same access as the photo, and any citizen can also open it while the issue is active.
+A small JPEG. Same access as the photo.
 
 ### POST /issues/:id/support
 
-Citizen only, no body. Returns `supportCount`, with 201 the first time and 200 when repeated. Returns 409 for the citizen's own issue and 404 for one that is no longer active.
+Citizen only, no body. Returns `supportCount`, with 201 the first time and 200 when repeated. Returns 409 for the citizen's own issue and 404 for one that is not public or no longer active.
 
 ### GET /issues/:id/feedback
 
@@ -213,6 +213,42 @@ A form with these fields. Returns the same `feedback`, with 201 if the answer wa
 
 Returns 409 when the time to answer is over or the issue is no longer RESOLVED.
 
+## Home and the map
+
+Citizen only. The rules are in [backend-plan.md](backend-plan.md#home-and-the-map). Nothing here says who reported, checked or repaired an issue.
+
+### GET /feed?tab=
+
+`tab` is `near`, `ward` or `fixed`. Optional: `lat` and `lng` together, `page`, and `pageSize` (20 by default, 50 at most). Returns `issues`, `page`, `pageSize` and `total`, and for `ward` also `ward` as in `GET /me/ward`.
+
+| Field                                    | Meaning                                                                                                                                                |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`, `reference`, `status`, `createdAt` | The issue                                                                                                                                              |
+| `isBeingChecked`                         | RESOLVED, but with an open dispute                                                                                                                     |
+| `wardNumber`                             | The ward of the place, or `null` if it is not known                                                                                                    |
+| `latitude`, `longitude`, `distanceM`     | `distanceM` is `null` without `lat` and `lng`                                                                                                          |
+| `resolvedAt`                             | `null` if it is not RESOLVED                                                                                                                           |
+| `peopleAffected`                         | Each person once, with linked duplicates                                                                                                               |
+| `photos`                                 | `before` and `after`, each an address or `null` if no photo is marked as safe                                                                          |
+| `update`                                 | `at` and `type`: `REPORTED`, `ACCEPTED`, `PLANNED`, `REPAIR_STARTED`, `REPAIR_SENT`, `REOPENED`, `RESOLVED` or `CHECKED_AGAIN`. The app has the texts. |
+| `isOwn`, `isSupported`, `canAnswer`      | About the citizen who asks. `canAnswer` means "Is it fixed?"                                                                                           |
+
+### GET /feed/map?minLat=&minLng=&maxLat=&maxLng=
+
+`show` is `active` (default), `fixed` or `mine`. Returns `pins`, at most 200, each with `id`, `latitude`, `longitude`, `status` and `isBeingChecked`, and `hasMore` if there are more in this area.
+
+### GET /feed/issues/:id
+
+Optional `lat` and `lng`. Returns `issue` with the same fields, and 404 if it is not public. The reporter can also open their own REPORTED issue.
+
+### GET /feed/issues/:id/photos/:photoId
+
+A JPEG without hidden data, never cached. Returns 404 as soon as the photo is not marked as safe any more.
+
+### GET and PUT /me/ward
+
+Returns `wards`, the numbers that can be chosen, and `wardNumber`, the chosen one or `null`. `wards` is empty until the ward file exists. `PUT` takes `wardNumber`.
+
 ## Officer review
 
 Officer only. Except for the queue, the priorities and the assignments, every endpoint returns `issue` as described under `GET /officer/issues/:id`. A change that does not fit the current status gets 409.
@@ -235,7 +271,7 @@ The same as `GET /issues/:id` for staff, plus:
 | `infoRequests`                                          | Questions to the citizen, each with `question`, `answer` and times          |
 | `distinctSupporters`, `firstSupportAt`, `lastSupportAt` | As in the queue                                                             |
 
-The phone location and its accuracy are in `photo`. `photo.accuracyM` belongs next to `deviceDistanceM`: 80 m apart means little if the accuracy is 100 m.
+`photo.id` and `photo.isPublic` say whether the photo is marked as safe to publish. The phone location and its accuracy are in `photo`. `photo.accuracyM` belongs next to `deviceDistanceM`: 80 m apart means little if the accuracy is 100 m.
 
 ### POST /officer/issues/:id/accept
 
@@ -372,7 +408,7 @@ Returns `issue` with every submitted repair, also after the issue is RESOLVED. R
 
 Each submission that is not hidden has `contractor`, `note`, `photos`, `flags`, `decidedAt`, `decisionReason`, `decidedFinding`, and for an approved one `completedAt` and `isOnTime`. Its `visits` have `officer`, `isOwn`, `finding`, `differenceReason`, `notes`, `isFarAway`, `isLocationMissing`, `flags`, `startedAt`, `finishedAt`, `revisitAskedAt`, `revisitReason` and `photos`. Flags about a visit are in that visit only, not in the `flags` of the repair. Its `decision` has `visitId` and `finding` of the latest finished visit, `isRevisitAsked` and `needsApprovalReason`.
 
-Each photo has the three times, the location, `accuracyM`, and `distanceM` to the place of the report. The `POST` endpoints below return the same `issue`.
+Each photo has `id`, the three times, the location, `accuracyM`, and `distanceM` to the place of the report. `isPublic` is `null` for a photo that can never be public. The `POST` endpoints below return the same `issue`.
 
 ### POST /officer/submissions/:id/photos
 
@@ -387,6 +423,18 @@ Multipart, with the same fields as `POST /contractor/jobs/:issueId/progress` but
 | `differenceReason` | if an earlier visit for this repair found something else | Why the finding differs                         |
 
 Sending the same again changes nothing. Returns 409 for a different finding, and 404 for the visit of another Officer. Every active Admin gets one notification. `NOT_REPAIRED` also raises `REPAIR_MISMATCH`.
+
+### POST /officer/issues/:id/photos/:photoId/publish and /unpublish
+
+Marks a photo as safe to publish, or undoes it. `unpublish` needs a `reason`. Returns `photo` with `id` and `isPublic`. Returns 403 before the own site photo of a waiting repair, 404 for a photo of another kind, and 409 for a closed report, a rejected repair or a visit that did not find it repaired. Repeating it changes nothing.
+
+### GET /officer/public-photos
+
+Returns `photos`, paginated, newest first: every photo that citizens can see now, with `id`, `issueId`, `reference`, `description`, `thumbnailUrl` and `kind` (`REPORT`, `REPAIR` or `INSPECTION`).
+
+### GET /officer/repairs-to-publish
+
+Returns `issues`, paginated: RESOLVED issues without a public photo of the repair.
 
 ### GET /officer/reinspections
 

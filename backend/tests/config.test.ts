@@ -31,6 +31,7 @@ test("reads the settings from the environment", () => {
       boundaryMarginM: 500,
       jobMaxAttempts: 5,
     },
+    feed: { fixedRecentlyDays: 30 },
     locationCheck: {
       mismatchM: 100,
       accuracyFactor: 1.5,

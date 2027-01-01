@@ -29,7 +29,11 @@ export function ReportRow({ report, onPress }: Props) {
             height={88}
           />
           <View style={styles.texts}>
-            <StatusPill status={report.status} closure={report.closure?.type} />
+            <StatusPill
+              status={report.status}
+              closure={report.closure?.type}
+              isBeingChecked={report.isBeingChecked}
+            />
             <AppText variant="labelStrong" numberOfLines={2}>
               {report.description}
             </AppText>

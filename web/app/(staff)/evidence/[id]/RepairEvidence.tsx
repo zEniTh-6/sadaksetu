@@ -19,7 +19,7 @@ interface Props {
 
 export function RepairEvidence({ id, role }: Props) {
   const load = useCallback(() => getRepairs(id, role), [id, role]);
-  const { data: issue, error, reload, setData } = useLoad(load);
+  const { data: issue, error, reload, refresh, setData } = useLoad(load);
   const [done, setDone] = useState<string>();
 
   if (error) {
@@ -48,6 +48,10 @@ export function RepairEvidence({ id, role }: Props) {
       reload();
     },
   };
+  const showPublished = (text: string) => {
+    setDone(text);
+    refresh();
+  };
   return (
     <div className={styles.page}>
       {done && <Message kind="info" icon="checkCircle" title={done} />}
@@ -58,6 +62,7 @@ export function RepairEvidence({ id, role }: Props) {
             key={submission.id}
             {...actions}
             role={role}
+            onPublished={role === "OFFICER" ? showPublished : undefined}
             submission={submission}
             position={index + 1}
           />

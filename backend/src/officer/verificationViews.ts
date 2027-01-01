@@ -18,6 +18,7 @@ import {
 } from "../db/issuePhotos";
 import { findIssuesWithWaitingRepair, type Issue } from "../db/issues";
 import { withConnection } from "../db/pool";
+import { findPublicMarks } from "../db/publicPhotos";
 import {
   findIssueVisits,
   findWaitingVisits,
@@ -149,10 +150,18 @@ export function repairsView(issue: Issue, viewer: User, settings: Settings) {
       officerId === undefined ? () => false : hiddenFrom(officerId, visits);
     const last = submissions.at(-1)!;
     const job = jobs.find(({ id }) => id === last.assignmentId)!;
-    const toPhoto = photoView(
+    const marks = await findPublicMarks(connection, issue.id);
+    const toView = photoView(
       issue,
       officerId === undefined ? "/admin/repairs" : undefined,
     );
+    // Null for a photo that can never be public.
+    const withMark = <Photo extends { id: number }>(photo: Photo) => ({
+      ...photo,
+      isPublic: marks.get(photo.id) ?? null,
+    });
+    const toPhoto = (photo: PhotoDetails & { id: number }) =>
+      withMark(toView(photo));
     const visitsOf = ({ id }: RepairSubmission) =>
       visits.filter((visit) => visit.submissionId === id);
 
@@ -163,7 +172,7 @@ export function repairsView(issue: Issue, viewer: User, settings: Settings) {
       // A reopened issue has a newer job than its last repair.
       ...readClock(jobs.at(-1)!.events, new Date(), issue.priority!, calendar),
       reportPhoto: reportPhoto && {
-        ...reportPhoto,
+        ...withMark(reportPhoto),
         photoUrl: `/issues/${issue.id}/photo`,
         thumbnailUrl: `/issues/${issue.id}/thumbnail`,
         distanceM: distanceTo(issue, reportPhoto),

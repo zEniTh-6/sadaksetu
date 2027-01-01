@@ -958,9 +958,19 @@ describe("with the database", () => {
     expect((await get(`${path}/before`, ravi)).status).toBe(404);
     expect((await get(`${path}/after`, asha)).status).toBe(404);
 
-    await change("UPDATE issue_photos SET is_public = 1");
+    const marked = await query<{ ID: number }>(
+      "SELECT id FROM issue_photos WHERE issue_id = :id",
+      { id },
+    );
+    for (const { ID } of marked) {
+      await post(`/officer/issues/${id}/photos/${ID}/publish`, patil).expect(
+        200,
+      );
+    }
     for (const which of ["before", "after"]) {
-      expect((await get(`${path}/${which}`, ravi)).status).toBe(200);
+      const shown = await get(`${path}/${which}`, ravi);
+      expect(shown.status).toBe(200);
+      expect(shown.headers["cache-control"]).toBe("no-store");
     }
     const seen = await get(`/issues/${id}/feedback`, ravi);
     expect(seen.text).not.toMatch(/Deep pothole|Krishna|Patil/);

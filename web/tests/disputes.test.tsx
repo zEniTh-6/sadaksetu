@@ -21,6 +21,7 @@ const postJson = jest.mocked(api.postJson);
 const getPhoto = jest.mocked(api.getPhoto);
 
 const photo: RepairPhoto = {
+  id: 1,
   capturedAt: "2027-01-23T05:00:00.000Z",
   receivedAt: "2027-01-23T05:10:00.000Z",
   latitude: 16.8624,

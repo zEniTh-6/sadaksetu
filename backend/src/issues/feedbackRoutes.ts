@@ -8,7 +8,7 @@ import { saveFeedback } from "./feedback";
 import { feedbackForm } from "./feedbackForm";
 import { feedbackView, readComparedPhoto } from "./feedbackViews";
 import { uploadPhoto } from "./photo";
-import { sendImage } from "./sendImage";
+import { sendPublicImage } from "./sendImage";
 
 const whichPhoto = z.enum(["before", "after"]);
 
@@ -36,7 +36,7 @@ export function feedbackRoutes({ maxPhotoBytes }: ReportConfig): Router {
     if (!photo) {
       throw new HttpError(404, "Not found");
     }
-    sendImage(res, photo.content, photo.mimeType);
+    sendPublicImage(res, photo.content, photo.mimeType);
   });
   return router;
 }

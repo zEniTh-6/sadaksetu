@@ -6,15 +6,20 @@ import { findMyIssues } from "../../../api/issues";
 import {
   EmptyState,
   Message,
+  OfflineBanner,
   ReportRow,
   Screen,
   ScreenHeader,
 } from "../../../components";
+import { loadOrSaved } from "../../../lib/savedCopy";
 import { useLoad } from "../../../lib/useLoad";
+
+const loadMyIssues = () => loadOrSaved("mine", findMyIssues);
 
 export default function MyReportsScreen() {
   const router = useRouter();
-  const { data, error, isLoading, reload } = useLoad(findMyIssues);
+  const { data, error, isLoading, reload } = useLoad(loadMyIssues);
+  const reports = data?.data;
   return (
     <Screen
       header={<ScreenHeader title="My reports" note="Newest first" />}
@@ -28,14 +33,21 @@ export default function MyReportsScreen() {
             message={messageOf(error)}
           />
         )}
-        {data?.map((report) => (
+        {data?.savedAt && (
+          <OfflineBanner
+            queuedReports={0}
+            savedAt={data.savedAt}
+            onRetry={reload}
+          />
+        )}
+        {reports?.map((report) => (
           <ReportRow
             key={report.id}
             report={report}
             onPress={() => router.push(`/my-reports/${report.id}`)}
           />
         ))}
-        {data?.length === 0 && (
+        {reports?.length === 0 && (
           <EmptyState
             title="No reports yet"
             message="Reports that you send appear here, with everything that happens to them."

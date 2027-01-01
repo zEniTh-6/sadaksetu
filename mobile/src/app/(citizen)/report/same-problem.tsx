@@ -1,6 +1,6 @@
 import { spacing } from "@sadaksetu/tokens";
 import { Redirect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { ApiError, messageOf } from "../../../api/client";
 import {
@@ -15,6 +15,7 @@ import {
   Card,
   EmptyState,
   IssueImage,
+  MapPicker,
   Message,
   Screen,
   ScreenHeader,
@@ -23,7 +24,11 @@ import {
 } from "../../../components";
 import { formatDay } from "../../../lib/dates";
 import { useLoad } from "../../../lib/useLoad";
-import { isReady, type ReadyReport } from "../../../report/draft";
+import {
+  isReady,
+  type Coordinates,
+  type ReadyReport,
+} from "../../../report/draft";
 import {
   explainReportError,
   type ReportProblem,
@@ -133,7 +138,9 @@ function SameProblem({ report }: { report: ReadyReport }) {
           issue={issue}
           isBusy={busyWith === issue.id}
           isDisabled={busyWith !== undefined}
+          pin={report.pin}
           onSupport={() => support(issue)}
+          onOpen={() => router.push(`/my-reports/${issue.id}`)}
         />
       ))}
       {problem && (
@@ -180,21 +187,46 @@ function Candidate({
   issue,
   isBusy,
   isDisabled,
+  pin,
   onSupport,
+  onOpen,
 }: {
   issue: NearbyIssue;
+  // Where the new report would be.
+  pin: Coordinates;
   isBusy: boolean;
   isDisabled: boolean;
   onSupport: () => void;
+  onOpen: () => void;
 }) {
+  const { latitude, longitude } = issue;
+  const place = useMemo(() => ({ latitude, longitude }), [latitude, longitude]);
   return (
     <Card>
       <View style={styles.candidate}>
-        <IssueImage
-          path={issue.thumbnailUrl}
-          description="Photo of the problem that was reported"
-          height={176}
-        />
+        {issue.photoUrl ? (
+          <IssueImage
+            path={issue.photoUrl}
+            isPublic={!issue.isOwn}
+            description="Photo of the problem that was reported"
+            height={176}
+          />
+        ) : (
+          <>
+            <View style={styles.map}>
+              <MapPicker pin={place} ownPin={pin} />
+            </View>
+            <AppText variant="meta" color="textMuted">
+              There is no photo to show yet. The pin is the reported place, the
+              dot is yours.
+            </AppText>
+          </>
+        )}
+        {issue.isOwn && (
+          <AppText variant="labelStrong" color="textDark">
+            You already reported this
+          </AppText>
+        )}
         <View style={styles.facts}>
           <StatusPill status={issue.status} />
           <AppText variant="labelStrong" color="textDark">
@@ -204,14 +236,24 @@ function Candidate({
         <AppText variant="meta" color="textMuted">
           {`Reported: ${formatDay(issue.createdAt)}`}
         </AppText>
-        <Button
-          kind="positive"
-          icon="howToReg"
-          label="Yes, I face this too"
-          loading={isBusy}
-          disabled={isDisabled}
-          onPress={onSupport}
-        />
+        {issue.isOwn ? (
+          <Button
+            kind="positive"
+            icon="assignment"
+            label="Open my report"
+            disabled={isDisabled}
+            onPress={onOpen}
+          />
+        ) : (
+          <Button
+            kind="positive"
+            icon="howToReg"
+            label="Yes, I face this too"
+            loading={isBusy}
+            disabled={isDisabled}
+            onPress={onSupport}
+          />
+        )}
       </View>
     </Card>
   );
@@ -220,6 +262,7 @@ function Candidate({
 const styles = StyleSheet.create({
   content: { gap: spacing.md, paddingHorizontal: spacing.md },
   candidate: { gap: spacing.xs },
+  map: { height: 220 },
   facts: {
     flexDirection: "row",
     alignItems: "center",

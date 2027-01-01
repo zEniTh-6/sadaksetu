@@ -5,6 +5,7 @@ import sharp from "sharp";
 import { createApp } from "../src/app";
 import { createAccount } from "../src/auth/accounts";
 import * as notifications from "../src/db/notifications";
+import { insertSupport } from "../src/db/issueSupports";
 import { closePool, query, withTransaction } from "../src/db/pool";
 import type { User } from "../src/db/users";
 import { changeStatus, type IssueStatus } from "../src/domain/issueStatus";
@@ -96,9 +97,9 @@ function act(issueId: number, action: string, body: object = {}) {
 }
 
 async function support(issueId: number, user: User) {
-  const { accessToken } = await login(app, user.phone);
-  const response = await post(`/issues/${issueId}/support`, {}, accessToken);
-  expect(response.status).toBe(201);
+  await withTransaction((connection) =>
+    insertSupport(connection, issueId, user.id),
+  );
 }
 
 async function setStatus(issueId: number, status: IssueStatus) {

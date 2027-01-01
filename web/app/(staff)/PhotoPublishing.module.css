@@ -1,0 +1,5 @@
+.state {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-xs);
+}

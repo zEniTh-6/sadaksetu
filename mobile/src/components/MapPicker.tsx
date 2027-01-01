@@ -1,26 +1,35 @@
 import { colors, radius } from "@sadaksetu/tokens";
 import { useEffect, useRef, useState } from "react";
-import { Linking, StyleSheet, View } from "react-native";
-import { WebView, type WebViewMessageEvent } from "react-native-webview";
-import { config } from "../config";
+import { StyleSheet, View } from "react-native";
+import type { WebView } from "react-native-webview";
 import { mapPage } from "../map/mapPage";
 import {
   FIX_PIN_SCRIPT,
-  readMapMessage,
+  showOwnPinScript,
   showPhoneScript,
   showPinScript,
+  type MapMessage,
 } from "../map/messages";
 import type { Coordinates, PhoneLocation } from "../report/draft";
+import { MapView } from "./MapView";
 
 interface Props {
   pin?: Coordinates;
   phoneLocation?: PhoneLocation;
+  // To compare a fixed pin with the place of the own new report.
+  ownPin?: Coordinates;
   // Without it, the pin stays where it is and the map cannot be dragged.
   onPin?: (pin: Coordinates) => void;
   onTilesFailed?: () => void;
 }
 
-export function MapPicker({ pin, phoneLocation, onPin, onTilesFailed }: Props) {
+export function MapPicker({
+  pin,
+  phoneLocation,
+  ownPin,
+  onPin,
+  onTilesFailed,
+}: Props) {
   const webView = useRef<WebView<object>>(null);
   const [isReady, setReady] = useState(false);
   const isFixed = onPin === undefined;
@@ -33,8 +42,11 @@ export function MapPicker({ pin, phoneLocation, onPin, onTilesFailed }: Props) {
       if (isFixed) {
         webView.current?.injectJavaScript(FIX_PIN_SCRIPT);
       }
+      if (ownPin) {
+        webView.current?.injectJavaScript(showOwnPinScript(ownPin));
+      }
     }
-  }, [isReady, pin, isFixed]);
+  }, [isReady, pin, isFixed, ownPin]);
 
   useEffect(() => {
     if (isReady && phoneLocation) {
@@ -42,13 +54,12 @@ export function MapPicker({ pin, phoneLocation, onPin, onTilesFailed }: Props) {
     }
   }, [isReady, phoneLocation]);
 
-  function handleMessage({ nativeEvent }: WebViewMessageEvent) {
-    const message = readMapMessage(nativeEvent.data);
-    if (message?.type === "ready") {
+  function handleMessage(message: MapMessage) {
+    if (message.type === "ready") {
       setReady(true);
-    } else if (message?.type === "tilesFailed") {
+    } else if (message.type === "tilesFailed") {
       onTilesFailed?.();
-    } else if (message?.type === "pin") {
+    } else if (message.type === "pin") {
       const { latitude, longitude } = message;
       pinFromMap.current = { latitude, longitude };
       onPin?.(pinFromMap.current);
@@ -64,25 +75,7 @@ export function MapPicker({ pin, phoneLocation, onPin, onTilesFailed }: Props) {
           : "Map. Tap a place or drag the pin to the road problem."
       }
     >
-      <WebView<object>
-        ref={webView}
-        style={styles.map}
-        originWhitelist={["*"]}
-        // The map server refuses requests that do not say where they come from.
-        source={{ html: mapPage, baseUrl: config.apiUrl }}
-        applicationNameForUserAgent="SadakSetu/0.1"
-        onMessage={handleMessage}
-        onShouldStartLoadWithRequest={({ url }) => {
-          const isOwnPage =
-            url.startsWith("about:") || url.startsWith(config.apiUrl);
-          if (!isOwnPage) {
-            Linking.openURL(url);
-          }
-          return isOwnPage;
-        }}
-        setSupportMultipleWindows={false}
-        overScrollMode="never"
-      />
+      <MapView ref={webView} page={mapPage} onMessage={handleMessage} />
     </View>
   );
 }
@@ -97,5 +90,4 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.xl,
   },
-  map: { flex: 1, backgroundColor: colors.greenPale },
 });

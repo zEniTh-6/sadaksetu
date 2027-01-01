@@ -11,6 +11,7 @@ export * from "./Icon";
 export * from "./Illustration";
 export * from "./InboxRow";
 export * from "./IssueImage";
+export * from "./IssueMap";
 export * from "./JobRow";
 export * from "./MapPicker";
 export * from "./Message";

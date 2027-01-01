@@ -1,6 +1,6 @@
 import oracledb, { type Connection } from "oracledb";
 import type { Location } from "../domain/geo";
-import { query, queryOn, timeBind, withConnection } from "./pool";
+import { query, queryOn, readBlob, timeBind } from "./pool";
 import { isHiddenSql } from "./siteInspections";
 
 export interface NewPhoto {
@@ -88,13 +88,13 @@ export async function insertPhoto(
 
 export async function findReportPhotoDetails(
   issueId: number,
-): Promise<PhotoDetails | undefined> {
-  const [row] = await query<PhotoDetailsRow>(
-    `SELECT captured_at, device_time, received_at, latitude, longitude, accuracy_m
+): Promise<(PhotoDetails & { id: number }) | undefined> {
+  const [row] = await query<PhotoDetailsRow & { ID: number }>(
+    `SELECT id, captured_at, device_time, received_at, latitude, longitude, accuracy_m
      FROM issue_photos WHERE issue_id = :issue_id AND kind = 'REPORT'`,
     { issue_id: issueId },
   );
-  return row && toDetails(row);
+  return row && { id: row.ID, ...toDetails(row) };
 }
 
 function toDetails(row: PhotoDetailsRow): PhotoDetails {
@@ -283,55 +283,4 @@ export async function readEvidencePhoto(
     },
   );
   return row && { content: row[0], mimeType: row[1] };
-}
-
-export type ComparedPhoto = "before" | "after";
-
-// The photo of the report, or one of the approved repair or its visit. Undefined
-// if none is marked safe to publish.
-export async function findPublicPhoto(
-  connection: Connection,
-  issueId: number,
-  submissionId: number,
-  which: ComparedPhoto,
-): Promise<number | undefined> {
-  const [row] = await queryOn<{ ID: number }>(
-    connection,
-    `SELECT p.id FROM issue_photos p
-     LEFT JOIN repair_submissions s ON s.id = :submission_id
-     WHERE p.issue_id = :issue_id AND p.is_public = 1
-       AND ${
-         which === "before"
-           ? "p.kind = 'REPORT'"
-           : "(p.submission_id = s.id OR p.inspection_id = s.decided_visit_id)"
-       }
-     ORDER BY p.id FETCH FIRST 1 ROWS ONLY`,
-    { issue_id: issueId, submission_id: submissionId },
-  );
-  return row?.ID;
-}
-
-export async function readPhotoById(
-  id: number,
-): Promise<{ content: Buffer; mimeType: string } | undefined> {
-  const row = await readBlob<[Buffer, string]>(
-    "SELECT content, mime_type FROM issue_photos WHERE id = :id",
-    { id },
-  );
-  return row && { content: row[0], mimeType: row[1] };
-}
-
-async function readBlob<Row>(
-  sql: string,
-  binds: Record<string, number | null>,
-): Promise<Row | undefined> {
-  return withConnection(async (connection) => {
-    const result = await connection.execute<Row>(sql, binds, {
-      fetchTypeHandler: ({ dbType }) =>
-        dbType === oracledb.DB_TYPE_BLOB
-          ? { type: oracledb.BUFFER }
-          : undefined,
-    });
-    return result.rows?.[0];
-  });
 }

@@ -40,6 +40,16 @@ export const statusPills: Record<IssueStatus, PillStyle> = {
   },
 };
 
+// For a repaired issue with an open dispute, which is not "Fixed" until an
+// Admin has decided.
+export const checkedAgainPill: PillStyle = {
+  label: "Being checked again",
+  background: "goldPale",
+  border: "goldPaleBorder",
+  text: "textOnGold",
+  icon: "history",
+};
+
 export type ClosureType = "REJECTED" | "DUPLICATE";
 
 // A closed report keeps its status, but the pill says how it ended.

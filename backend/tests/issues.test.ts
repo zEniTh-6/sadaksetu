@@ -154,6 +154,7 @@ describe("POST /issues", () => {
       id: expect.any(Number),
       reference: `SMKC-${String(issue.id).padStart(6, "0")}`,
       status: "REPORTED",
+      isBeingChecked: false,
       description: "बस स्थानकाजवळ मोठा खड्डा",
       latitude: SANGLI.lat,
       longitude: SANGLI.lng,
@@ -458,6 +459,7 @@ describe("GET /issues/nearby", () => {
   test("finds an issue 30 m away and not one 200 m away", async () => {
     const near = await createIssue(metresNorth(30));
     await createIssue(metresNorth(200));
+    await updateIssue(near, "status = 'ACKNOWLEDGED'");
     const other = await createAndLogin(app, neighbour);
 
     const response = await nearby(other.accessToken);
@@ -467,9 +469,27 @@ describe("GET /issues/nearby", () => {
       {
         id: near,
         distanceM: 30,
-        status: "REPORTED",
-        thumbnailUrl: `/issues/${near}/thumbnail`,
+        latitude: Number(metresNorth(30).lat),
+        longitude: SANGLI.lng,
+        status: "ACKNOWLEDGED",
+        isOwn: false,
+        photoUrl: null,
         createdAt: expect.any(String),
+      },
+    ]);
+  });
+
+  test("shows a report that was not reviewed only to its reporter", async () => {
+    const id = await createIssue();
+    const other = await createAndLogin(app, neighbour);
+
+    expect((await nearby(other.accessToken)).body.issues).toEqual([]);
+    expect((await nearby()).body.issues).toMatchObject([
+      {
+        id,
+        isOwn: true,
+        status: "REPORTED",
+        photoUrl: `/issues/${id}/thumbnail`,
       },
     ]);
   });
@@ -519,8 +539,14 @@ describe("GET /issues/nearby", () => {
 });
 
 describe("POST /issues/:id/support", () => {
-  test("counts a citizen once", async () => {
+  async function createAccepted() {
     const id = await createIssue();
+    await updateIssue(id, "status = 'ACKNOWLEDGED'");
+    return id;
+  }
+
+  test("counts a citizen once", async () => {
+    const id = await createAccepted();
     const other = await createAndLogin(app, neighbour);
 
     const first = await support(id, other.accessToken);
@@ -533,7 +559,7 @@ describe("POST /issues/:id/support", () => {
   });
 
   test("counts a citizen once when both requests arrive together", async () => {
-    const id = await createIssue();
+    const id = await createAccepted();
     const other = await createAndLogin(app, neighbour);
 
     const responses = await Promise.all([
@@ -554,14 +580,15 @@ describe("POST /issues/:id/support", () => {
     expect(await query("SELECT id FROM issue_supports")).toEqual([]);
   });
 
-  test("refuses closed, resolved and unknown issues", async () => {
+  test("refuses closed, resolved, unreviewed and unknown issues", async () => {
     const resolved = await createIssue();
     const rejected = await createIssue();
     await updateIssue(resolved, "status = 'RESOLVED'");
     await rejectIssue(rejected, "Not a pothole");
     const other = await createAndLogin(app, neighbour);
 
-    for (const id of [resolved, rejected, 999999999]) {
+    const unreviewed = await createIssue();
+    for (const id of [resolved, rejected, unreviewed, 999999999]) {
       expect((await support(id, other.accessToken)).status).toBe(404);
     }
   });
@@ -653,7 +680,7 @@ describe("reading issues", () => {
     }
   });
 
-  test("other citizens get a small photo without its hidden location", async () => {
+  test("the small photo is for the reporter, without its hidden location", async () => {
     const withLocation = await createPhoto()
       .withExif({ IFD3: { GPSLatitude: "16/1 51/1 0/1" } })
       .jpeg()
@@ -662,7 +689,7 @@ describe("reading issues", () => {
     const other = await createAndLogin(app, neighbour);
     const path = `/issues/${body.issue.id}/thumbnail`;
 
-    const response = await get(path, other.accessToken);
+    const response = await get(path);
 
     expect(response.status).toBe(200);
     expect((await sharp(withLocation).metadata()).exif).toBeDefined();
@@ -670,8 +697,9 @@ describe("reading issues", () => {
     expect(thumbnail).toMatchObject({ format: "jpeg", width: 320 });
     expect(thumbnail.exif).toBeUndefined();
 
-    await rejectIssue(body.issue.id, "Not a pothole");
-    expect((await get(path, other.accessToken)).status).toBe(404);
-    expect((await get(path)).status).toBe(200);
+    for (const status of ["REPORTED", "ACKNOWLEDGED", "RESOLVED"]) {
+      await updateIssue(body.issue.id, `status = '${status}'`);
+      expect((await get(path, other.accessToken)).status).toBe(404);
+    }
   });
 });

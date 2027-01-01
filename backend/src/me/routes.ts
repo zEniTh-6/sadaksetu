@@ -1,6 +1,6 @@
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";
-import { currentUser, requireAuth } from "../auth/middleware";
+import { currentUser, requireAuth, requireRole } from "../auth/middleware";
 import type { AuthConfig } from "../config";
 import {
   countNotifications,
@@ -10,6 +10,8 @@ import {
   type Notification,
 } from "../db/notifications";
 import { withTransaction } from "../db/pool";
+import { findUserWard, setUserWard } from "../db/wards";
+import { wardNumbers } from "../domain/wards";
 import { HttpError } from "../errors";
 import { issueReference } from "../issues/views";
 import { idField, MAX_ID, pageQuery, parseInput } from "../validation";
@@ -31,6 +33,8 @@ export function meRoutes(auth: AuthConfig): Router {
   router.get("/notifications/unread-count", countUnread);
   router.post("/notifications/read", readAll);
   router.post("/notifications/:id/read", readOne);
+  router.get("/ward", requireRole("CITIZEN"), getWard);
+  router.put("/ward", requireRole("CITIZEN"), chooseWard);
   return router;
 }
 
@@ -88,3 +92,33 @@ const readOne: RequestHandler = async (req, res) => {
   }
   res.json({ unread: await countNotifications(userId, "unread") });
 };
+
+const wardBody = z.strictObject({
+  wardNumber: z.number().int().min(1).max(999),
+});
+
+// Empty wards means that SMKC has not given the outlines yet.
+const getWard: RequestHandler = async (req, res) => {
+  res.json(await readWard(currentUser(req).id));
+};
+
+const chooseWard: RequestHandler = async (req, res) => {
+  const { wardNumber } = parseInput(wardBody, req.body);
+  if (!wardNumbers().includes(wardNumber)) {
+    throw new HttpError(400, "Choose a ward from the list.");
+  }
+  const userId = currentUser(req).id;
+  await withTransaction((connection) =>
+    setUserWard(connection, userId, wardNumber),
+  );
+  res.json(await readWard(userId));
+};
+
+export async function readWard(userId: number) {
+  const wards = wardNumbers();
+  const chosen = await findUserWard(userId);
+  return {
+    wards,
+    wardNumber: chosen !== null && wards.includes(chosen) ? chosen : null,
+  };
+}

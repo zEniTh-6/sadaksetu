@@ -63,7 +63,11 @@ function Details({ issue }: { issue: Issue }) {
     <>
       <Card>
         <View style={styles.section}>
-          <StatusPill status={issue.status} closure={closure?.type} />
+          <StatusPill
+            status={issue.status}
+            closure={closure?.type}
+            isBeingChecked={issue.isBeingChecked}
+          />
           <IssueImage
             path={issue.photoUrl}
             description="Your photo of the road problem"

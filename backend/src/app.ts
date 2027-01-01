@@ -5,6 +5,7 @@ import type { Config } from "./config";
 import { contractorRoutes } from "./contractor/routes";
 import { errorHandler, notFound } from "./errors";
 import { getHealth } from "./health";
+import { feedRoutes } from "./feed/routes";
 import { issueRoutes } from "./issues/routes";
 import { meRoutes } from "./me/routes";
 import { officerRoutes } from "./officer/routes";
@@ -19,6 +20,7 @@ export function createApp(config: Omit<Config, "port" | "db">): Express {
   app.use("/auth", authRoutes(config.auth));
   app.use("/admin", adminRoutes(config));
   app.use("/issues", issueRoutes(config));
+  app.use("/feed", feedRoutes(config));
   app.use("/officer", officerRoutes(config));
   app.use("/contractor", contractorRoutes(config));
   app.use("/me", meRoutes(config.auth));

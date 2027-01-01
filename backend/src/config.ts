@@ -67,6 +67,7 @@ const envSchema = z
     DISPUTE_LIMIT_DAYS: workingDays.default(2),
     REINSPECTION_LIMIT_DAYS: workingDays.default(2),
     REMINDER_REPEAT_DAYS: workingDays.default(1),
+    FIXED_RECENTLY_DAYS: z.coerce.number().int().min(1).max(365).default(30),
     FEEDBACK_WINDOW_DAYS: z.coerce.number().int().min(1).max(365).default(14),
     WEEKLY_DAYS_OFF: weekdayList.prefault("SUNDAY"),
     PRIORITY_NAME_HIGH: priorityName.default("High"),
@@ -139,6 +140,11 @@ export interface VerificationConfig {
   feedbackWindowDays: number;
 }
 
+export interface FeedConfig {
+  // How long a repaired issue stays in "Fixed recently".
+  fixedRecentlyDays: number;
+}
+
 export interface SupervisionConfig {
   // Whether an Admin may move the deadline of an overdue job or reassign it.
   adminMayChangeJobs: boolean;
@@ -166,6 +172,7 @@ export interface Config {
   deadlines: DeadlineConfig;
   contractor: ContractorConfig;
   verification: VerificationConfig;
+  feed: FeedConfig;
   supervision: SupervisionConfig;
   alerts: AlertConfig;
   db: DbConfig;
@@ -251,6 +258,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       assignerMayVerify: values.ASSIGNER_MAY_VERIFY === "true",
       feedbackWindowDays: values.FEEDBACK_WINDOW_DAYS,
     },
+    feed: { fixedRecentlyDays: values.FIXED_RECENTLY_DAYS },
     supervision: {
       adminMayChangeJobs: values.ADMIN_MAY_CHANGE_JOBS === "true",
     },

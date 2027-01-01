@@ -21,9 +21,14 @@ export function issueSummary(issue: Issue) {
   };
 }
 
+// The reporter also reads that the repair is being checked again.
+export function ownReportView(issue: Issue) {
+  return { ...issueSummary(issue), isBeingChecked: issue.isBeingChecked };
+}
+
 export async function reporterView(issue: Issue) {
   return {
-    ...issueSummary(issue),
+    ...ownReportView(issue),
     timeline: await findStatusChanges(issue.id),
   };
 }
@@ -47,15 +52,36 @@ export async function staffView(issue: Issue, viewer: User) {
   };
 }
 
-// Other citizens see this, so nothing about the reporter belongs here.
-export function nearbyView(issue: Issue, from: Location) {
+// Other citizens see this, so nothing about the reporter belongs here. Without
+// a photo they compare the place.
+export function nearbyView(
+  issue: Issue,
+  from: Location,
+  citizenId: number,
+  publicPhotoId: number | undefined,
+) {
+  const isOwn = issue.reporterId === citizenId;
   return {
     id: issue.id,
     distanceM: Math.round(distanceM(from, issue)),
+    latitude: issue.latitude,
+    longitude: issue.longitude,
     status: issue.status,
-    thumbnailUrl: thumbnailUrl(issue),
+    isOwn,
+    photoUrl: isOwn
+      ? thumbnailUrl(issue)
+      : publicPhotoUrl(issue.id, publicPhotoId),
     createdAt: issue.createdAt,
   };
+}
+
+export function publicPhotoUrl(
+  issueId: number,
+  photoId: number | undefined,
+): string | null {
+  return photoId === undefined
+    ? null
+    : `/feed/issues/${issueId}/photos/${photoId}`;
 }
 
 // What citizens and staff use to talk about a report.

@@ -1,66 +1,92 @@
 import { colors, radius } from "@sadaksetu/tokens";
 import type { ColorName, IconName, IssueStatus } from "@sadaksetu/tokens";
 import type { ReactNode } from "react";
-import {
-  Image,
-  StyleSheet,
-  View,
-  type ImageSourcePropType,
-} from "react-native";
+import { StyleSheet, View } from "react-native";
 import { AppText } from "./AppText";
 import { Card } from "./Card";
 import { Icon } from "./Icon";
+import { IssueImage } from "./IssueImage";
 import { StatusPill } from "./StatusPill";
 
 export interface CardPhoto {
-  source: ImageSourcePropType;
+  // From the API, for a photo that is marked as safe to publish.
+  path: string;
   description: string;
   label?: "location" | "before" | "after";
 }
 
 interface Props {
   status: IssueStatus;
+  isBeingChecked?: boolean;
   age: string;
-  // One photo, or a before and after pair.
+  // One photo, a before and after pair, or none that may be shown.
   photos: CardPhoto[];
   title: string;
   place: string;
+  people: string;
   reference: string;
   update?: { icon: IconName; heading: string; text: string };
+  // Less room for the photo, for a card below a map.
+  isCompact?: boolean;
   // Two buttons that share the width.
   actions?: ReactNode;
 }
 
 export function PhotoCard({
   status,
+  isBeingChecked,
   age,
   photos,
   title,
   place,
+  people,
   reference,
   update,
+  isCompact = false,
   actions,
 }: Props) {
   return (
     <Card>
       <View style={styles.top}>
-        <StatusPill status={status} />
+        <StatusPill status={status} isBeingChecked={isBeingChecked} />
         <AppText variant="meta" color="textMuted">
           {age}
         </AppText>
       </View>
       <View style={styles.photos}>
         {photos.map((photo) => (
-          <Photo key={photo.description} {...photo} pair={photos.length > 1} />
+          <Photo
+            key={photo.description}
+            {...photo}
+            height={isCompact ? 96 : photos.length > 1 ? 144 : 176}
+          />
         ))}
+        {photos.length === 0 && (
+          <View
+            style={[styles.photo, styles.noPhoto, isCompact && styles.compact]}
+          >
+            <Icon name="image" size={28} color="textGreen" />
+            <AppText variant="meta" color="textMuted">
+              No photo to show yet
+            </AppText>
+          </View>
+        )}
       </View>
       <AppText variant="title" accessibilityRole="header">
         {title}
       </AppText>
+      {place !== "" && (
+        <View style={styles.meta}>
+          <Icon name="locationOn" size={16} color="textGreen" />
+          <AppText variant="meta" color="textMuted">
+            {place}
+          </AppText>
+        </View>
+      )}
       <View style={styles.meta}>
-        <Icon name="locationOn" size={16} color="textGreen" />
+        <Icon name="group" size={16} color="textGreen" />
         <AppText variant="meta" color="textMuted">
-          {place}
+          {people}
         </AppText>
         <View style={styles.separator} />
         <AppText variant="meta" color="textMuted">
@@ -109,19 +135,19 @@ const LABELS = {
 >;
 
 function Photo({
-  source,
+  path,
   description,
   label,
-  pair,
-}: CardPhoto & { pair: boolean }) {
+  height,
+}: CardPhoto & { height: number }) {
   const look = label && LABELS[label];
   return (
-    <View style={[styles.photo, pair && styles.pairPhoto]}>
-      <Image
-        source={source}
-        style={styles.image}
-        resizeMode="cover"
-        accessibilityLabel={description}
+    <View style={[styles.photo, { height }]}>
+      <IssueImage
+        path={path}
+        isPublic
+        description={description}
+        height="100%"
       />
       {look && (
         <View
@@ -162,8 +188,8 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: colors.greenPale,
   },
-  pairPhoto: { height: 144 },
-  image: { width: "100%", height: "100%" },
+  compact: { height: 64 },
+  noPhoto: { alignItems: "center", justifyContent: "center", gap: 4 },
   label: {
     position: "absolute",
     left: 8,

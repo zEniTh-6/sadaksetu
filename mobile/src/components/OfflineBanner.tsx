@@ -1,18 +1,23 @@
 import { colors, radius, sizes } from "@sadaksetu/tokens";
 import { Pressable, StyleSheet, View } from "react-native";
+import { formatDateTime } from "../lib/dates";
 import { AppText } from "./AppText";
 import { Icon } from "./Icon";
 
 interface Props {
   queuedReports: number;
+  // When the data on the screen was loaded.
+  savedAt?: string;
   onRetry?: () => void;
 }
 
-export function OfflineBanner({ queuedReports, onRetry }: Props) {
+export function OfflineBanner({ queuedReports, savedAt, onRetry }: Props) {
   const reports = queuedReports === 1 ? "report" : "reports";
   const message =
     queuedReports === 0
-      ? "No signal. Showing saved data."
+      ? savedAt
+        ? `No signal. Last updated ${formatDateTime(savedAt)}`
+        : "No signal. Showing saved data."
       : `No signal. ${queuedReports} ${reports} queued to sync.`;
   return (
     <Pressable

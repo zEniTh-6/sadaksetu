@@ -13,6 +13,7 @@ export interface IssueSummary {
   id: number;
   reference: string;
   status: IssueStatus;
+  isBeingChecked: boolean;
   description: string;
   supportCount: number;
   closure: { type: ClosureType; reason: string; closedAt: string } | null;
@@ -29,8 +30,12 @@ export interface Issue extends IssueSummary {
 export interface NearbyIssue {
   id: number;
   distanceM: number;
+  latitude: number;
+  longitude: number;
   status: IssueStatus;
-  thumbnailUrl: string;
+  isOwn: boolean;
+  // null if no photo of it may be shown.
+  photoUrl: string | null;
   createdAt: string;
 }
 

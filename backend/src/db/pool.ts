@@ -70,6 +70,22 @@ export async function queryOn<Row>(
   return result.rows ?? [];
 }
 
+// One row with photos, which the driver would otherwise return as streams.
+export async function readBlob<Row>(
+  sql: string,
+  binds: Record<string, number | null>,
+): Promise<Row | undefined> {
+  return withConnection(async (connection) => {
+    const result = await connection.execute<Row>(sql, binds, {
+      fetchTypeHandler: ({ dbType }) =>
+        dbType === oracledb.DB_TYPE_BLOB
+          ? { type: oracledb.BUFFER }
+          : undefined,
+    });
+    return result.rows?.[0];
+  });
+}
+
 export async function withTransaction<T>(
   work: (connection: oracledb.Connection) => Promise<T>,
 ): Promise<T> {

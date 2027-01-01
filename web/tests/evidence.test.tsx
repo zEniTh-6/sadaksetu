@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RepairEvidence } from "@/app/(staff)/evidence/[id]/RepairEvidence";
 import { EvidenceQueue } from "@/app/(staff)/evidence/EvidenceQueue";
+import { PublicationList } from "@/app/(staff)/evidence/PublicationList";
 import { DecisionQueue } from "@/app/(staff)/repairs/DecisionQueue";
 import * as api from "@/lib/api";
 import type {
@@ -24,8 +25,11 @@ const getJson = jest.mocked(api.getJson);
 const postJson = jest.mocked(api.postJson);
 const getPhoto = jest.mocked(api.getPhoto);
 
+let ids = 1;
 function photo(name: string, distanceM: number | null = 3): RepairPhoto {
   return {
+    id: ids++,
+    isPublic: false,
     capturedAt: "2027-01-20T05:00:00.000Z",
     receivedAt: "2027-01-20T05:10:00.000Z",
     latitude: distanceM === null ? null : 16.8524,
@@ -479,5 +483,71 @@ test("the Admin's list shows the wait and the finding", async () => {
   expect(screen.getByRole("link", { name: /SMKC-000001/ })).toHaveAttribute(
     "href",
     "/repairs/1",
+  );
+});
+
+test("an Officer marks each photo on its own as safe", async () => {
+  const site = { ...photo("site"), isPublic: null };
+  const loaded = issue({
+    submissions: [submission({ visits: [visit({ photos: [site] })] })],
+  });
+  const user = await open(loaded, "OFFICER");
+  const [, first, second] = [
+    loaded.reportPhoto,
+    ...(loaded.submissions[0] as OpenSubmission).photos,
+  ];
+  expect(screen.getByText("No, this photo cannot be published")).toBeVisible();
+  // One for the report and one for the selected repair photo.
+  expect(
+    screen.getAllByRole("button", { name: "Mark as safe to publish" }),
+  ).toHaveLength(2);
+
+  await user.click(button("Contractor's repair, photo 2"));
+  await user.click(
+    screen.getAllByRole("button", { name: "Mark as safe to publish" })[1],
+  );
+  expect(postJson).not.toHaveBeenCalled();
+  second.isPublic = true;
+  await user.click(dialog().getByRole("button", { name: "Yes, it is safe" }));
+
+  expect(postJson.mock.calls).toEqual([
+    [`/officer/issues/1/photos/${second.id}/publish`],
+  ]);
+  expect(
+    await screen.findByText("Photo marked as safe to publish"),
+  ).toBeVisible();
+  expect(
+    await screen.findByText("Yes, marked as safe to publish"),
+  ).toBeVisible();
+  await user.click(button("Contractor's repair, photo 1"));
+  expect(first.isPublic).toBe(false);
+  expect(screen.queryByText("Yes, marked as safe to publish")).toBeNull();
+});
+
+test("an Admin cannot mark photos", async () => {
+  await open();
+  expect(
+    screen.queryByRole("button", { name: "Mark as safe to publish" }),
+  ).toBeNull();
+});
+
+test("lists approved repairs without a public photo", async () => {
+  getJson.mockResolvedValue({
+    issues: [issue()],
+    page: 1,
+    pageSize: 20,
+    total: 1,
+  });
+  render(<PublicationList />);
+
+  expect(
+    await screen.findByRole("heading", {
+      name: "Approved repairs without a public photo",
+    }),
+  ).toBeVisible();
+  expect(getJson).toHaveBeenCalledWith("/officer/repairs-to-publish?page=1");
+  expect(screen.getByRole("link", { name: /SMKC-000001/ })).toHaveAttribute(
+    "href",
+    "/evidence/1",
   );
 });

@@ -6,14 +6,14 @@ import {
   findFeedbackPerson,
   type FeedbackAnswer,
 } from "../db/feedback";
-import {
-  findPublicPhoto,
-  readPhotoById,
-  readReportPhoto,
-  type ComparedPhoto,
-} from "../db/issuePhotos";
+import { readReportPhoto } from "../db/issuePhotos";
 import { findIssue } from "../db/issues";
 import { withConnection } from "../db/pool";
+import {
+  findPublicPhotoOf,
+  readPublicCopy,
+  type ComparedPhoto,
+} from "../db/publicPhotos";
 import type { User } from "../db/users";
 import { readDisputeChance } from "../domain/disputes";
 import { canAnswer, dismissedIn } from "./feedback";
@@ -130,7 +130,7 @@ async function findComparedPhoto(
 ): Promise<number | "REPORT" | undefined> {
   return which === "before" && issue.reporterId === citizen.id
     ? "REPORT"
-    : findPublicPhoto(connection, issue.id, repair.submissionId, which);
+    : findPublicPhotoOf(connection, issue.id, repair.submissionId, which);
 }
 
 export async function readComparedPhoto(
@@ -145,5 +145,9 @@ export async function readComparedPhoto(
   if (found === undefined) {
     return undefined;
   }
-  return found === "REPORT" ? readReportPhoto(issueId) : readPhotoById(found);
+  if (found === "REPORT") {
+    return readReportPhoto(issueId);
+  }
+  const content = await readPublicCopy(found);
+  return content && { content, mimeType: "image/jpeg" };
 }

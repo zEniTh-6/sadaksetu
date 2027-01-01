@@ -5,6 +5,7 @@ import { findDuplicateLinks } from "../db/issueLinks";
 import type { Issue } from "../db/issues";
 import { findSupportSignals } from "../db/issueSupports";
 import { withConnection } from "../db/pool";
+import { findPublicMarks } from "../db/publicPhotos";
 import type { User } from "../db/users";
 import { distanceM } from "../domain/geo";
 import type { PriorityConfig } from "../domain/priority";
@@ -45,8 +46,15 @@ export async function reviewView(issue: Issue, officer: User, radiusM: number) {
   const base = await staffView(issue, officer);
   const supports = await findSupportSignals([issue.id]);
   const nearby = await findActiveIssuesNear(issue, radiusM);
+  const marks = await withConnection((connection) =>
+    findPublicMarks(connection, issue.id),
+  );
   return {
     ...base,
+    photo: base.photo && {
+      ...base.photo,
+      isPublic: marks.get(base.photo.id) ?? null,
+    },
     ...supports.get(issue.id),
     ...(await findDuplicateLinks(issue.id)),
     deviceDistanceM: deviceDistance(issue, base.photo),

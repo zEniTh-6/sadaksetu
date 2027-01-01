@@ -35,6 +35,9 @@ export interface RepairToVisit extends WaitingRepair {
 }
 
 export interface RepairPhoto {
+  id: number;
+  // null if it can never be public, missing on photos about a dispute.
+  isPublic?: boolean | null;
   capturedAt: string | null;
   receivedAt: string;
   latitude: number | null;
