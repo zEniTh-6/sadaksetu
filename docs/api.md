@@ -170,6 +170,34 @@ A small JPEG. Same access as the photo, and any citizen can also open it while t
 
 Citizen only, no body. Returns `supportCount`, with 201 the first time and 200 when repeated. Returns 409 for the citizen's own issue and 404 for one that is no longer active.
 
+### GET /issues/:id/feedback
+
+Citizen only. Gives 404 to everyone who was not asked when the issue was resolved. Returns `feedback`:
+
+| Field                                              | Meaning                                                                                                                              |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `issueId`, `reference`, `reportedAt`, `verifiedAt` | The repair. `verifiedAt` is when an Admin approved it.                                                                               |
+| `answerUntil`, `canAnswer`                         | `answerUntil` is `null` after a reopening                                                                                            |
+| `photos`                                           | `before` and `after`, each an address below this one or `null` if the photo may not be shown                                         |
+| `answer`                                           | The latest own answer with `answer`, `reason`, `sentAt` and `hasPhoto`, or `null`                                                    |
+| `hasOpenDispute`                                   | The person disputed the repair, and no Admin has decided yet                                                                         |
+| `nextDispute`                                      | What another `NOT_FIXED` does: `ALWAYS` opens a dispute, `IF_CHANGED` only with another reason or a new photo, `NEVER` is only saved |
+| `replies`                                          | What an Admin wrote, oldest first: `type` (`REINSPECTION`, `DISMISSED`, `REOPENED`), `reason` and `sentAt`                           |
+
+### POST /issues/:id/feedback
+
+A form with these fields. Returns the same `feedback`, with 201 if the answer was saved and 200 if nothing changed.
+
+| Field                                                          | Required        | Meaning                                       |
+| -------------------------------------------------------------- | --------------- | --------------------------------------------- |
+| `client_request_id`                                            | yes             | As for a report                               |
+| `answer`                                                       | yes             | `YES_FIXED` or `NOT_FIXED`                    |
+| `reason`                                                       | for `NOT_FIXED` | `STILL_THERE`, `BROKE_AGAIN` or `WRONG_PLACE` |
+| `photo`, `captured_at`                                         | no              | Only for `NOT_FIXED`, and both together       |
+| `device_time`, `device_lat`, `device_lng`, `device_accuracy_m` | no              | As for a report                               |
+
+Returns 409 when the time to answer is over or the issue is no longer RESOLVED.
+
 ## Officer review
 
 Officer only. Except for the queue, the priorities and the assignments, every endpoint returns `issue` as described under `GET /officer/issues/:id`. A change that does not fit the current status gets 409.
@@ -345,6 +373,18 @@ Multipart, with the same fields as `POST /contractor/jobs/:issueId/progress` but
 
 Sending the same again changes nothing. Returns 409 for a different finding, and 404 for the visit of another Officer. Every active Admin gets one notification. `NOT_REPAIRED` also raises `REPAIR_MISMATCH`.
 
+### GET /officer/reinspections
+
+Disputed repairs that an Admin wants to have checked again, longest wait first. Returns `reinspections`: the issue with `reinspectionId`, the `reason` of the Admin and `waitingSince`. Like `GET /officer/visits`, it leaves out repairs that this Officer may not visit.
+
+### GET /officer/reinspections/:id
+
+Returns `reinspection`: the same fields with `state` (`OPEN`, `FINISHED`, `CANCELLED`), `isOwnVerification`, `maxSitePhotos`, `reportPhoto`, `repairPhotos`, `visits` and `answers`. Each of the `answers` has `reason`, `sentAt` and `photos`, without the name of the citizen.
+
+### POST /officer/reinspections/:id/photos and /finding
+
+As for the visit of a submitted repair, but the finding takes only `finding` and `notes`. The first finding ends the check. Both return 409 when it is finished or was cancelled, and a finding also without a site photo.
+
 ### GET /admin/overdue-jobs
 
 Returns `jobs`: the open jobs with the flag `ESCALATED`, earliest deadline first. Each has the fields of `GET /issues/mine`, `priorityName`, `contractor` (the company), `officer` who assigned it (`fullName`, `isActive`), the deadline clock, `startedAt`, `isStartedLate` and `escalatedAt`.
@@ -376,6 +416,24 @@ Body: `visitId` and `reason`, which the contractor reads. The repair becomes REJ
 
 Body: `visitId` and `reason`, which the Officers read. The repair waits for a visit again, and the deadline stays paused.
 
+### GET /admin/disputes
+
+Returns the open `disputes`, longest wait first: the issue with `openedAt`, `waitingFor` (`VISIT` or `DECISION`), `waitingSince` and `counts` (`fixed`, `notFixed`, `noResponse`, `notYet`). `GET /admin/disputes/decided?page=` returns the decided ones in pages, with `decision`, `decidedAt` and `hasLaterAnswer`.
+
+### GET /admin/disputes/:issueId
+
+Returns the same `issue` as `GET /admin/repairs/:issueId`, with the last `dispute`: `people` with all their answers, `decisions` with every dispute of this issue and its checks, `waiting`, `answerUntil`, `isOwnApproval`, and `latest` with `answerId` and `visitId`. If `isOwnApproval` is `true`, the first time is written to the audit log.
+
+### POST /admin/disputes/:issueId/reopen, /reinspect and /dismiss
+
+| Field                 | Required      | Meaning                                                         |
+| --------------------- | ------------- | --------------------------------------------------------------- |
+| `answerId`, `visitId` | yes           | The values of `latest` that were seen. `visitId` can be `null`. |
+| `reason`              | yes           | Up to 1000 characters. Citizens read it.                        |
+| `decision`            | for `/reopen` | `SAME_CONTRACTOR` or `NEW_ASSIGNMENT`                           |
+
+Returns 409 if there is a newer answer or finding, if the dispute is already decided, if the contractor is no longer active, or if a check is pending, except for `/reopen`, which cancels it.
+
 ## Contractor jobs
 
 Contractor only. Another company's job, or one that was reassigned or closed, gives 404. No endpoint here can resolve an issue.
@@ -384,16 +442,17 @@ Contractor only. Another company's job, or one that was reassigned or closed, gi
 
 Returns `jobs`, the open jobs of the own company, earliest deadline first.
 
-| Field                                                                                  | Meaning                                                                                                                          |
-| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `issueId`, `reference`, `status`, `description`, `reportedAt`, `latitude`, `longitude` | The issue                                                                                                                        |
-| `priority`, `priorityName`                                                             | The level and the name to show                                                                                                   |
-| `photoUrl`, `thumbnailUrl`                                                             | The photo of the report                                                                                                          |
-| `instructions`, `assignedAt`, `startedAt`                                              | The job. `startedAt` is `null` until this contractor starts.                                                                     |
-| `deadline`, `remainingDays`, `isPaused`, `pausedBy`, `isOverdue`, `events`             | The deadline clock, see `job` above                                                                                              |
-| `isMultiDay`, `hasPhotoToday`                                                          | Whether daily photos are expected, and whether one arrived today                                                                 |
-| `progressUpdates`                                                                      | `id`, `workDate`, `note`, `receivedAt` and `photos`, oldest first                                                                |
-| `submissions`                                                                          | The same, with `state` (`SUBMITTED`, `APPROVED`, `REJECTED`), `decidedAt`, `decisionReason`, `isPartlyRepaired` and `sitePhotos` |
+| Field                                                                                  | Meaning                                                                                                                                            |
+| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `issueId`, `reference`, `status`, `description`, `reportedAt`, `latitude`, `longitude` | The issue                                                                                                                                          |
+| `priority`, `priorityName`                                                             | The level and the name to show                                                                                                                     |
+| `photoUrl`, `thumbnailUrl`                                                             | The photo of the report                                                                                                                            |
+| `instructions`, `assignedAt`, `startedAt`                                              | The job. `startedAt` is `null` until this contractor starts.                                                                                       |
+| `reopening`                                                                            | `null`, or why a disputed repair has to be done again: the `reason` of the Admin and `answers` with `reason`, `sentAt` and `photos`, without names |
+| `deadline`, `remainingDays`, `isPaused`, `pausedBy`, `isOverdue`, `events`             | The deadline clock, see `job` above                                                                                                                |
+| `isMultiDay`, `hasPhotoToday`                                                          | Whether daily photos are expected, and whether one arrived today                                                                                   |
+| `progressUpdates`                                                                      | `id`, `workDate`, `note`, `receivedAt` and `photos`, oldest first                                                                                  |
+| `submissions`                                                                          | The same, with `state` (`SUBMITTED`, `APPROVED`, `REJECTED`), `decidedAt`, `decisionReason`, `isPartlyRepaired` and `sitePhotos`                   |
 
 `isPartlyRepaired` is `true` for a repair that was sent back to be finished. Only then `sitePhotos` has the photos of the Officer.
 
@@ -450,11 +509,11 @@ Query: `show` (`all` or `unread`, `all` if empty), `page` and `pageSize`. Return
 }
 ```
 
-`eventType` is `ISSUE_ACCEPTED`, `ISSUE_REJECTED`, `ISSUE_DUPLICATE` or `INFO_REQUESTED` for a citizen, and `JOB_ASSIGNED`, `JOB_TAKEN_AWAY`, `JOB_CANCELLED`, `JOB_PRIORITY_CHANGED`, `DEADLINE_CHANGED`, `DEADLINE_PAUSED`, `DEADLINE_RESUMED`, `REPAIR_APPROVED`, `REPAIR_REJECTED` or `REPAIR_UNFINISHED` (sent back to finish) for a contractor, and `REPAIR_SUBMITTED`, `MISSED_PROGRESS`, `VISIT_ASKED` or `VISIT_LATE` for an Officer. The Officer who made the visit also gets the result of the repair. `REPAIR_CHECKED` goes to the Admins with the finding, `DECISION_LATE` to the Admins, `DEADLINE_MISSED` to the Officer and the Admins, `ISSUE_RESOLVED` to the reporter and the supporters, and `WORK_STARTED` to the reporter and the Officer. If work started after the deadline, the Admins get `WORK_STARTED` too. `message` holds the reason, the question or the instructions, and is `null` if there is none.
+`eventType` is `ISSUE_ACCEPTED`, `ISSUE_REJECTED`, `ISSUE_DUPLICATE`, `INFO_REQUESTED`, `ISSUE_REOPENED`, `DISPUTE_DISMISSED` or `REINSPECTION_PLANNED` for a citizen, and `JOB_ASSIGNED`, `JOB_TAKEN_AWAY`, `JOB_CANCELLED`, `JOB_PRIORITY_CHANGED`, `DEADLINE_CHANGED`, `DEADLINE_PAUSED`, `DEADLINE_RESUMED`, `REPAIR_APPROVED`, `REPAIR_REJECTED` `REPAIR_UNFINISHED` (sent back to finish) or `JOB_REOPENED` for a contractor, and `REPAIR_SUBMITTED`, `MISSED_PROGRESS`, `VISIT_ASKED`, `VISIT_LATE`, `JOB_REOPENED`, `REINSPECTION_ASKED` or `REINSPECTION_CANCELLED` for an Officer. The Officer who made the visit also gets the result of the repair. `REPAIR_CHECKED` goes to the Admins with the finding, `DECISION_LATE`, `DISPUTE_OPENED`, `REINSPECTION_DONE` and `OFFICER_NEEDED` to the Admins, `DEADLINE_MISSED` to the Officer and the Admins, `ISSUE_RESOLVED` to the reporter and the supporters, and `WORK_STARTED` to the reporter and the Officer. If work started after the deadline, the Admins get `WORK_STARTED` too. `message` holds the reason, the question or the instructions, and is `null` if there is none.
 
 `isOwnOpenJob` tells whether the contractor has this job now. Ended jobs cannot be opened.
 
-A `REMINDER` sums up what is late for an Officer or an Admin. It has `lateCounts` with `overdue`, `visits` and `decisions`, and `issueId` and `issue` are `null`.
+A `REMINDER` sums up what is late for an Officer or an Admin. It has `lateCounts` with `overdue`, `visits`, `decisions`, `disputes` and `reinspections`, and `issueId` and `issue` are `null`.
 
 ### GET /me/notifications/unread-count
 

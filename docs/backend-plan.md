@@ -10,7 +10,7 @@ Read section 7 first if you are short on time. It lists where the rules contradi
 | ---- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1    | Accounts, login, reporting, support, background jobs, officer review              | users, contractors, refresh_tokens, issues, issue_photos, issue_flags, issue_status_history, issue_supports, issue_links, info_requests, site_inspections, notifications, audit_log, jobs, idempotency_keys |
 | 2    | Priority, assignment, deadlines, progress photos, repair submission, verification | priority_decisions, calendar_periods, assignments, deadline_events, progress_updates, repair_submissions                                                                                                    |
-| 3    | Feedback, disputes, reopening, recurrence                                         | feedback                                                                                                                                                                                                    |
+| 3    | Feedback, disputes, reopening, recurrence                                         | feedback, feedback_answers, disputes, reinspections                                                                                                                                                         |
 
 Each part gets its own migrations. Columns that point to a later table are added in that later part.
 
@@ -22,10 +22,11 @@ The first slice works from end to end: a citizen reports a pothole in the mobile
 - Setting a priority, assigning contractors and the deadline clock, from part 2.
 - The work of the contractor: starting a job, daily progress photos, submitting a repair, and the evening check for missing photos.
 - Checking a repair: the visit of an Officer, and the decision of an Admin.
+- Feedback after the repair, disputes and reopening, see [Feedback and disputes](#feedback-and-disputes).
 - Deadline alerts, reminders and the notification lists in both apps, see [Late work](#late-work).
 - Admins manage contractors and the working calendar through the API only. Prompt 16 must add web pages for both, including a calendar page.
 - In the mobile app, the citizen's screens for sign-in, reporting and My reports, the contractor's screens for jobs, progress photos and repair photos, and the Officer's list of visits and visit screen, and an inbox for all three. Admins see a placeholder.
-- In the web dashboard, sign-in, the review queue, the page of a report with all Officer actions, the page to set priorities, the page to assign contractors and change deadlines, the page with the evidence of a repair, the page where an Admin decides about repairs, the list of overdue jobs for Admins, and the notifications behind the bell. Officers have no page for progress photos yet.
+- In the web dashboard, sign-in, the review queue, the page of a report with all Officer actions, the page to set priorities, the page to assign contractors and change deadlines, the page with the evidence of a repair, the page where an Admin decides about repairs, the pages for disputes, the list of overdue jobs for Admins, and the notifications behind the bell. Officers have no page for progress photos yet.
 
 Tables, columns and settings below that belong to other features do not exist yet.
 
@@ -104,10 +105,12 @@ issues
 
 issue_photos
   issue_id           NUMBER(12) -> issues
-  kind               VARCHAR2(20) : REPORT, INFO_ANSWER, PROGRESS, REPAIR, INSPECTION
+  kind               VARCHAR2(20) : REPORT, INFO_ANSWER, PROGRESS, REPAIR, INSPECTION, FEEDBACK
   progress_update_id NUMBER(12) null -> progress_updates
   submission_id      NUMBER(12) null -> repair_submissions
   inspection_id      NUMBER(12) null -> site_inspections
+  feedback_answer_id NUMBER(12) null -> feedback_answers
+  is_public          NUMBER(1) : 0, 1
   uploaded_by        NUMBER(12) -> users
   content            BLOB
   thumbnail          BLOB
@@ -269,8 +272,9 @@ repair_submissions
 
 site_inspections
   issue_id            NUMBER(12) -> issues
-  inspection_type     VARCHAR2(20) : REPORT_CHECK, REPAIR_VERIFY
+  inspection_type     VARCHAR2(20) : REPORT_CHECK, REPAIR_VERIFY, DISPUTE_CHECK
   submission_id       NUMBER(12) null -> repair_submissions
+  reinspection_id     NUMBER(12) null -> reinspections
   officer_id          NUMBER(12) -> users
   finding             VARCHAR2(20) null : REPAIRED, PARTLY_REPAIRED, NOT_REPAIRED
   difference_reason   VARCHAR2(1000 CHAR) null
@@ -284,6 +288,7 @@ site_inspections
   revisit_asked_by    NUMBER(12) null -> users
   revisit_asked_at    TSTZ null
   check (submission_id IS NOT NULL only for REPAIR_VERIFY)
+  check (reinspection_id IS NOT NULL only for DISPUTE_CHECK)
   check (finding and finished_at are both null or both filled in)
   check (the three revisit columns are filled in together, and only for a finished visit)
   index site_inspections_issue_ix (issue_id)
@@ -293,13 +298,37 @@ feedback
   issue_id           NUMBER(12) -> issues
   user_id            NUMBER(12) -> users
   repair_round       NUMBER(4)
-  is_satisfied       NUMBER(1) : 0, 1
-  note               VARCHAR2(1000 CHAR) null
   unique (issue_id, user_id, repair_round)
+
+feedback_answers
+  feedback_id        NUMBER(12) -> feedback
+  answer             VARCHAR2(12) : YES_FIXED, NOT_FIXED, NO_RESPONSE
+  reason             VARCHAR2(20) null : STILL_THERE, BROKE_AGAIN, WRONG_PLACE
+  dispute_id         NUMBER(12) null -> disputes
+  check (reason IS NOT NULL only for NOT_FIXED)
+
+disputes
+  issue_id           NUMBER(12) -> issues
+  repair_round       NUMBER(4)
+  submission_id      NUMBER(12) -> repair_submissions
+  decision           VARCHAR2(20) null : SAME_CONTRACTOR, NEW_ASSIGNMENT, DISMISSED
+  decision_reason    VARCHAR2(1000 CHAR) null
+  decided_by         NUMBER(12) null -> users
+  decided_at         TSTZ null
+  check (the four decision columns are filled in together)
+  unique when decided_at IS NULL (issue_id)
+
+reinspections
+  dispute_id         NUMBER(12) -> disputes
+  reason             VARCHAR2(1000 CHAR)
+  asked_by           NUMBER(12) -> users
+  finished_at        TSTZ null
+  cancelled_at       TSTZ null
+  unique when neither finished nor cancelled (dispute_id)
 ```
 
 - Deadline clock: `deadline_events` keeps every change with the deadline after it, see [Deadlines](#deadlines). A submission opens a pause, and a rejection ends it. If the submission is approved, the assignment ends.
-- `site_inspections` has no time or place of its own. Each photo of a visit is a row in `issue_photos` with both. Only `REPAIR_VERIFY` is used yet; `REPORT_CHECK` is for checking a report on site.
+- `site_inspections` has no time or place of its own. Each photo of a visit is a row in `issue_photos` with both. `REPAIR_VERIFY` is for a submitted repair and `DISPUTE_CHECK` for a disputed one. `REPORT_CHECK` is not used yet; it is for checking a report on site.
 - `decided_visit_id` keeps the finding with the decision. A rejected repair that was partly repaired is counted and shown separately from one that was not repaired, also in statistics about contractors.
 - `completed_at` of an assignment is when the approved repair was submitted, not when it was approved.
 - `work_date` is the calendar day in Asia/Kolkata when the server received the photo, because "daily" means the local day. The time the photo was taken, the time of the phone and the time of receipt are separate columns of `issue_photos`.
@@ -317,6 +346,8 @@ notifications
   overdue_count      NUMBER(6) null, only for a REMINDER
   visit_count        NUMBER(6) null, only for a REMINDER
   decision_count     NUMBER(6) null, only for a REMINDER
+  dispute_count      NUMBER(6) null, only for a REMINDER
+  recheck_count      NUMBER(6) null, only for a REMINDER
   index notifications_user_ix (user_id, created_at)
   index notifications_issue_ix (issue_id, event_type)
 
@@ -366,17 +397,17 @@ idempotency_keys
 
 Every audit row has actor, role, time, action, old and new status. The table lists what is added to that. "Citizens" means the reporter, the reporters of linked duplicates and the supporters. "Notified" means a new entry in the app's notification list.
 
-| Change                                        | Who                 | Conditions                                                                                                                                               | Added to the audit log                           | Notified                                                       |
-| --------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------- |
-| New → REPORTED                                | Citizen             | Valid location and at least one photo                                                                                                                    | Photo ids                                        | Nobody. It appears in the review queue.                        |
-| REPORTED → ACKNOWLEDGED                       | Officer             | Not closed                                                                                                                                               | Site check id, if there was one                  | Citizens                                                       |
-| REPORTED or ACKNOWLEDGED, closed as rejected  | Officer             | Not closed, reason given. Ends an open assignment.                                                                                                       | Reason, site check id                            | Citizens, with the reason in the app. Contractor, if assigned. |
-| REPORTED or ACKNOWLEDGED, closed as duplicate | Officer             | Not closed, reason given, main issue is not closed. Ends an open assignment.                                                                             | Reason, main issue id, number of supports copied | Citizens of the duplicate. Contractor, if assigned.            |
-| Closure undone                                | Admin               | Issue is closed, reason given. The issue returns to the status it had. An ended assignment is not restored.                                              | Reason, earlier closure type and reason          | Citizens, officer who closed it                                |
-| ACKNOWLEDGED → IN_PROGRESS                    | Assigned contractor | Open assignment belongs to this contractor                                                                                                               | Assignment id                                    | Citizens, assigning officer                                    |
-| IN_PROGRESS → RESOLVED                        | Admin               | Submission is `SUBMITTED` and from the current `repair_round`. The latest finished visit of an Officer says `REPAIRED`, and no other visit is asked for. | Submission and inspection ids                    | Citizens, contractor, officer who made the visit               |
-| RESOLVED → IN_PROGRESS (reopen)               | Admin               | Reason given, last contractor still active. Starts a new round and a new assignment for the same contractor, with the default deadline.                  | Reason, feedback or re-inspection id             | Citizens, contractor, assigning officer                        |
-| RESOLVED → ACKNOWLEDGED (reopen)              | Admin               | Reason given. Starts a new round. An Officer then assigns a contractor.                                                                                  | Reason, feedback or re-inspection id             | Citizens, officer who made the visit                           |
+| Change                                        | Who                 | Conditions                                                                                                                                                                            | Added to the audit log                           | Notified                                                       |
+| --------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------- |
+| New → REPORTED                                | Citizen             | Valid location and at least one photo                                                                                                                                                 | Photo ids                                        | Nobody. It appears in the review queue.                        |
+| REPORTED → ACKNOWLEDGED                       | Officer             | Not closed                                                                                                                                                                            | Site check id, if there was one                  | Citizens                                                       |
+| REPORTED or ACKNOWLEDGED, closed as rejected  | Officer             | Not closed, reason given. Ends an open assignment.                                                                                                                                    | Reason, site check id                            | Citizens, with the reason in the app. Contractor, if assigned. |
+| REPORTED or ACKNOWLEDGED, closed as duplicate | Officer             | Not closed, reason given, main issue is not closed. Ends an open assignment.                                                                                                          | Reason, main issue id, number of supports copied | Citizens of the duplicate. Contractor, if assigned.            |
+| Closure undone                                | Admin               | Issue is closed, reason given. The issue returns to the status it had. An ended assignment is not restored.                                                                           | Reason, earlier closure type and reason          | Citizens, officer who closed it                                |
+| ACKNOWLEDGED → IN_PROGRESS                    | Assigned contractor | Open assignment belongs to this contractor                                                                                                                                            | Assignment id                                    | Citizens, assigning officer                                    |
+| IN_PROGRESS → RESOLVED                        | Admin               | Submission is `SUBMITTED` and from the current `repair_round`. The latest finished visit of an Officer says `REPAIRED`, and no other visit is asked for.                              | Submission and inspection ids                    | Citizens, contractor, officer who made the visit               |
+| RESOLVED → IN_PROGRESS (reopen)               | Admin               | Open dispute and a reason, last contractor still active. Starts a new round and a new assignment for the same contractor, with the default deadline and the same responsible Officer. | Dispute and submission ids                       | Citizens, contractor, assigning officer                        |
+| RESOLVED → ACKNOWLEDGED (reopen)              | Admin               | Open dispute and a reason. Starts a new round. An Officer then assigns a contractor.                                                                                                  | Dispute and submission ids                       | Citizens, assigning officer                                    |
 
 Any other change returns 409. A role that may never set the target status gets 403. Open flags never prevent a change. Closing an issue and undoing a closure do not change `status`, so they appear in the audit log but not in `issue_status_history`.
 
@@ -435,7 +466,7 @@ A wrong role gets 403. A record the user may not see gets 404, so that ids revea
 | `GET /issues/:id/thumbnail`                                                     | yes   | yes |     | yes | yes   | C: own issues and all active issues, to answer "Is this the same problem?"                     |
 | `POST /issues/:id/support`                                                      | yes   | yes |     |     |       | Not on own or closed issues. Repeating it changes nothing.                                     |
 | `POST /info-requests/:id/answer`                                                |       | yes |     |     |       | Reporter only                                                                                  |
-| `POST /issues/:id/feedback`                                                     |       | yes |     |     |       | Reporter, linked reporters and supporters, until `feedback_until`                              |
+| `GET`, `POST /issues/:id/feedback`, `GET .../photos/before`, `/after`           | yes   | yes |     |     |       | Who was asked when the issue was resolved. Answers until `feedback_until`.                     |
 | `POST /officer/issues/:id/accept`                                               | yes   |     |     | yes |       |                                                                                                |
 | `POST /officer/issues/:id/reject`                                               | yes   |     |     | yes |       | REPORTED or ACKNOWLEDGED                                                                       |
 | `POST /officer/issues/:id/link-duplicate`                                       | yes   |     |     | yes |       | Closes the issue. Confirming a recurrence comes later.                                         |
@@ -462,12 +493,14 @@ A wrong role gets 403. A record the user may not see gets 404, so that ids revea
 | `GET /officer/issues/:id/repairs`                                               | yes   |     |     | yes |       | Hidden parts until the own site photo                                                          |
 | `POST /officer/submissions/:id/photos`                                          | yes   |     |     | yes |       | Submission waiting                                                                             |
 | `POST /officer/visits/:id/finding`                                              | yes   |     |     | yes |       | Own visit, submission waiting                                                                  |
+| `GET /officer/reinspections`, `/:id`, `POST .../photos`, `/finding`             | yes   |     |     | yes |       | Disputed repairs that an Admin wants to have checked again                                     |
 | `GET /admin/overdue-jobs`                                                       | yes   |     |     |     | yes   | Open jobs with the flag ESCALATED                                                              |
 | `GET /admin/repairs`                                                            | yes   |     |     |     | yes   | Repairs with a finding that wait for a decision                                                |
 | `GET /admin/repairs/:issueId`, `/photos/:photoId`, `/photos/:photoId/thumbnail` | yes   |     |     |     | yes   | Issues with a submitted repair                                                                 |
 | `POST /admin/repairs/:issueId/approve`, `/reject`, `/ask-visit`                 | yes   |     |     |     | yes   | See [Repair verification](#repair-verification)                                                |
 | `GET /issues/:id/history`                                                       |       |     |     | yes | yes   | Status changes and audit rows for one issue                                                    |
-| `POST /issues/:id/reopen`                                                       |       |     |     |     | yes   | RESOLVED issues                                                                                |
+| `GET /admin/disputes`, `/decided`, `/:issueId`                                  | yes   |     |     |     | yes   | Disputed repairs                                                                               |
+| `POST /admin/disputes/:issueId/reopen`, `/reinspect`, `/dismiss`                | yes   |     |     |     | yes   | See [Feedback and disputes](#feedback-and-disputes)                                            |
 | `POST /issues/:id/undo-closure`                                                 |       |     |     |     | yes   | Rejected or duplicate issues                                                                   |
 | `GET /audit-log`                                                                |       |     |     |     | yes   |                                                                                                |
 | `GET /admin/users`                                                              |       |     |     |     | yes   |                                                                                                |
@@ -506,6 +539,7 @@ A separate worker process (`npm run worker`) polls `jobs` every 5 seconds.
 | `FIND_RELATED`     | New report                      | Looks for nearby issues and stores link suggestions                                                                | queued, later |
 | `CHECK_DEADLINES`  | Worker, every 15 minutes        | Raises `ESCALATED` for jobs past their deadline, and alerts staff about these and about repairs that wait too long | built         |
 | `SEND_REMINDERS`   | Worker, every 15 minutes        | Sends each person at most one summary of late work per working day                                                 | built         |
+| `CLOSE_FEEDBACK`   | Worker, every 15 minutes        | Stores `NO_RESPONSE` for people who gave no answer in time                                                         | built         |
 | `CHECK_PROGRESS`   | Worker, every evening           | Raises `MISSED_PROGRESS` for jobs without a photo that day and alerts the Officer                                  | built         |
 | `DELETE_OLD_ROWS`  | Worker, daily                   | Deletes finished jobs, idempotency keys and expired refresh tokens older than 30 days                              | later         |
 
@@ -665,13 +699,42 @@ The latest finding counts. Each action names the finding that the page showed. I
 
 **Waiting time.** Each waiting repair shows since when it waits. For a visit, this is the time of the submission or of the request for another visit. For a decision, it is the first finding after that. [Late work](#late-work) says when staff are reminded.
 
-**Disputes.** Prompt 15 must warn an Admin who opens a dispute about a repair they approved themselves. It only warns and does not block, because SMKC may have one Admin.
-
 **In time or late.** The deadline is compared with the time the approved repair was submitted. The wait for the visit and the decision never counts against the contractor. After a rejection the deadline moves by the working days of the wait. A job that was not overdue gets at least until the next working day.
 
 **Repair that is not there.** The finding "Not repaired" raises `REPAIR_MISMATCH`, at most once per submission. It blocks nothing. Approving or rejecting the repair closes it, which the audit log records.
 
 **Photos are not public.** Approving does not publish any photo. Repair and site photos stay out of public views until an Officer marks them safe to publish (prompt 17).
+
+### Feedback and disputes
+
+**Who is asked.** When an issue becomes RESOLVED, the list of people is fixed: the reporter and everyone who supports it then, with the reporters of linked duplicates. They get "Repair verified. Is it fixed?". Someone who supports it later is not asked in that round. Each new repair round has a new list.
+
+**The answer.** `YES_FIXED`, or `NOT_FIXED` with a reason and an optional photo from the camera. People can change their answer until `feedback_until`. Every answer is kept and the latest one counts. Who did not answer gets `NO_RESPONSE` when the time is over, or earlier if the issue is reopened. This is never counted as fixed.
+
+**A dispute.** The first `NOT_FIXED` opens a dispute, raises `DISPUTED` and tells every active Admin. The status stays RESOLVED. All answers while it is open belong to it, and each person who says `NOT_FIXED` in it has disputed the repair. It stays open until an Admin decides, also after the time to answer is over or if someone changes the answer to fixed.
+
+**After a dismissal.** A person who has not disputed this round opens a new dispute with `NOT_FIXED`. Someone whose dispute was dismissed can open one more, with another reason or a new photo. Later answers are saved and shown to the Admin, but open nothing. The app says that a new report can be sent if the pothole comes back.
+
+**What an Admin can do.** Each action needs a reason.
+
+| Action                  | What happens                                                                                                                           | Who reads the reason                                            |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Reopen, same contractor | IN_PROGRESS with a new job and the default deadline. The contractor presses Start again. Not possible if the contractor is not active. | Everyone who was asked, the contractor, the responsible Officer |
+| Reopen, new assignment  | ACKNOWLEDGED, back in the list of the Officers to assign                                                                               | The same, with the new contractor                               |
+| Ask for a check         | The issue stays RESOLVED. An Officer visits, and the finding returns to the Admin.                                                     | People who disputed it, the Officers                            |
+| Dismiss                 | The issue stays RESOLVED. Not possible while a check is pending.                                                                       | People who disputed it                                          |
+
+Reopening and dismissing close the dispute and clear `DISPUTED` in the same transaction. Reopening also cancels a pending check. Submissions, visits, approvals and answers of earlier rounds are kept. If the responsible Officer is no longer active, every active Admin is told that the job needs a new one.
+
+A decision names the latest answer and finding that the page showed. If there is a newer one, the answer is 409 and the page offers to load the dispute again.
+
+**Own approval.** An Admin who opens a dispute about a repair they approved is warned. The first time goes to the audit log, and a decision by this Admin is marked there as well. Nothing is blocked, because SMKC may have one Admin.
+
+**The check.** Any Officer who may visit repairs can do it. An Officer who verified the original repair is warned, but not blocked. The first finding ends the check.
+
+**Who sees what.** Admins see who answered. Officers and contractors see the reasons and photos of people who still say "not fixed", without names. A photo taken far away is pointed out to the Admin, and a missing location is neutral. Neither raises a flag.
+
+**Before and after photos.** The reporter sees their own report photo. All other photos need `is_public`, which is off by default. Until prompt 17 lets an Officer set it, the app shows "Photo not available".
 
 ### Late work
 
@@ -687,7 +750,9 @@ These alerts are for staff only. They never change the status, the assignment or
 
 The limits are in working days, without the day the wait began. With a limit of 2, a repair sent on Monday is late on Thursday. Days off and holidays are skipped. Restricted periods are not, because a limit on road work does not stop a visit or a decision.
 
-**Reminders.** The first alert about each job or repair is a message of its own. After that, each person gets at most one `REMINDER` per working day with the number of overdue jobs, late visits and late decisions.
+**Disputes.** A dispute that waits longer than `DISPUTE_LIMIT_DAYS` for an Admin, or a check that waits longer than `REINSPECTION_LIMIT_DAYS` for an Officer, is counted in the reminder. There is no message of its own. A finished check starts a new wait for the Admin.
+
+**Reminders.** The first alert about each job or repair is a message of its own. After that, each person gets at most one `REMINDER` per working day with the number of overdue jobs, late visits, late decisions, late disputes and late checks.
 
 ## 6. Settings SMKC may want to change
 
@@ -703,6 +768,8 @@ SMKC has not decided these, so we use the defaults below. All of them are enviro
 | Feedback window                                  | `FEEDBACK_WINDOW_DAYS`                     | 14 days, SMKC to confirm. The end date is stored when the issue is resolved, so later changes do not affect it.                                                                                                                                                                                                |
 | How long a repair may wait for a visit           | `VISIT_LIMIT_DAYS`                         | 2 working days, SMKC to confirm                                                                                                                                                                                                                                                                                |
 | How long a repair may wait for a decision        | `DECISION_LIMIT_DAYS`                      | 2 working days, SMKC to confirm                                                                                                                                                                                                                                                                                |
+| How long a dispute may wait for a decision       | `DISPUTE_LIMIT_DAYS`                       | 2 working days, SMKC to confirm                                                                                                                                                                                                                                                                                |
+| How long a disputed repair may wait for a check  | `REINSPECTION_LIMIT_DAYS`                  | 2 working days, SMKC to confirm                                                                                                                                                                                                                                                                                |
 | Working days between two reminders               | `REMINDER_REPEAT_DAYS`                     | 1, SMKC to confirm                                                                                                                                                                                                                                                                                             |
 | How often the worker looks for late work         | `DEADLINE_CHECK_MINUTES`                   | 15 minutes, SMKC to confirm                                                                                                                                                                                                                                                                                    |
 | May the assigning Officer also visit the repair? | `ASSIGNER_MAY_VERIFY`                      | Yes, SMKC to confirm. A small team could otherwise get stuck. The audit log shows when it happens.                                                                                                                                                                                                             |
@@ -751,7 +818,7 @@ The rules do not list these, but the code needs a value for them too:
 8. **"Approved submission" after a reopening.** Read literally, the old approval would allow resolving the issue again without new work. _Decision: the approval must belong to the current `repair_round`._
 9. **On-site verification** is in the introduction but not in the status table. _Decision: see [Repair verification](#repair-verification)._
 10. **`ESCALATED` has no trigger.** _Decision: the system raises it when a deadline is missed, see [Late work](#late-work)._
-11. **What counts as a dispute.** _Decision: feedback with "not satisfied" raises `DISPUTED`. The Admin reopens the issue or clears the flag with a reason._
+11. **What counts as a dispute.** _Decision: the answer "not fixed" raises `DISPUTED`, see [Feedback and disputes](#feedback-and-disputes). An issue without a dispute cannot be reopened._
 12. **"Override" is not defined.** _Decision: it means clearing a flag, undoing a closure, choosing another priority than suggested, or changing a priority that was already set._
 13. **One account per contractor company** means the audit log shows which company acted, not which person. _Decision: accepted._
 14. **The first Admin.** Only an Admin can create an Admin. _Decision: a command-line script on the server creates the first one. It is not written yet, and `npm run seed` refuses to run in production._
