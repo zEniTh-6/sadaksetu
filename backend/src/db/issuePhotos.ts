@@ -1,12 +1,14 @@
 import oracledb, { type Connection } from "oracledb";
 import type { Location } from "../domain/geo";
-import { query, queryOn, withConnection } from "./pool";
+import { query, queryOn, timeBind, withConnection } from "./pool";
+import { isHiddenSql } from "./siteInspections";
 
 export interface NewPhoto {
   issueId: number;
-  kind: "REPORT" | "PROGRESS" | "REPAIR";
+  kind: "REPORT" | "PROGRESS" | "REPAIR" | "INSPECTION";
   progressUpdateId?: number;
   submissionId?: number;
+  inspectionId?: number;
   uploadedBy: number;
   content: Buffer;
   thumbnail: Buffer;
@@ -38,10 +40,6 @@ interface PhotoDetailsRow {
   ACCURACY_M: number | null;
 }
 
-function timeBind(value: Date | undefined) {
-  return { val: value ?? null, type: oracledb.DB_TYPE_TIMESTAMP_TZ };
-}
-
 function numberBind(value: number | undefined) {
   return { val: value ?? null, type: oracledb.NUMBER };
 }
@@ -55,12 +53,12 @@ export async function insertPhoto(
                                mime_type, size_bytes, sha256, captured_at,
                                device_time, received_at, latitude, longitude,
                                accuracy_m, progress_update_id, submission_id,
-                               created_at)
+                               inspection_id, created_at)
      VALUES (:issue_id, :kind, :uploaded_by, :content, :thumbnail,
              :mime_type, :size_bytes, :sha256, :captured_at,
              :device_time, :received_at, :latitude, :longitude,
              :accuracy_m, :progress_update_id, :submission_id,
-             SYSTIMESTAMP AT TIME ZONE 'UTC')
+             :inspection_id, SYSTIMESTAMP AT TIME ZONE 'UTC')
      RETURNING id INTO :id`,
     {
       issue_id: photo.issueId,
@@ -79,6 +77,7 @@ export async function insertPhoto(
       accuracy_m: numberBind(photo.accuracyM),
       progress_update_id: numberBind(photo.progressUpdateId),
       submission_id: numberBind(photo.submissionId),
+      inspection_id: numberBind(photo.inspectionId),
       id: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
     },
   );
@@ -198,9 +197,10 @@ export interface EvidencePhoto extends PhotoDetails {
   id: number;
   progressUpdateId: number | null;
   submissionId: number | null;
+  inspectionId: number | null;
 }
 
-// The progress and repair photos of an issue, in the order they were sent.
+// The progress, repair and site photos of an issue, in the order they were sent.
 export async function findEvidencePhotos(
   connection: Connection,
   issueId: number,
@@ -210,13 +210,14 @@ export async function findEvidencePhotos(
       ID: number;
       PROGRESS_UPDATE_ID: number | null;
       SUBMISSION_ID: number | null;
+      INSPECTION_ID: number | null;
     }
   >(
     connection,
-    `SELECT id, progress_update_id, submission_id, captured_at, device_time,
-            received_at, latitude, longitude, accuracy_m
+    `SELECT id, progress_update_id, submission_id, inspection_id,
+            captured_at, device_time, received_at, latitude, longitude, accuracy_m
      FROM issue_photos
-     WHERE issue_id = :issue_id AND kind IN ('PROGRESS', 'REPAIR')
+     WHERE issue_id = :issue_id AND kind IN ('PROGRESS', 'REPAIR', 'INSPECTION')
      ORDER BY id`,
     { issue_id: issueId },
   );
@@ -224,11 +225,28 @@ export async function findEvidencePhotos(
     id: row.ID,
     progressUpdateId: row.PROGRESS_UPDATE_ID,
     submissionId: row.SUBMISSION_ID,
+    inspectionId: row.INSPECTION_ID,
     ...toDetails(row),
   }));
 }
 
-// With an assignment id, only the photos of that job are found.
+export async function isPhotoHidden(
+  officerId: number,
+  issueId: number,
+  photoId: number,
+): Promise<boolean> {
+  const rows = await query(
+    `SELECT p.id FROM issue_photos p
+     LEFT JOIN site_inspections v ON v.id = p.inspection_id
+     WHERE p.id = :photo_id AND p.issue_id = :issue_id
+       AND ${isHiddenSql("NVL(p.submission_id, v.submission_id)")}`,
+    { photo_id: photoId, issue_id: issueId, officer_id: officerId },
+  );
+  return rows.length > 0;
+}
+
+// With an assignment id, only the photos of that job are found: those the
+// contractor sent, and the site photos that show what is left to do.
 export async function readEvidencePhoto(
   issueId: number,
   photoId: number,
@@ -240,10 +258,14 @@ export async function readEvidencePhoto(
      FROM issue_photos p
      LEFT JOIN progress_updates u ON u.id = p.progress_update_id
      LEFT JOIN repair_submissions s ON s.id = p.submission_id
+     LEFT JOIN site_inspections v ON v.id = p.inspection_id
+     LEFT JOIN repair_submissions d ON d.decided_visit_id = v.id
      WHERE p.id = :photo_id AND p.issue_id = :issue_id
-       AND p.kind IN ('PROGRESS', 'REPAIR')
+       AND p.kind IN ('PROGRESS', 'REPAIR', 'INSPECTION')
        AND (:assignment_id IS NULL
-         OR u.assignment_id = :assignment_id OR s.assignment_id = :assignment_id)`,
+         OR u.assignment_id = :assignment_id OR s.assignment_id = :assignment_id
+         OR (d.assignment_id = :assignment_id AND d.state = 'REJECTED'
+             AND v.finding = 'PARTLY_REPAIRED'))`,
     {
       photo_id: photoId,
       issue_id: issueId,

@@ -18,7 +18,6 @@ export default function RootLayout() {
     return null;
   }
   const role = session?.user.role;
-  const hasOwnScreens = role === "CITIZEN" || role === "CONTRACTOR";
   return (
     <Stack
       screenOptions={{
@@ -35,7 +34,10 @@ export default function RootLayout() {
       <Stack.Protected guard={role === "CONTRACTOR"}>
         <Stack.Screen name="(contractor)" />
       </Stack.Protected>
-      <Stack.Protected guard={session !== null && !hasOwnScreens}>
+      <Stack.Protected guard={role === "OFFICER"}>
+        <Stack.Screen name="(officer)" />
+      </Stack.Protected>
+      <Stack.Protected guard={role === "ADMIN"}>
         <Stack.Screen name="staff" />
       </Stack.Protected>
       <Stack.Screen name="privacy" />

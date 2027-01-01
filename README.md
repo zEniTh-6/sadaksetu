@@ -2,14 +2,14 @@
 
 Pothole reporting and repair tracking for Sangli-Miraj-Kupwad City Municipal Corporation.
 
-| Folder      | Contents                                                                                                  |
-| ----------- | --------------------------------------------------------------------------------------------------------- |
-| `backend/`  | Express API, worker, database access, migrations, tests                                                   |
-| `web/`      | Dashboard with the review screens for Officers and a placeholder for Admins ([how to run](web/README.md)) |
-| `mobile/`   | App for Citizens and Contractors, with a placeholder for Officers ([how to run](mobile/README.md))        |
-| `packages/` | Colours, text styles and icons shared by both apps                                                        |
-| `ai/`       | Photo checking service (not started)                                                                      |
-| `docs/`     | Plans, decisions, [API notes](docs/api.md)                                                                |
+| Folder      | Contents                                                                                |
+| ----------- | --------------------------------------------------------------------------------------- |
+| `backend/`  | Express API, worker, database access, migrations, tests                                 |
+| `web/`      | Dashboard for Officers, and a page with alerts for Admins ([how to run](web/README.md)) |
+| `mobile/`   | App for Citizens, Contractors and Officers ([how to run](mobile/README.md))             |
+| `packages/` | Colours, text styles and icons shared by both apps                                      |
+| `ai/`       | Photo checking service (not started)                                                    |
+| `docs/`     | Plans, decisions, [API notes](docs/api.md)                                              |
 
 ## Set up the backend
 

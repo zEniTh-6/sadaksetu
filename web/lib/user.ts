@@ -5,5 +5,5 @@ export interface User {
 }
 
 export function homePath(user: User): string {
-  return user.role === "ADMIN" ? "/overview" : "/review";
+  return user.role === "ADMIN" ? "/repairs" : "/review";
 }

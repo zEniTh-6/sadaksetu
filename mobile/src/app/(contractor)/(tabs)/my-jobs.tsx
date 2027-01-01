@@ -14,7 +14,7 @@ import {
   Tabs,
   type Tab,
 } from "../../../components";
-import { stageOf, type Stage } from "../../../jobs/job";
+import { lastRejection, stageOf, type Stage } from "../../../jobs/job";
 import { useLoad } from "../../../lib/useLoad";
 
 type Filter = "all" | Stage;
@@ -25,6 +25,12 @@ const FILTERS: Tab<Filter>[] = [
   { key: "inProgress", label: "In progress" },
   { key: "waiting", label: "Waiting for SMKC" },
 ];
+
+const STATES: Record<Stage, string> = {
+  toStart: "Work not started",
+  inProgress: "Work in progress",
+  waiting: "SMKC is checking the repair",
+};
 
 export default function MyJobsScreen() {
   const router = useRouter();
@@ -63,6 +69,12 @@ export default function MyJobsScreen() {
           <JobRow
             key={job.issueId}
             job={job}
+            state={
+              lastRejection(job)
+                ? "Repair not accepted, send new photos"
+                : STATES[stageOf(job)]
+            }
+            needsAttention={lastRejection(job) !== undefined}
             onPress={() => router.push(`/jobs/${job.issueId}`)}
           />
         ))}

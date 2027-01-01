@@ -60,12 +60,16 @@ async function saveFlag(
 }
 
 function evidence(subject: FlagSubject): string | undefined {
-  const { relatedIssueId, progressUpdateId, submissionId } = subject;
+  const { relatedIssueId, progressUpdateId, submissionId, inspectionId } =
+    subject;
   if (relatedIssueId) {
     return `issue:${relatedIssueId}`;
   }
   if (progressUpdateId) {
     return `progress:${progressUpdateId}`;
+  }
+  if (inspectionId) {
+    return `inspection:${inspectionId}`;
   }
   return submissionId ? `submission:${submissionId}` : undefined;
 }

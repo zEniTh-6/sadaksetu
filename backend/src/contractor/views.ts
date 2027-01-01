@@ -1,6 +1,11 @@
 import type { Connection } from "oracledb";
 import type { Assignment } from "../db/assignments";
-import { findEvidence, type ProgressUpdate } from "../db/evidence";
+import {
+  findEvidence,
+  type ProgressUpdate,
+  type RepairSubmission,
+} from "../db/evidence";
+import { findEvidencePhotos, type EvidencePhoto } from "../db/issuePhotos";
 import { findIssue } from "../db/issues";
 import { isMultiDay } from "../domain/dailyProgress";
 import { readClock } from "../domain/deadlineClock";
@@ -22,6 +27,7 @@ export async function jobView(
   const today = dayInCity(now);
   const clock = readClock(job.events, now, priority, calendar);
   const sent = await findEvidence(connection, issue.id, job.id);
+  const photos = await findEvidencePhotos(connection, issue.id);
   const path = `/contractor/jobs/${issue.id}`;
   return {
     issueId: issue.id,
@@ -60,7 +66,35 @@ export async function jobView(
       state: submission.state,
       decidedAt: submission.decidedAt,
       decisionReason: submission.decisionReason,
+      ...remainingWork(submission, photos, path),
     })),
+  };
+}
+
+// Of a visit, the contractor sees only the photos that show what is left to do.
+function remainingWork(
+  { state, decidedFinding, decidedVisitId }: RepairSubmission,
+  photos: EvidencePhoto[],
+  path: string,
+) {
+  const isPartlyRepaired =
+    state === "REJECTED" && decidedFinding === "PARTLY_REPAIRED";
+  return {
+    isPartlyRepaired,
+    sitePhotos: isPartlyRepaired
+      ? photos
+          .filter((photo) => photo.inspectionId === decidedVisitId)
+          .map((photo) => photoView(photo, path))
+      : [],
+  };
+}
+
+function photoView({ id, capturedAt }: EvidencePhoto, path: string) {
+  return {
+    id,
+    capturedAt,
+    photoUrl: `${path}/photos/${id}`,
+    thumbnailUrl: `${path}/photos/${id}/thumbnail`,
   };
 }
 
@@ -70,11 +104,6 @@ function entryView(entry: ProgressUpdate, path: string) {
     workDate: entry.workDate,
     note: entry.note,
     receivedAt: entry.receivedAt,
-    photos: entry.photos.map(({ id, capturedAt }) => ({
-      id,
-      capturedAt,
-      photoUrl: `${path}/photos/${id}`,
-      thumbnailUrl: `${path}/photos/${id}/thumbnail`,
-    })),
+    photos: entry.photos.map((photo) => photoView(photo, path)),
   };
 }

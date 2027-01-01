@@ -1,6 +1,6 @@
 # SadakSetu
 
-SadakSetu is a pothole reporting and repair platform for Sangli-Miraj-Kupwad City Municipal Corporation (SMKC). It tracks every pothole from a citizen's photo to a repair that an Officer has verified on site, and records who did what, when and why. It will be deployed on SMKC's own servers. It is built by a student team, so keep the code simple, readable and well tested.
+SadakSetu is a pothole reporting and repair platform for Sangli-Miraj-Kupwad City Municipal Corporation (SMKC). It tracks every pothole from a citizen's photo to a repair that an Officer has checked on site and an Admin has approved, and records who did what, when and why. It will be deployed on SMKC's own servers. It is built by a student team, so keep the code simple, readable and well tested.
 
 ## Stack (fixed, do not change)
 
@@ -46,8 +46,8 @@ docs/      Plans and decisions
 |---|---|---|
 | CITIZEN | Mobile | Register, report a pothole, support ("I face this too"), track own reports, see verified repairs, give feedback after resolution |
 | CONTRACTOR (field user, one account per contractor company) | Mobile | See assigned jobs, start work (→ IN PROGRESS), daily progress photos, submit repair evidence. **Never** resolves an issue. |
-| OFFICER | Web + Mobile | Review reports (accept, reject, link duplicate, request info, request site check), set priority, assign contractor and deadline, verify repairs on site, approve or reject repairs (→ RESOLVED) |
-| ADMIN | Web | Supervise: escalations, citizen disputes, reopen resolved issues, undo a wrong closure, audit log, manage staff and contractor accounts. Not routine review. |
+| OFFICER | Web + Mobile | Review reports (accept, reject, link duplicate, request info, request site check), set priority, assign contractor and deadline, visit repairs on site and record what was found |
+| ADMIN | Web | Approve repairs (→ RESOLVED), reject them or ask for another visit, after an Officer's site visit. Supervise: escalations, citizen disputes, reopen resolved issues, undo a wrong closure, audit log, manage staff and contractor accounts. Not routine review. |
 
 Citizens register themselves. Officer, Contractor and Admin accounts are created only by an Admin.
 
@@ -63,7 +63,7 @@ Every endpoint checks the role **and** ownership (a citizen sees only their own 
 | REPORTED or ACKNOWLEDGED → rejected / linked as duplicate | Officer | Reason required. These are exits, recorded as a closure, not a new status. |
 | Closure undone (back to the status it had) | Admin | Reason required |
 | ACKNOWLEDGED → IN_PROGRESS | Assigned contractor | Work actually starts |
-| IN_PROGRESS → RESOLVED | Officer | Only with an APPROVED repair submission from the current repair round, after the approving Officer has inspected the repair on site |
+| IN_PROGRESS → RESOLVED | Admin | Only with an APPROVED repair submission from the current repair round, after an Officer has inspected it on site and found it repaired |
 | RESOLVED → reopened (back to IN_PROGRESS or ACKNOWLEDGED) | Admin | After a dispute or failed re-inspection, reason required |
 
 All transitions go through one module (`backend/src/domain/issueStatus.ts`) that checks who, from-state and conditions. Nothing else may change `issues.status`.
@@ -78,7 +78,7 @@ Each flag records who or what raised it, the reason, and who cleared it and why.
 - **Repair submission**: `SUBMITTED → APPROVED | REJECTED`. An issue can have many. Rejection keeps the issue IN_PROGRESS and needs a reason.
 - **Progress update**: daily photo on multi-day jobs. Never counts as completion.
 - **Support**: one per citizen per issue. Duplicate-linked reports pass their support to the main issue.
-- **Deadline clock (SLA)**: pauses while a repair submission waits for the Officer, resumes on rejection. Extensions need a reason.
+- **Deadline clock (SLA)**: pauses while a repair submission waits for the visit and the Admin's decision resumes on rejection. Extensions need a reason.
 - **Audit log**: every status change, flag, priority change, assignment, approval, rejection, closure, undone closure, override and reopen records actor, role, time, action, reason and evidence references. Append-only.
 
 ## Non-negotiable rules

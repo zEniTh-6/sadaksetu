@@ -5,6 +5,7 @@ import {
   startAssignment,
 } from "../db/assignments";
 import { insertAuditEntry } from "../db/auditLog";
+import { findApprovedRepair } from "../db/evidence";
 import {
   insertStatusChange,
   lockIssue,
@@ -32,7 +33,7 @@ type Actor = Pick<User, "id" | "role" | "contractorId">;
 
 export interface RepairFacts {
   assignedContractorId: number | null;
-  approvedRepair: { repairRound: number; inspectedBy: number } | null;
+  approvedRepair: { repairRound: number } | null;
 }
 
 export interface StatusRequest {
@@ -61,7 +62,7 @@ const TRANSITIONS: Transition[] = [
   {
     from: "IN_PROGRESS",
     to: "RESOLVED",
-    role: "OFFICER",
+    role: "ADMIN",
     check: needsApprovedRepair,
   },
   {
@@ -131,10 +132,9 @@ export async function changeStatus(
 ): Promise<Issue> {
   const issue = await lockExistingIssue(connection, issueId);
   const assignment = await findOpenAssignment(connection, issueId);
-  // Nobody can approve a repair yet. Until then, no issue can be resolved.
   const repair = {
     assignedContractorId: assignment?.contractor.id ?? null,
-    approvedRepair: null,
+    approvedRepair: await findApprovedRepair(connection, issueId),
   };
   checkStatusChange({ actor, issue, to, reason, repair });
 
@@ -247,18 +247,12 @@ function needsAssignment({ actor, repair }: StatusRequest): void {
   }
 }
 
-function needsApprovedRepair({ actor, issue, repair }: StatusRequest): void {
+function needsApprovedRepair({ issue, repair }: StatusRequest): void {
   const approved = repair.approvedRepair;
   if (!approved || approved.repairRound !== issue.repairRound) {
     throw new HttpError(
       409,
       "This issue has no approved repair for the current round.",
-    );
-  }
-  if (approved.inspectedBy !== actor.id) {
-    throw new HttpError(
-      409,
-      "The Officer who resolves an issue must have inspected the repair.",
     );
   }
 }

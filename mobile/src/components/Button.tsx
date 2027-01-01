@@ -51,6 +51,8 @@ interface Props {
   size?: "normal" | "large";
   disabled?: boolean;
   loading?: boolean;
+  // For a button that is one of several choices.
+  selected?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -62,6 +64,7 @@ export function Button({
   size = "normal",
   disabled = false,
   loading = false,
+  selected,
   style,
 }: Props) {
   const look = KINDS[kind];
@@ -73,7 +76,7 @@ export function Button({
       disabled={inactive}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled: inactive, busy: loading }}
+      accessibilityState={{ disabled: inactive, busy: loading, selected }}
     >
       {({ pressed }) => (
         <View

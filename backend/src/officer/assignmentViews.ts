@@ -7,12 +7,18 @@ import {
 } from "../db/assignments";
 import type { Issue } from "../db/issues";
 import { withConnection } from "../db/pool";
-import { findEvidence, type Evidence } from "../db/evidence";
+import {
+  findEvidence,
+  type Evidence,
+  type RepairSubmission,
+} from "../db/evidence";
 import { findPriorityTimes } from "../db/priorityDecisions";
+import { findIssueVisits } from "../db/siteInspections";
 import { readClock } from "../domain/deadlineClock";
 import { dayInCity, type Day, type WorkCalendar } from "../domain/workingDays";
 import { issueSummary } from "../issues/views";
 import { defaultDeadline, loadCalendar } from "./assignments";
+import { hiddenFrom, hiddenView, photoUrls } from "./hiddenRepairs";
 
 export function assignmentQueueView(issues: Issue[], config: DeadlineConfig) {
   return withConnection(async (connection) => {
@@ -25,8 +31,14 @@ export function assignmentQueueView(issues: Issue[], config: DeadlineConfig) {
   });
 }
 
-export function assignmentView(issue: Issue, config: DeadlineConfig) {
+export function assignmentView(
+  issue: Issue,
+  officerId: number,
+  config: DeadlineConfig,
+) {
   return withConnection(async (connection) => {
+    const visits = await findIssueVisits(connection, issue.id);
+    const isHidden = hiddenFrom(officerId, visits);
     const calendar = await loadCalendar(connection, config);
     const today = dayInCity(new Date());
     const jobs = await openJobViews(connection, [issue], config);
@@ -48,13 +60,16 @@ export function assignmentView(issue: Issue, config: DeadlineConfig) {
         (period) => period.type === "RESTRICTED" && period.lastDay >= today,
       ),
       job: openJob
-        ? { ...openJob, ...evidenceView(issue.id, openJob.id, evidence) }
+        ? {
+            ...openJob,
+            ...evidenceView(issue.id, openJob.id, evidence, isHidden),
+          }
         : null,
       earlierJobs: assignments
         .filter((assignment) => assignment.endedAt)
         .map((assignment) => ({
           ...jobSummary(assignment),
-          ...evidenceView(issue.id, assignment.id, evidence),
+          ...evidenceView(issue.id, assignment.id, evidence, isHidden),
           deadline: assignment.events.at(-1)!.deadline,
           endedAt: assignment.endedAt,
           endReason: assignment.endReason,
@@ -63,22 +78,30 @@ export function assignmentView(issue: Issue, config: DeadlineConfig) {
   });
 }
 
-function evidenceView(issueId: number, assignmentId: number, all: Evidence) {
+function evidenceView(
+  issueId: number,
+  assignmentId: number,
+  all: Evidence,
+  isHidden: (submission: RepairSubmission) => boolean,
+) {
   const withUrls = <Entry extends { photos: { id: number }[] }>(
     entry: Entry,
   ) => ({
     ...entry,
     photos: entry.photos.map((photo) => ({
       ...photo,
-      photoUrl: `/officer/issues/${issueId}/photos/${photo.id}`,
-      thumbnailUrl: `/officer/issues/${issueId}/photos/${photo.id}/thumbnail`,
+      ...photoUrls(issueId, photo.id),
     })),
   });
   const isOfJob = (entry: { assignmentId: number }) =>
     entry.assignmentId === assignmentId;
   return {
     progressUpdates: all.progressUpdates.filter(isOfJob).map(withUrls),
-    submissions: all.submissions.filter(isOfJob).map(withUrls),
+    submissions: all.submissions
+      .filter(isOfJob)
+      .map((submission) =>
+        isHidden(submission) ? hiddenView(submission) : withUrls(submission),
+      ),
   };
 }
 

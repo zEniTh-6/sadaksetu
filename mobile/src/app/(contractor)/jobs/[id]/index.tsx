@@ -3,15 +3,20 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { messageOf } from "../../../../api/client";
-import { findJob, startWork, type Job } from "../../../../api/jobs";
+import {
+  findJob,
+  startWork,
+  type Job,
+  type Submission,
+} from "../../../../api/jobs";
 import {
   AppText,
   Button,
   Card,
   EmptyState,
   IssueImage,
-  MapPicker,
   Message,
+  PlaceCard,
   PriorityPill,
   Screen,
   ScreenHeader,
@@ -26,7 +31,6 @@ import {
   stageOf,
   workSteps,
 } from "../../../../jobs/job";
-import { openDirections } from "../../../../jobs/openDirections";
 import { formatDate, formatDateTime } from "../../../../lib/dates";
 import { useLoad } from "../../../../lib/useLoad";
 
@@ -53,7 +57,7 @@ export default function JobScreen() {
             <Deadline job={job} />
             <Actions job={job} onChanged={reload} />
             <Report job={job} />
-            <Place job={job} />
+            <PlaceCard latitude={job.latitude} longitude={job.longitude} />
             {job.startedAt && (
               <Card>
                 <View style={styles.section}>
@@ -126,7 +130,8 @@ function Actions({ job, onChanged }: { job: Job; onChanged: () => void }) {
   const openRepair = () => router.push(`/jobs/${job.issueId}/repair`);
   return (
     <>
-      {rejection && (
+      {rejection?.isPartlyRepaired && <RemainingWork submission={rejection} />}
+      {rejection && !rejection.isPartlyRepaired && (
         <Message
           title="SMKC did not accept this repair"
           message={rejection.decisionReason ?? undefined}
@@ -135,7 +140,11 @@ function Actions({ job, onChanged }: { job: Job; onChanged: () => void }) {
       <Button
         size="large"
         icon="camera"
-        label={rejection ? "Resubmit" : "Submit repair photos"}
+        label={
+          rejection && !rejection.isPartlyRepaired
+            ? "Resubmit"
+            : "Submit repair photos"
+        }
         onPress={openRepair}
       />
       {job.isMultiDay && (
@@ -154,6 +163,30 @@ function Actions({ job, onChanged }: { job: Job; onChanged: () => void }) {
         SMKC will check and close this job.
       </AppText>
     </>
+  );
+}
+
+function RemainingWork({ submission }: { submission: Submission }) {
+  return (
+    <Card>
+      <View style={styles.section}>
+        <SectionTitle
+          title="Finish the remaining work"
+          note="SMKC found this on site"
+        />
+        {submission.decisionReason && (
+          <AppText variant="input">{submission.decisionReason}</AppText>
+        )}
+        {submission.sitePhotos.map(({ id, photoUrl }) => (
+          <IssueImage
+            key={id}
+            path={photoUrl}
+            description="Site photo of SMKC"
+            height={220}
+          />
+        ))}
+      </View>
+    </Card>
   );
 }
 
@@ -233,36 +266,6 @@ function Report({ job }: { job: Job }) {
             <AppText>{job.instructions}</AppText>
           </>
         )}
-      </View>
-    </Card>
-  );
-}
-
-function Place({ job }: { job: Job }) {
-  const [hasFailed, setFailed] = useState(false);
-  const { latitude, longitude } = job;
-  // The map moves only when the place changes, not on every render.
-  const [pin] = useState({ latitude, longitude });
-  return (
-    <Card>
-      <View style={styles.section}>
-        <SectionTitle
-          title="Place"
-          note={`${latitude.toFixed(5)}, ${longitude.toFixed(5)}`}
-        />
-        <MapPicker pin={pin} />
-        {hasFailed && (
-          <Message
-            title="No map app was found"
-            message="Use the numbers above to find the place."
-          />
-        )}
-        <Button
-          kind="secondary"
-          icon="nearMe"
-          label="Directions"
-          onPress={() => openDirections(pin).catch(() => setFailed(true))}
-        />
       </View>
     </Card>
   );

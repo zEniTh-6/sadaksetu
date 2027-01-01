@@ -74,11 +74,24 @@ describe("the /api pass-through", () => {
     "/auth/login",
     "/auth/refresh",
     "/admin/users",
+    "/admin",
+    "/admin/repairs/../users",
+    "/admin/repairs%2F..%2Fusers",
   ])("does not send %s anywhere", async (path) => {
     const response = await pass(POST, path);
 
     expect(response.status).toBe(404);
     expect(backend).not.toHaveBeenCalled();
+  });
+
+  test("sends only the Admin addresses that a page needs", async () => {
+    backend.mockResolvedValue(Response.json({ issue: {} }));
+
+    await pass(POST, "/admin/repairs/1/approve");
+
+    expect(backend.mock.calls[0][0]).toBe(
+      "http://backend.test:3000/admin/repairs/1/approve",
+    );
   });
 
   test("always stays on API_URL", async () => {

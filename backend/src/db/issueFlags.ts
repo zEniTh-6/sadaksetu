@@ -1,6 +1,7 @@
 import oracledb, { type Connection } from "oracledb";
 import type { Day } from "../domain/workingDays";
 import { idList, query, queryOn } from "./pool";
+import { isHiddenSql } from "./siteInspections";
 
 export type SystemFlag =
   | "VALIDATION_PENDING"
@@ -8,13 +9,15 @@ export type SystemFlag =
   | "LOCATION_MISMATCH"
   | "PHOTO_REUSED"
   | "SUSPICIOUS"
-  | "MISSED_PROGRESS";
+  | "MISSED_PROGRESS"
+  | "REPAIR_MISMATCH";
 
 export interface FlagSubject {
   relatedIssueId?: number;
   assignmentId?: number;
   progressUpdateId?: number;
   submissionId?: number;
+  inspectionId?: number;
   workDate?: Day;
 }
 
@@ -23,6 +26,8 @@ export interface OpenFlag {
   type: string;
   reason: string;
   relatedIssueId: number | null;
+  submissionId: number | null;
+  inspectionId: number | null;
   raisedAt: Date;
   confirmation: { reason: string; confirmedAt: Date } | null;
 }
@@ -33,14 +38,16 @@ interface FlagRow {
   FLAG_TYPE: string;
   REASON: string;
   RELATED_ISSUE_ID: number | null;
+  SUBMISSION_ID: number | null;
+  INSPECTION_ID: number | null;
   CREATED_AT: Date;
   CONFIRMED_AT: Date | null;
   CONFIRM_REASON: string | null;
 }
 
 const SELECT_OPEN_FLAGS = `
-  SELECT id, issue_id, flag_type, reason, related_issue_id, created_at,
-         confirmed_at, confirm_reason
+  SELECT id, issue_id, flag_type, reason, related_issue_id, submission_id,
+         inspection_id, created_at, confirmed_at, confirm_reason
   FROM issue_flags
   WHERE cleared_at IS NULL`;
 
@@ -50,6 +57,8 @@ function toOpenFlag(row: FlagRow): OpenFlag {
     type: row.FLAG_TYPE,
     reason: row.REASON,
     relatedIssueId: row.RELATED_ISSUE_ID,
+    submissionId: row.SUBMISSION_ID,
+    inspectionId: row.INSPECTION_ID,
     raisedAt: row.CREATED_AT,
     confirmation: row.CONFIRMED_AT && {
       reason: row.CONFIRM_REASON!,
@@ -68,11 +77,11 @@ export async function insertSystemFlag(
   const result = await connection.execute<{ id: number[] }>(
     `INSERT INTO issue_flags (issue_id, flag_type, raised_source, reason,
                               related_issue_id, assignment_id,
-                              progress_update_id, submission_id, work_date,
-                              created_at)
+                              progress_update_id, submission_id,
+                              inspection_id, work_date, created_at)
      VALUES (:issue_id, :flag_type, 'SYSTEM', :reason, :related_issue_id,
              :assignment_id, :progress_update_id, :submission_id,
-             TO_DATE(:work_date, 'YYYY-MM-DD'), SYSTIMESTAMP AT TIME ZONE 'UTC')
+             :inspection_id, TO_DATE(:work_date, 'YYYY-MM-DD'), SYSTIMESTAMP AT TIME ZONE 'UTC')
      RETURNING id INTO :id`,
     {
       issue_id: issueId,
@@ -82,6 +91,7 @@ export async function insertSystemFlag(
       assignment_id: numberBind(subject.assignmentId),
       progress_update_id: numberBind(subject.progressUpdateId),
       submission_id: numberBind(subject.submissionId),
+      inspection_id: numberBind(subject.inspectionId),
       work_date: { val: subject.workDate ?? null, type: oracledb.STRING },
       id: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
     },
@@ -135,8 +145,11 @@ export async function insertUserFlag(
   );
 }
 
+// Leaves out the flags about a repair that is still hidden from the Officer.
+// Without an Officer, all open flags are returned.
 export async function findOpenFlags(
   issueIds: number[],
+  officerId?: number,
 ): Promise<Map<number, OpenFlag[]>> {
   const flags = new Map<number, OpenFlag[]>(issueIds.map((id) => [id, []]));
   if (issueIds.length === 0) {
@@ -144,8 +157,12 @@ export async function findOpenFlags(
   }
   const ids = idList(issueIds);
   const rows = await query<FlagRow>(
-    `${SELECT_OPEN_FLAGS} AND issue_id IN (${ids.sql}) ORDER BY id`,
-    ids.binds,
+    `${SELECT_OPEN_FLAGS} AND issue_id IN (${ids.sql})
+       ${officerId === undefined ? "" : `AND NOT ${isHiddenSql("issue_flags.submission_id")}`}
+     ORDER BY id`,
+    officerId === undefined
+      ? ids.binds
+      : { ...ids.binds, officer_id: officerId },
   );
   for (const row of rows) {
     flags.get(row.ISSUE_ID)!.push(toOpenFlag(row));
@@ -176,11 +193,13 @@ export async function lockOpenFlag(
   connection: Connection,
   issueId: number,
   flagId: number,
+  officerId: number,
 ): Promise<OpenFlag | undefined> {
   const [row] = await queryOn<FlagRow>(
     connection,
-    `${SELECT_OPEN_FLAGS} AND id = :id AND issue_id = :issue_id FOR UPDATE`,
-    { id: flagId, issue_id: issueId },
+    `${SELECT_OPEN_FLAGS} AND id = :id AND issue_id = :issue_id
+       AND NOT ${isHiddenSql("issue_flags.submission_id")} FOR UPDATE`,
+    { id: flagId, issue_id: issueId, officer_id: officerId },
   );
   return row && toOpenFlag(row);
 }
@@ -257,4 +276,18 @@ export async function clearFlagBySystem(
      WHERE id = :id`,
     { id: flagId, reason },
   );
+}
+
+export async function findOpenRepairMismatch(
+  connection: Connection,
+  submissionId: number,
+): Promise<number | undefined> {
+  const [row] = await queryOn<{ ID: number }>(
+    connection,
+    `SELECT id FROM issue_flags
+     WHERE submission_id = :submission_id AND flag_type = 'REPAIR_MISMATCH'
+       AND cleared_at IS NULL`,
+    { submission_id: submissionId },
+  );
+  return row?.ID;
 }

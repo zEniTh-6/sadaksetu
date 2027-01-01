@@ -199,11 +199,11 @@ export async function submitRepair(
       link,
     );
     await pauseForSubmission(connection, contractor, job);
+    // Without the note, because an Officer visits the place before reading it.
     await insertNotification(connection, {
       userId: job.assignedBy,
       issueId,
       eventType: "REPAIR_SUBMITTED",
-      message: form.note,
     });
     await closeMissedProgress(connection, own, workDate);
     return true;
@@ -344,7 +344,7 @@ async function pauseForSubmission(
   job: Assignment,
 ): Promise<void> {
   const deadline = currentDeadline(job);
-  const reason = "A submitted repair is waiting for the Officer";
+  const reason = "SMKC is checking the submitted repair";
   await insertDeadlineEvent(connection, {
     assignmentId: job.id,
     type: "PAUSED",

@@ -5,6 +5,7 @@ import { findDuplicateLinks } from "../db/issueLinks";
 import type { Issue } from "../db/issues";
 import { findSupportSignals } from "../db/issueSupports";
 import { withConnection } from "../db/pool";
+import type { User } from "../db/users";
 import { distanceM } from "../domain/geo";
 import type { PriorityConfig } from "../domain/priority";
 import { findActiveIssuesNear } from "../issues/nearby";
@@ -40,8 +41,8 @@ export async function priorityView(
   }));
 }
 
-export async function reviewView(issue: Issue, radiusM: number) {
-  const base = await staffView(issue);
+export async function reviewView(issue: Issue, officer: User, radiusM: number) {
+  const base = await staffView(issue, officer);
   const supports = await findSupportSignals([issue.id]);
   const nearby = await findActiveIssuesNear(issue, radiusM);
   return {

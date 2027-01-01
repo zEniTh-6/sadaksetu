@@ -15,6 +15,7 @@ export * from "./Message";
 export * from "./OfflineBanner";
 export * from "./PhotoCamera";
 export * from "./PhotoCard";
+export * from "./PlaceCard";
 export * from "./PriorityPill";
 export * from "./ReportRow";
 export * from "./Screen";

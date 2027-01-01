@@ -19,6 +19,8 @@ import { distanceM } from "../domain/geo";
 import { changeStatus, closeIssue, isActive } from "../domain/issueStatus";
 import { HttpError } from "../errors";
 
+const ADMIN_FLAGS = ["ESCALATED", "DISPUTED", "REPAIR_MISMATCH"];
+
 export async function acceptIssue(
   officer: User,
   issueId: number,
@@ -181,7 +183,12 @@ export async function clearIssueFlag(
   reason: string,
 ): Promise<void> {
   await withTransaction(async (connection) => {
-    const flag = await lockReviewableFlag(connection, issueId, flagId);
+    const flag = await lockReviewableFlag(
+      connection,
+      issueId,
+      flagId,
+      officer.id,
+    );
     await clearFlag(connection, flagId, officer.id, reason);
     await insertAuditEntry(connection, {
       actor: officer,
@@ -202,7 +209,12 @@ export async function confirmIssueFlag(
   reason: string,
 ): Promise<void> {
   await withTransaction(async (connection) => {
-    const flag = await lockReviewableFlag(connection, issueId, flagId);
+    const flag = await lockReviewableFlag(
+      connection,
+      issueId,
+      flagId,
+      officer.id,
+    );
     if (flag.type === "VALIDATION_PENDING") {
       throw new HttpError(409, "This check has not finished yet.");
     }
@@ -226,12 +238,13 @@ async function lockReviewableFlag(
   connection: Connection,
   issueId: number,
   flagId: number,
+  officerId: number,
 ): Promise<OpenFlag> {
-  const flag = await lockOpenFlag(connection, issueId, flagId);
+  const flag = await lockOpenFlag(connection, issueId, flagId, officerId);
   if (!flag) {
     throw new HttpError(404, "This issue has no such open flag.");
   }
-  if (flag.type === "ESCALATED" || flag.type === "DISPUTED") {
+  if (ADMIN_FLAGS.includes(flag.type)) {
     throw new HttpError(403, "Only an Admin may decide about this flag.");
   }
   return flag;

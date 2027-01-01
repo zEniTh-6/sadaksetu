@@ -33,6 +33,7 @@ export interface Job extends JobSummary {
   // The default of a priority that was changed after the deadline was set.
   suggestedDeadline: string | null;
   events: DeadlineEvent[];
+  submissions: { id: number }[];
 }
 
 export interface EarlierJob extends JobSummary {

@@ -81,7 +81,7 @@ const getIssue: RequestHandler = async (req, res) => {
   const user = currentUser(req);
   const issue = await findReadableIssue(req.params.id, user);
   res.json({
-    issue: await (isStaff(user) ? staffView(issue) : reporterView(issue)),
+    issue: await (isStaff(user) ? staffView(issue, user) : reporterView(issue)),
   });
 };
 

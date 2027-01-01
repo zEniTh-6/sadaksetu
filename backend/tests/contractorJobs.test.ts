@@ -6,7 +6,7 @@ import { createApp } from "../src/app";
 import { createAccount } from "../src/auth/accounts";
 import * as notifications from "../src/db/notifications";
 import { insertIssue } from "../src/db/issues";
-import { closePool, query, withTransaction } from "../src/db/pool";
+import { closePool, query, timeBind, withTransaction } from "../src/db/pool";
 import type { User } from "../src/db/users";
 import { changeStatus } from "../src/domain/issueStatus";
 import {
@@ -92,7 +92,13 @@ function addContractor(companyName: string, phone: string) {
 }
 
 function change(sql: string, binds: Record<string, string | number | Date>) {
-  return withTransaction((connection) => connection.execute(sql, binds));
+  const typed = Object.entries(binds).map(([name, value]) => [
+    name,
+    value instanceof Date ? timeBind(value) : value,
+  ]);
+  return withTransaction((connection) =>
+    connection.execute(sql, Object.fromEntries(typed)),
+  );
 }
 
 const workingDay = (count: number) =>
@@ -509,10 +515,17 @@ describe("repair submissions", () => {
       "WORK_STARTED",
       "REPAIR_SUBMITTED",
     ]);
-    expect((await officerView(id)).job).toMatchObject({
-      pausedBy: ["SUBMISSION"],
-      submissions: [{ isLocationMissing: true }],
-    });
+    const { job } = await officerView(id);
+    expect(job.pausedBy).toEqual(["SUBMISSION"]);
+    // The Officer visits the place before seeing what was sent.
+    expect(job.submissions).toEqual([
+      {
+        id: expect.any(Number),
+        state: "SUBMITTED",
+        receivedAt: expect.any(String),
+        isHidden: true,
+      },
+    ]);
   });
 
   test("while one waits, nothing else changes the job", async () => {
@@ -752,6 +765,21 @@ describe("the evening check", () => {
       "2027-01-18",
       "2027-01-20",
     ]);
+  });
+
+  test("counts a job that ended later that evening", async () => {
+    const id = await addStartedJob();
+    await startOn("2027-01-15", id);
+    await checkUntil("2027-01-15");
+    await change(
+      `UPDATE assignments SET ended_at = :time, end_reason = 'Test'
+       WHERE issue_id = :id`,
+      { id, time: at("2027-01-18", 22) },
+    );
+
+    await checkUntil("2027-01-19");
+
+    expect(await missedDays()).toEqual(["2027-01-16", "2027-01-18"]);
   });
 
   test("includes jobs that were started late", async () => {

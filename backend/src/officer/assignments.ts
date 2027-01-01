@@ -329,7 +329,7 @@ function refusePast(deadline: Day): void {
   }
 }
 
-function noWorkingDay(): never {
+export function noWorkingDay(): never {
   throw new HttpError(
     409,
     "The calendar has no working day for this deadline. Ask an Admin to check it.",

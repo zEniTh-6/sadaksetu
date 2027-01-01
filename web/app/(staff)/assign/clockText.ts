@@ -3,7 +3,11 @@ import { messages } from "@/messages";
 
 const { assign } = messages;
 
-export function clockText({ isPaused, isOverdue, remainingDays }: Job): string {
+export function clockText({
+  isPaused,
+  isOverdue,
+  remainingDays,
+}: Pick<Job, "isPaused" | "isOverdue" | "remainingDays">): string {
   const time = isOverdue
     ? assign.overdue(-remainingDays)
     : assign.remaining(remainingDays);

@@ -17,7 +17,7 @@ export function createApp(config: Omit<Config, "port" | "db">): Express {
 
   app.get("/health", getHealth);
   app.use("/auth", authRoutes(config.auth));
-  app.use("/admin", adminRoutes(config.auth));
+  app.use("/admin", adminRoutes(config));
   app.use("/issues", issueRoutes(config));
   app.use("/officer", officerRoutes(config));
   app.use("/contractor", contractorRoutes(config));

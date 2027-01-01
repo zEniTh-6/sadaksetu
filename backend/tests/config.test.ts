@@ -59,6 +59,11 @@ test("reads the settings from the environment", () => {
       weeklyDaysOff: ["SUNDAY"],
     },
     contractor: { progressCheckHour: 20, maxRepairPhotos: 5 },
+    verification: {
+      maxSitePhotos: 5,
+      assignerMayVerify: true,
+      feedbackWindowDays: 14,
+    },
     db: {
       user: "SADAKSETU",
       password: "app-password",
