@@ -278,19 +278,50 @@ export async function decideSubmission(
   );
 }
 
+export interface ApprovedRepair {
+  submissionId: number;
+  repairRound: number;
+  approvedAt: Date;
+}
+
 // The latest repair that was approved after an Officer found it repaired.
 export async function findApprovedRepair(
   connection: Connection,
   issueId: number,
-): Promise<{ repairRound: number } | null> {
-  const [row] = await queryOn<{ REPAIR_ROUND: number }>(
+): Promise<ApprovedRepair | null> {
+  return (await findApprovedRepairs(connection, issueId)).at(-1) ?? null;
+}
+
+export async function findApprovedRepairOf(
+  connection: Connection,
+  issueId: number,
+  repairRound: number,
+): Promise<ApprovedRepair | undefined> {
+  return (await findApprovedRepairs(connection, issueId)).find(
+    (repair) => repair.repairRound === repairRound,
+  );
+}
+
+async function findApprovedRepairs(
+  connection: Connection,
+  issueId: number,
+): Promise<ApprovedRepair[]> {
+  const rows = await queryOn<{
+    ID: number;
+    REPAIR_ROUND: number;
+    DECIDED_AT: Date;
+  }>(
     connection,
-    `SELECT s.repair_round FROM repair_submissions s
+    `SELECT s.id, s.repair_round, s.decided_at FROM repair_submissions s
      JOIN site_inspections v ON v.id = s.decided_visit_id
      WHERE s.issue_id = :issue_id AND s.state = 'APPROVED'
        AND v.finding = 'REPAIRED'
-     ORDER BY s.id DESC FETCH FIRST 1 ROWS ONLY`,
+     ORDER BY s.id`,
     { issue_id: issueId },
   );
-  return row ? { repairRound: row.REPAIR_ROUND } : null;
+  return rows.map((row) => ({
+    submissionId: row.ID,
+    repairRound: row.REPAIR_ROUND,
+    approvedAt: row.DECIDED_AT,
+  }));
 }

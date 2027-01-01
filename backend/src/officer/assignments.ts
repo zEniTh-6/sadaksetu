@@ -117,14 +117,41 @@ export async function reassignIssue(
   });
 }
 
+// The same contractor does a disputed repair again. The Officer who was
+// responsible stays so.
+export async function reopenJob(
+  connection: Connection,
+  admin: User,
+  issue: Issue,
+  previous: Assignment,
+  reason: string,
+  config: DeadlineConfig,
+): Promise<void> {
+  const priority = issue.priority!;
+  const calendar = await loadCalendar(connection, config);
+  await startJob(
+    connection,
+    admin,
+    issue,
+    priority,
+    {
+      contractorId: previous.contractor.id,
+      deadline: defaultDeadline(priority, config, calendar).day,
+      instructions: previous.instructions ?? undefined,
+    },
+    config,
+    { reason, reopenedFor: previous.assignedBy },
+  );
+}
+
 async function startJob(
   connection: Connection,
-  officer: User,
+  actor: User,
   issue: Issue,
   priority: Priority,
   job: NewJob,
   config: DeadlineConfig,
-  previous?: { companyName: string; reason: string },
+  before?: { reason: string; companyName?: string; reopenedFor?: number },
 ): Promise<void> {
   refusePast(job.deadline);
   const contractor = await lockContractor(connection, job.contractorId);
@@ -135,7 +162,7 @@ async function startJob(
   const assignmentId = await insertAssignment(connection, {
     issueId: issue.id,
     contractorId: contractor.id,
-    assignedBy: officer.id,
+    assignedBy: before?.reopenedFor ?? actor.id,
     repairRound: issue.repairRound,
     instructions: job.instructions,
     defaultDeadline: defaultDeadline(priority, config, calendar).day,
@@ -144,23 +171,23 @@ async function startJob(
     assignmentId,
     type: "STARTED",
     deadline: job.deadline,
-    createdBy: officer.id,
+    createdBy: actor.id,
   });
   await insertAuditEntry(connection, {
-    actor: officer,
-    action: previous ? "JOB_REASSIGNED" : "JOB_ASSIGNED",
+    actor,
+    action: before?.companyName ? "JOB_REASSIGNED" : "JOB_ASSIGNED",
     entityType: "ASSIGNMENT",
     entityId: assignmentId,
     issueId: issue.id,
-    oldValue: previous?.companyName,
+    oldValue: before?.companyName,
     newValue: contractor.companyName,
-    reason: previous?.reason,
+    reason: before?.reason,
   });
   await insertNotification(connection, {
     userId: contractor.account.id,
     issueId: issue.id,
-    eventType: "JOB_ASSIGNED",
-    message: job.instructions,
+    eventType: before?.reopenedFor ? "JOB_REOPENED" : "JOB_ASSIGNED",
+    message: before?.reopenedFor ? before.reason : job.instructions,
   });
 }
 

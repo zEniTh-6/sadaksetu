@@ -2,8 +2,12 @@ import { spacing } from "@sadaksetu/tokens";
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import { messageOf } from "../../../api/client";
+import { findRechecks, type RecheckToMake } from "../../../api/rechecks";
 import { findVisits, type VisitToMake } from "../../../api/visits";
 import {
+  AppText,
+  Button,
+  Card,
   EmptyState,
   Header,
   JobRow,
@@ -11,13 +15,19 @@ import {
   Screen,
   SectionTitle,
 } from "../../../components";
+import { formatDateTime } from "../../../lib/dates";
 import { useLoad } from "../../../lib/useLoad";
 import { isToVisit, visitState } from "../../../visits/visit";
 
+async function loadVisits() {
+  const [visits, rechecks] = await Promise.all([findVisits(), findRechecks()]);
+  return { visits, rechecks };
+}
+
 export default function TodaysVisitsScreen() {
-  const { data, error, isLoading, reload } = useLoad(findVisits);
-  const toVisit = data?.filter(isToVisit);
-  const visited = data?.filter((visit) => !isToVisit(visit));
+  const { data, error, isLoading, reload } = useLoad(loadVisits);
+  const toVisit = data?.visits.filter(isToVisit);
+  const visited = data?.visits.filter((visit) => !isToVisit(visit));
   return (
     <Screen
       header={<Header />}
@@ -44,6 +54,15 @@ export default function TodaysVisitsScreen() {
             message="Repairs appear here when a contractor has submitted photos."
           />
         )}
+        {data && data.rechecks.length > 0 && (
+          <SectionTitle
+            title="Disputed repairs"
+            note="A citizen says these are not fixed, longest wait first"
+          />
+        )}
+        {data?.rechecks.map((recheck) => (
+          <RecheckCard key={recheck.reinspectionId} recheck={recheck} />
+        ))}
         {visited && visited.length > 0 && (
           <SectionTitle
             title="Waiting for the Admin"
@@ -86,6 +105,31 @@ function Row({ visit }: { visit: VisitToMake }) {
   );
 }
 
+function RecheckCard({ recheck }: { recheck: RecheckToMake }) {
+  const router = useRouter();
+  return (
+    <Card>
+      <View style={styles.recheck}>
+        <AppText variant="labelStrong" color="textDark">
+          {recheck.reference}
+        </AppText>
+        <AppText numberOfLines={2}>{recheck.description}</AppText>
+        <AppText>{`The Admin asks: ${recheck.reason}`}</AppText>
+        <AppText variant="meta" color="textMuted">
+          {`Waiting since ${formatDateTime(recheck.waitingSince)}`}
+        </AppText>
+        <Button
+          kind="secondary"
+          icon="pinDrop"
+          label={`Open ${recheck.reference}`}
+          onPress={() => router.push(`/rechecks/${recheck.reinspectionId}`)}
+        />
+      </View>
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
   content: { gap: spacing.sm, paddingHorizontal: spacing.md },
+  recheck: { gap: spacing.xs },
 });

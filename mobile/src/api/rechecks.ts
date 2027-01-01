@@ -1,0 +1,67 @@
+import type { IssueStatus } from "@sadaksetu/tokens";
+import { callApi } from "./client";
+import { evidenceForm, type Evidence, type Reopening } from "./jobs";
+import type { Finding, RepairPhoto, Visit } from "./visits";
+
+export interface RecheckToMake {
+  // Of the issue.
+  id: number;
+  reinspectionId: number;
+  reference: string;
+  status: IssueStatus;
+  description: string;
+  latitude: number;
+  longitude: number;
+  photoUrl: string;
+  thumbnailUrl: string;
+  createdAt: string;
+  // Why the Admin asks for it.
+  reason: string;
+  waitingSince: string;
+}
+
+export interface Recheck extends RecheckToMake {
+  state: "OPEN" | "FINISHED" | "CANCELLED";
+  isOwnVerification: boolean;
+  maxSitePhotos: number;
+  repairPhotos: RepairPhoto[];
+  answers: CitizenAnswer[];
+  visits: Visit[];
+}
+
+// Without the name of the citizen.
+export type CitizenAnswer = Reopening["answers"][number];
+
+export async function findRechecks(): Promise<RecheckToMake[]> {
+  const { reinspections } = await callApi<{ reinspections: RecheckToMake[] }>(
+    "/officer/reinspections",
+  );
+  return reinspections;
+}
+
+export async function findRecheck(id: string): Promise<Recheck> {
+  const { reinspection } = await callApi<{ reinspection: Recheck }>(
+    `/officer/reinspections/${id}`,
+  );
+  return reinspection;
+}
+
+export async function sendRecheckPhoto(
+  id: string,
+  evidence: Evidence,
+): Promise<void> {
+  await callApi(`/officer/reinspections/${id}/photos`, {
+    method: "POST",
+    form: evidenceForm(evidence, "photo"),
+  });
+}
+
+export async function saveRecheck(
+  id: number,
+  { finding, notes }: { finding: Finding; notes: string },
+): Promise<void> {
+  await callApi(`/officer/reinspections/${id}/finding`, {
+    method: "POST",
+    json: { finding, notes },
+  });
+}

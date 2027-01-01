@@ -25,5 +25,8 @@ export const findingForm = z.strictObject({
   differenceReason: text,
 });
 
+export const reinspectionForm = findingForm.omit({ differenceReason: true });
+
 export type SitePhotoForm = z.infer<typeof sitePhotoForm>;
 export type FindingForm = z.infer<typeof findingForm>;
+export type ReinspectionForm = z.infer<typeof reinspectionForm>;

@@ -12,6 +12,7 @@ import { HttpError } from "../errors";
 import { idField, parseInput } from "../validation";
 import { calendarRoutes } from "./calendar";
 import { contractorRoutes } from "./contractors";
+import { disputeRoutes } from "./disputeRoutes";
 import { overdueJobRoutes } from "./overdueJobs";
 import { repairRoutes, type RepairSettings } from "./repairRoutes";
 
@@ -36,13 +37,14 @@ const accountChangeBody = z
 type AccountChange = z.infer<typeof accountChangeBody>;
 
 export function adminRoutes(
-  config: RepairSettings & Pick<Config, "auth" | "priority">,
+  config: RepairSettings & Pick<Config, "auth" | "priority" | "locationCheck">,
 ): Router {
   const router = Router();
   router.use(requireAuth(config.auth), requireRole("ADMIN"));
   router.post("/users", createUser);
   router.patch("/users/:id", changeUser);
   router.use("/repairs", repairRoutes(config));
+  router.use("/disputes", disputeRoutes(config));
   router.use("/overdue-jobs", overdueJobRoutes(config));
   router.use("/contractors", contractorRoutes());
   router.use("/calendar", calendarRoutes());

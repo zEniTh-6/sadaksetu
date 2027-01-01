@@ -12,6 +12,7 @@ import {
   findLastSubmission,
   type SubmissionToDecide,
 } from "../db/evidence";
+import { insertFeedbackList } from "../db/feedback";
 import { clearFlag, findOpenRepairMismatch } from "../db/issueFlags";
 import { lockIssue, setFeedbackEnd, type Issue } from "../db/issues";
 import { findSupporters } from "../db/issueSupports";
@@ -111,7 +112,7 @@ export async function approveRepair(
     );
     await completeAssignment(connection, job.id, submission.sentAt, !isOverdue);
     await clearEscalation(connection, job, "The issue was resolved");
-    await notifyCitizens(connection, issue);
+    await askCitizens(connection, issue);
     await notifyResult(connection, repair, "REPAIR_APPROVED");
   });
 }
@@ -233,12 +234,16 @@ async function closeMismatch(
   });
 }
 
-async function notifyCitizens(
+// The list is fixed here. Who supports the issue later is not asked about this
+// repair.
+async function askCitizens(
   connection: Connection,
   issue: Issue,
 ): Promise<void> {
   const supporters = await findSupporters(connection, issue.id);
-  for (const userId of new Set([issue.reporterId, ...supporters])) {
+  const userIds = new Set([issue.reporterId, ...supporters]);
+  await insertFeedbackList(connection, issue.id, issue.repairRound, userIds);
+  for (const userId of userIds) {
     await insertNotification(connection, {
       userId,
       issueId: issue.id,

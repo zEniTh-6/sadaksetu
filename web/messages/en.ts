@@ -92,6 +92,14 @@ export const en = {
     repairApproved: "The repair was approved",
     repairRejected: "The repair was rejected",
     repairUnfinished: "The repair was sent back to be finished",
+    openDispute: "Open the dispute",
+    openReinspections: "See the checks",
+    disputeOpened: "A citizen says the repair is not good",
+    reinspectionDone: "A disputed repair was checked again",
+    officerNeeded: "A reopened job needs a new responsible Officer",
+    reinspectionAsked: "An Admin asked to check a repair again",
+    reinspectionCancelled: "The check of a disputed repair was cancelled",
+    jobReopened: "The issue was reopened",
     reminder: "Reminder of what is late",
     other: "Notification",
     overdue: (total: number) => `${count(total, "job", "jobs")} overdue`,
@@ -99,6 +107,10 @@ export const en = {
       `${count(total, "repair", "repairs")} waiting for a visit`,
     decisions: (total: number) =>
       `${count(total, "repair", "repairs")} waiting for a decision`,
+    disputes: (total: number) =>
+      `${count(total, "dispute", "disputes")} waiting for a decision`,
+    reinspections: (total: number) =>
+      `${count(total, "disputed repair", "disputed repairs")} to check again`,
   },
   overview: {
     title: "Overview",
@@ -416,6 +428,111 @@ export const en = {
       reasonHint: "The Officers will read this.",
       done: "Another visit was asked for. The Officer was notified.",
     },
+  },
+  disputes: {
+    title: "Disputes",
+    titleOf: (reference: string) => `Dispute about ${reference}`,
+    note: "Resolved repairs that a citizen calls not fixed, longest wait first.",
+    show: "Show",
+    open: "Open",
+    decided: "Decided",
+    waiting: (total: number) => `${count(total, "dispute", "disputes")} open`,
+    empty: "No open disputes",
+    emptyNote: "A dispute appears here when a citizen answers “Not fixed”.",
+    noneDecided: "No disputes decided yet",
+    caption: "Open disputes",
+    decidedCaption: "Decided disputes",
+    listFailed: "The disputes could not be loaded",
+    failed: "The dispute could not be loaded",
+    columns: {
+      report: "REPORT",
+      description: "DESCRIPTION",
+      answers: "CITIZENS",
+      waiting: "WAITING",
+      decision: "DECISION",
+    },
+    notFixed: (total: number) => `${total} not fixed`,
+    otherAnswers: (counts: {
+      fixed: number;
+      noResponse: number;
+      notYet: number;
+    }) =>
+      `${counts.fixed} fixed, ${counts.noResponse + counts.notYet} without an answer`,
+    waitingFor: {
+      VISIT: (time: string) => `For an Officer's check since ${time}`,
+      DECISION: (time: string) => `For an Admin since ${time}`,
+    },
+    laterAnswer: "“Not fixed” again after this decision",
+    ownApproval: "You approved this repair yourself",
+    ownApprovalNote:
+      "If you can, let another Admin decide. You can still decide. The audit log records that you opened this dispute.",
+    people: "What the citizens say",
+    answerUntil: (time: string) => `They can answer until ${time}`,
+    reporter: "reporter",
+    supporter: "supporter",
+    notYet: "No answer yet",
+    answers: {
+      YES_FIXED: "Fixed",
+      NOT_FIXED: "Not fixed",
+      NO_RESPONSE: "No response",
+    },
+    reasons: {
+      STILL_THERE: "Pothole still there",
+      BROKE_AGAIN: "Repair broke again",
+      WRONG_PLACE: "Wrong place",
+    },
+    afterDecision: "after the decision",
+    photoOf: (name: string) => `Photo from ${name}`,
+    farAway: "Taken far from the reported place",
+    decide: "Your decision",
+    isDecided: "This dispute is decided",
+    isDecidedNote: "The decision and its reason are below.",
+    visitPending: "An Officer still has to check this",
+    visitPendingNote:
+      "You can dismiss the dispute after the check. Reopening the issue cancels it.",
+    decisions: {
+      SAME_CONTRACTOR: "Reopened for the same contractor",
+      NEW_ASSIGNMENT: "Reopened for a new assignment",
+      DISMISSED: "Dismissed",
+    },
+    whoRepairs: "Who repairs it?",
+    choose: "Choose who repairs it",
+    reopenTo: {
+      SAME_CONTRACTOR: "The same contractor does it again",
+      NEW_ASSIGNMENT: "An Officer assigns it again",
+    },
+    reason: "Reason",
+    reasonHint: "Citizens read this. Do not write any names.",
+    forms: {
+      reopen: {
+        submit: "Reopen the issue",
+        title: "Reopen the issue",
+        note: "The dispute is closed. The reporter, all supporters and the contractor who repairs it read your reason.",
+        done: "The issue is reopened, and the dispute is closed.",
+      },
+      reinspect: {
+        submit: "Ask for a check",
+        title: "Ask an Officer to check again",
+        note: "The issue stays resolved. The finding comes back to you. The Officers and the citizens who answered “Not fixed” read your reason.",
+        done: "The Officers were asked to check the repair again.",
+      },
+      dismiss: {
+        submit: "Dismiss",
+        title: "Dismiss the dispute",
+        note: "The issue stays resolved. The citizens who answered “Not fixed” read your reason.",
+        done: "The dispute is dismissed.",
+      },
+    },
+    opened: (time: string) => `Dispute of ${time}`,
+    decidedBy: (name: string, time: string) => `${name}, ${time}`,
+    inspectionAsked: (time: string) => `Check asked for on ${time}`,
+    inspectionCancelled: (time: string) => `Cancelled on ${time}`,
+  },
+  reinspections: {
+    title: "Disputed repairs to check again",
+    note: "Use the mobile app on site to take photos and save what you find.",
+    reason: "REASON",
+    failed: "The checks of disputed repairs could not be loaded",
   },
   factors: {
     names: {

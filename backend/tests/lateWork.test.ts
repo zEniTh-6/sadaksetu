@@ -305,6 +305,7 @@ describe("with the database", () => {
     expect(failed).toEqual([]);
   }
 
+  const NO_DISPUTES = { disputes: 0, reinspections: 0 };
   const LATE = ["DEADLINE_MISSED", "VISIT_LATE", "DECISION_LATE", "REMINDER"];
   interface Sent {
     eventType: string;
@@ -374,7 +375,7 @@ describe("with the database", () => {
       await checkAt(at("2027-01-18", 9));
       await checkAt(at("2027-01-18", 17));
       expect(await reminders(patil)).toEqual([
-        { overdue: 1, visits: 0, decisions: 0 },
+        { overdue: 1, visits: 0, decisions: 0, ...NO_DISPUTES },
       ]);
       await checkAt(at("2027-01-19"));
       expect(await reminders(boss)).toHaveLength(2);
@@ -448,13 +449,13 @@ describe("with the database", () => {
       await checkAt(at("2027-01-15"));
 
       expect(await reminders(patil)).toEqual([
-        { overdue: 2, visits: 1, decisions: 0 },
+        { overdue: 2, visits: 1, decisions: 0, ...NO_DISPUTES },
       ]);
       expect(await reminders(kale)).toEqual([
-        { overdue: 0, visits: 1, decisions: 0 },
+        { overdue: 0, visits: 1, decisions: 0, ...NO_DISPUTES },
       ]);
       expect(await reminders(boss)).toEqual([
-        { overdue: 2, visits: 0, decisions: 1 },
+        { overdue: 2, visits: 0, decisions: 1, ...NO_DISPUTES },
       ]);
     });
 
@@ -621,7 +622,7 @@ describe("with the database", () => {
       for (const person of [patil, kale]) {
         expect(await alerts(person)).toEqual(["VISIT_LATE", "REMINDER"]);
         expect(await reminders(person)).toEqual([
-          { overdue: 0, visits: 1, decisions: 0 },
+          { overdue: 0, visits: 1, decisions: 0, ...NO_DISPUTES },
         ]);
       }
       expect(await alerts(boss)).toEqual([]);
@@ -651,7 +652,7 @@ describe("with the database", () => {
       for (const person of [boss, chief]) {
         expect(await alerts(person)).toEqual(["DECISION_LATE", "REMINDER"]);
         expect(await reminders(person)).toEqual([
-          { overdue: 0, visits: 0, decisions: 1 },
+          { overdue: 0, visits: 0, decisions: 1, ...NO_DISPUTES },
         ]);
       }
       expect(await alerts(patil)).toEqual([]);

@@ -8,7 +8,8 @@ export type JobType =
   | "FIND_RELATED"
   | "CHECK_PROGRESS"
   | "CHECK_DEADLINES"
-  | "SEND_REMINDERS";
+  | "SEND_REMINDERS"
+  | "CLOSE_FEEDBACK";
 
 export interface Job {
   id: number;

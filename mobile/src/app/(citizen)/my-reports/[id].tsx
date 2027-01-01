@@ -1,11 +1,12 @@
 import { spacing } from "@sadaksetu/tokens";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback } from "react";
 import { StyleSheet, View } from "react-native";
 import { messageOf } from "../../../api/client";
 import { findIssue, type Issue } from "../../../api/issues";
 import {
   AppText,
+  Button,
   Card,
   EmptyState,
   IssueImage,
@@ -56,6 +57,7 @@ export default function ReportScreen() {
 }
 
 function Details({ issue }: { issue: Issue }) {
+  const router = useRouter();
   const { closure, supportCount } = issue;
   return (
     <>
@@ -80,6 +82,13 @@ function Details({ issue }: { issue: Issue }) {
           )}
         </View>
       </Card>
+      {issue.status === "RESOLVED" && (
+        <Button
+          size="large"
+          label="Is it fixed?"
+          onPress={() => router.push(`/feedback/${issue.id}`)}
+        />
+      )}
       {closure && (
         <Message
           kind="info"

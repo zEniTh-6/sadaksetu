@@ -1,5 +1,6 @@
 import { loadConfig, readEnv } from "./config";
 import { closePool, openPool } from "./db/pool";
+import { closeFeedback } from "./jobs/closeFeedback";
 import { lateWorkAlerts } from "./jobs/lateWorkAlerts";
 import { progressChecks, scheduleProgressChecks } from "./jobs/progressCheck";
 import { reportChecks } from "./jobs/reportChecks";
@@ -19,7 +20,7 @@ async function main(): Promise<void> {
   const { jobMaxAttempts } = config.reports;
   const scheduleLateWork = scheduleEvery(
     config.alerts.checkMinutes,
-    ["CHECK_DEADLINES", "SEND_REMINDERS"],
+    ["CHECK_DEADLINES", "SEND_REMINDERS", "CLOSE_FEEDBACK"],
     jobMaxAttempts,
   );
   await runJobs(
@@ -27,6 +28,7 @@ async function main(): Promise<void> {
       ...reportChecks(config.locationCheck),
       ...progressChecks(progressCheckHour, config.deadlines),
       ...lateWorkAlerts(config),
+      ...closeFeedback(),
     },
     async () => {
       const now = new Date();

@@ -30,9 +30,10 @@ export function isWaitTooLong(
 }
 
 // The first alert about each thing is a message of its own. After that, one
-// reminder sums up everything that is late for a person.
+// reminder sums up everything that is late for a person. Null stands for
+// something that only the reminder tells.
 export function isReminderDue(
-  firstAlerts: Date[],
+  firstAlerts: (Date | null)[],
   lastReminder: Date | null,
   now: Date,
   repeatDays: number,
@@ -44,7 +45,9 @@ export function isReminderDue(
   }
   return firstAlerts.some((alertedAt) => {
     const last =
-      lastReminder && lastReminder > alertedAt ? lastReminder : alertedAt;
-    return officeDays(dayInCity(last), today, calendar) >= repeatDays;
+      lastReminder && (!alertedAt || lastReminder > alertedAt)
+        ? lastReminder
+        : alertedAt;
+    return !last || officeDays(dayInCity(last), today, calendar) >= repeatDays;
   });
 }

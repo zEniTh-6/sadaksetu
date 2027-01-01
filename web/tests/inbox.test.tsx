@@ -110,12 +110,18 @@ function notification(changes: Partial<Notification>): Notification {
   };
 }
 
-const reminder = (overdue: number, visits: number, decisions: number) =>
+const reminder = (
+  overdue: number,
+  visits: number,
+  decisions: number,
+  disputes = 0,
+  reinspections = 0,
+) =>
   notification({
     eventType: "REMINDER",
     issueId: null,
     issue: null,
-    lateCounts: { overdue, visits, decisions },
+    lateCounts: { overdue, visits, decisions, disputes, reinspections },
   });
 
 const links = () =>
@@ -193,6 +199,25 @@ test("a reminder for an Admin links to the overview and the repairs", async () =
     ["1 job overdue", "/overview"],
     ["2 repairs waiting for a decision", "/repairs"],
   ]);
+});
+
+test.each([
+  [reminder(0, 0, 0, 2, 0), ["2 disputes waiting for a decision", "/disputes"]],
+  [reminder(0, 0, 0, 0, 1), ["1 disputed repair to check again", "/evidence"]],
+  [
+    notification({ eventType: "DISPUTE_OPENED" }),
+    ["Open the dispute", "/disputes/12"],
+  ],
+  [
+    notification({ eventType: "REINSPECTION_ASKED" }),
+    ["See the checks", "/evidence"],
+  ],
+])("a message about a dispute opens its page (%#)", async (entry, link) => {
+  role = "ADMIN";
+  list = [entry];
+  open();
+  await screen.findByRole("article");
+  expect(links()).toEqual([link]);
 });
 
 test("marks one message as read when it is opened", async () => {

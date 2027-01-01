@@ -94,7 +94,7 @@ describe("the /api pass-through", () => {
     );
   });
 
-  test.each(["/me/notifications", "/admin/overdue-jobs"])(
+  test.each(["/me/notifications", "/admin/overdue-jobs", "/admin/disputes/1"])(
     "sends %s to the backend",
     async (path) => {
       backend.mockResolvedValue(Response.json({}));

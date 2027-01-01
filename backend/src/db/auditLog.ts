@@ -1,4 +1,5 @@
 import oracledb, { type Connection } from "oracledb";
+import { queryOn } from "./pool";
 import type { User } from "./users";
 
 export type AuditAction =
@@ -40,7 +41,12 @@ export type AuditAction =
   | "REPAIR_APPROVED"
   | "REPAIR_REJECTED"
   | "REPAIR_SENT_BACK"
-  | "VISIT_ASKED";
+  | "VISIT_ASKED"
+  | "FEEDBACK_SENT"
+  | "OWN_APPROVAL_DISPUTED"
+  | "DISPUTE_DECIDED"
+  | "REINSPECTION_ASKED"
+  | "REINSPECTION_CANCELLED";
 
 export interface AuditEntry {
   // Left out when the system acts, or when nobody is logged in.
@@ -58,13 +64,33 @@ export interface AuditEntry {
     | "ASSIGNMENT"
     | "PROGRESS_UPDATE"
     | "REPAIR_SUBMISSION"
-    | "SITE_INSPECTION";
+    | "SITE_INSPECTION"
+    | "FEEDBACK_ANSWER"
+    | "DISPUTE"
+    | "REINSPECTION";
   entityId?: number;
   issueId?: number;
   oldValue?: string;
   newValue?: string;
   reason?: string;
   evidenceRefs?: string;
+}
+
+// So that opening the same page again does not fill the log.
+export async function isAudited(
+  connection: Connection,
+  actorId: number,
+  action: AuditAction,
+  entityId: number,
+): Promise<boolean> {
+  const rows = await queryOn(
+    connection,
+    `SELECT id FROM audit_log
+     WHERE actor_id = :actor_id AND action = :action AND entity_id = :entity_id
+     FETCH FIRST 1 ROWS ONLY`,
+    { actor_id: actorId, action, entity_id: entityId },
+  );
+  return rows.length > 0;
 }
 
 // The log is append-only: this module must never get an update or a delete.

@@ -3,6 +3,7 @@ export * from "./BottomNav";
 export * from "./Button";
 export * from "./Card";
 export * from "./Checkbox";
+export * from "./ComparePhotos";
 export * from "./EmptyState";
 export * from "./FlagChip";
 export * from "./Header";

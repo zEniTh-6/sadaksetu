@@ -2,6 +2,7 @@ import type { IssueStatus, Priority } from "@sadaksetu/tokens";
 import { File } from "expo-file-system";
 import type { PhoneLocation, ReportPhoto } from "../report/draft";
 import { callApi } from "./client";
+import type { NotFixedReason } from "./feedback";
 
 export interface EvidencePhoto {
   id: number;
@@ -34,6 +35,17 @@ export interface DeadlineEvent {
   reason: string | null;
 }
 
+// Why SMKC reopened the issue after an earlier repair.
+export interface Reopening {
+  reason: string;
+  // What citizens say, without who said it.
+  answers: {
+    reason: NotFixedReason;
+    sentAt: string;
+    photos: EvidencePhoto[];
+  }[];
+}
+
 export interface Job {
   issueId: number;
   reference: string;
@@ -47,6 +59,7 @@ export interface Job {
   photoUrl: string;
   thumbnailUrl: string;
   instructions: string | null;
+  reopening: Reopening | null;
   startedAt: string | null;
   deadline: string;
   // Working days after today.

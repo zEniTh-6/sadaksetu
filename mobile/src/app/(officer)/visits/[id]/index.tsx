@@ -5,18 +5,15 @@ import { StyleSheet, View } from "react-native";
 import { messageOf } from "../../../../api/client";
 import {
   findRepairs,
+  saveFinding,
   type OpenSubmission,
   type RepairDetails,
-  type RepairFlag,
-  type RepairPhoto,
-  type Visit,
 } from "../../../../api/visits";
 import {
   AppText,
   Button,
   Card,
   EmptyState,
-  FlagChip,
   IssueImage,
   Message,
   PlaceCard,
@@ -29,7 +26,8 @@ import { dueText } from "../../../../jobs/job";
 import { formatDateTime } from "../../../../lib/dates";
 import { useLoad } from "../../../../lib/useLoad";
 import { FindingForm } from "../../../../visits/FindingForm";
-import { decisionText, FINDINGS, openVisit } from "../../../../visits/visit";
+import { Flags, Photos, SiteVisit } from "../../../../visits/SiteVisit";
+import { decisionText, openVisit } from "../../../../visits/visit";
 
 export default function VisitScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -140,7 +138,11 @@ function Repair({
     <>
       <ContractorRepair submission={submission} />
       {submission.visits.map((entry) => (
-        <SiteVisit key={entry.id} visit={entry} />
+        <SiteVisit
+          key={entry.id}
+          visit={entry}
+          placeNote="The Admin has to give a reason to approve the repair."
+        />
       ))}
       {!isWaiting && (
         <Message kind="info" icon="check" title={decisionText(submission)} />
@@ -157,7 +159,7 @@ function Repair({
           )}
           <FindingForm
             key={visit.id}
-            visit={visit}
+            save={(finding) => saveFinding(visit.id, finding)}
             visits={submission.visits}
             onSaved={onChanged}
           />
@@ -228,66 +230,7 @@ function ContractorRepair({ submission }: { submission: OpenSubmission }) {
   );
 }
 
-function SiteVisit({ visit }: { visit: Visit }) {
-  return (
-    <Card>
-      <View style={styles.section}>
-        <SectionTitle
-          title={visit.isOwn ? "Your site photo" : "Site photo"}
-          note={visit.isOwn ? undefined : visit.officer}
-        />
-        <Photos photos={visit.photos} name="Site photo" />
-        <Flags flags={visit.flags} />
-        {visit.finding && (
-          <AppText variant="labelStrong">{FINDINGS[visit.finding]}</AppText>
-        )}
-        {(visit.isFarAway || visit.isLocationMissing) && (
-          <Message
-            kind="info"
-            icon="locationOn"
-            title={
-              visit.isFarAway
-                ? "A photo was taken far from the reported place"
-                : "A photo has no location"
-            }
-            message="The Admin has to give a reason to approve the repair."
-          />
-        )}
-      </View>
-    </Card>
-  );
-}
-
-function Flags({ flags }: { flags: RepairFlag[] }) {
-  return flags.map(({ id, type, reason }) => (
-    <View key={id} style={styles.flag}>
-      <FlagChip flag={type} />
-      <AppText variant="meta">{reason}</AppText>
-    </View>
-  ));
-}
-
-function Photos({ photos, name }: { photos: RepairPhoto[]; name: string }) {
-  return photos.map(({ id, photoUrl, capturedAt, distanceM }, index) => (
-    <View key={id} style={styles.flag}>
-      <IssueImage
-        path={photoUrl}
-        description={photos.length > 1 ? `${name} ${index + 1}` : name}
-        height={220}
-      />
-      <AppText variant="meta" color="textMuted">
-        {`Taken ${formatDateTime(capturedAt)}, ${
-          distanceM === null
-            ? "no location"
-            : `${distanceM} m from the reported place`
-        }`}
-      </AppText>
-    </View>
-  ));
-}
-
 const styles = StyleSheet.create({
   content: { gap: spacing.md, paddingHorizontal: spacing.md },
   section: { gap: spacing.sm },
-  flag: { gap: spacing.xxs },
 });

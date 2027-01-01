@@ -24,24 +24,37 @@ function notification(changes: Partial<Notification> = {}): Notification {
   };
 }
 
-const reminder = (overdue: number, visits: number, decisions = 0) =>
+const reminder = (overdue: number, visits: number, reinspections = 0) =>
   notification({
     eventType: "REMINDER",
     issueId: null,
     issue: null,
-    lateCounts: { overdue, visits, decisions },
+    lateCounts: { overdue, visits, decisions: 0, disputes: 0, reinspections },
   });
 
 describe("what a message opens", () => {
   test("a report, but only for the person who sent it", () => {
-    expect(inboxEntry(notification(), "CITIZEN").path).toBe("/my-reports/12");
+    const eventType = "ISSUE_ACCEPTED";
+    expect(inboxEntry(notification({ eventType }), "CITIZEN").path).toBe(
+      "/my-reports/12",
+    );
+    const issue = { ...notification().issue!, isOwnReport: false };
+    expect(
+      inboxEntry(notification({ eventType, issue }), "CITIZEN").path,
+    ).toBeUndefined();
+  });
 
-    const own = notification().issue!;
-    const supported = notification({ issue: { ...own, isOwnReport: false } });
-    expect(inboxEntry(supported, "CITIZEN")).toEqual({
+  test("the question about a repair, also for people who support it", () => {
+    const issue = { ...notification().issue!, isOwnReport: false };
+    expect(inboxEntry(notification({ issue }), "CITIZEN")).toEqual({
       icon: "checkCircle",
-      title: "A problem you support is resolved",
+      title: "Repair verified. Is it fixed?",
+      path: "/feedback/12",
     });
+    for (const eventType of ["DISPUTE_DISMISSED", "ISSUE_REOPENED"]) {
+      const entry = inboxEntry(notification({ eventType, issue }), "CITIZEN");
+      expect(entry.path).toBe("/feedback/12");
+    }
   });
 
   test("a job, unless the contractor no longer has it", () => {
@@ -69,6 +82,7 @@ describe("what a message opens", () => {
       inboxEntry(notification({ eventType }), "OFFICER").path;
     expect(pathOf("VISIT_LATE")).toBe("/visits/12");
     expect(pathOf("DEADLINE_MISSED")).toBeUndefined();
+    expect(pathOf("REINSPECTION_ASKED")).toBe("/todays-visits");
   });
 
   test("a message of an unknown type still shows", () => {
@@ -87,6 +101,10 @@ test("a reminder sums up what is late", () => {
     icon: "schedule",
     title: "Reminder: 1 job overdue",
     path: undefined,
+  });
+  expect(inboxEntry(reminder(0, 0, 1), "OFFICER")).toMatchObject({
+    title: "Reminder: 1 disputed repair to check again",
+    path: "/todays-visits",
   });
 });
 

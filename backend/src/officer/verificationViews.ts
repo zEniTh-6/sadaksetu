@@ -14,7 +14,6 @@ import { findOpenFlags, type OpenFlag } from "../db/issueFlags";
 import {
   findEvidencePhotos,
   findReportPhotoDetails,
-  type EvidencePhoto,
   type PhotoDetails,
 } from "../db/issuePhotos";
 import { findIssuesWithWaitingRepair, type Issue } from "../db/issues";
@@ -161,7 +160,8 @@ export function repairsView(issue: Issue, viewer: User, settings: Settings) {
       ...issueSummary(issue),
       priority: issue.priority!,
       priorityName: settings.priority.names[issue.priority!],
-      ...readClock(job.events, new Date(), issue.priority!, calendar),
+      // A reopened issue has a newer job than its last repair.
+      ...readClock(jobs.at(-1)!.events, new Date(), issue.priority!, calendar),
       reportPhoto: reportPhoto && {
         ...reportPhoto,
         photoUrl: `/issues/${issue.id}/photo`,
@@ -231,7 +231,10 @@ function submissionView(
   };
 }
 
-function visitView(visit: RepairVisit, officerId: number | undefined) {
+export function visitView(
+  visit: Omit<RepairVisit, "submissionId">,
+  officerId: number | undefined,
+) {
   return {
     id: visit.id,
     officer: visit.officerName,
@@ -248,7 +251,7 @@ function visitView(visit: RepairVisit, officerId: number | undefined) {
   };
 }
 
-function photoView(issue: Issue, base: string | undefined) {
+export function photoView(issue: Issue, base?: string) {
   return ({
     id,
     capturedAt,
@@ -257,7 +260,7 @@ function photoView(issue: Issue, base: string | undefined) {
     latitude,
     longitude,
     accuracyM,
-  }: EvidencePhoto) => ({
+  }: PhotoDetails & { id: number }) => ({
     id,
     capturedAt,
     deviceTime,
