@@ -7,9 +7,12 @@ export function clockText({
   isPaused,
   isOverdue,
   remainingDays,
-}: Pick<Job, "isPaused" | "isOverdue" | "remainingDays">): string {
+  isStartedLate = false,
+}: Pick<Job, "isPaused" | "isOverdue" | "remainingDays"> & {
+  isStartedLate?: boolean;
+}): string {
   const time = isOverdue
-    ? assign.overdue(-remainingDays)
+    ? `${isStartedLate ? `${assign.startedLate}. ` : ""}${assign.overdue(-remainingDays)}`
     : assign.remaining(remainingDays);
   return isPaused ? `${assign.paused}, ${time}` : time;
 }

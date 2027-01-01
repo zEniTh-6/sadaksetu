@@ -41,11 +41,11 @@
   padding-left: var(--space-md);
 }
 
-.table tbody tr {
+.table tbody .selectable {
   cursor: pointer;
 }
 
-.table tbody tr:hover {
+.table tbody .selectable:hover {
   background: var(--color-surface-soft);
 }
 

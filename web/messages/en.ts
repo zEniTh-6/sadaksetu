@@ -61,10 +61,58 @@ export const en = {
     idleNote: (minutes: number) =>
       `There was no activity for ${count(minutes, "minute", "minutes")}.`,
   },
+  inbox: {
+    title: "Notifications",
+    note: "What happened with the reports and repairs you look after.",
+    bell: (unread: number) =>
+      unread === 0 ? "Notifications" : `Notifications, ${unread} unread`,
+    unread: (total: number) =>
+      total === 0 ? "Nothing unread" : `${total} unread`,
+    markAllRead: "Mark all read",
+    show: "Show",
+    all: "All",
+    onlyUnread: "Unread",
+    new: "New",
+    listFailed: "The notifications could not be loaded",
+    empty: "No notifications yet",
+    caughtUp: "All caught up",
+    emptyNote: "You will see it here when something changes.",
+    openJob: "Open the job",
+    openRepair: "Open the repair",
+    openOverdue: "Overdue jobs",
+    workStarted: "Work has started",
+    missedProgress: "No progress photo",
+    deadlineMissed: "Deadline missed",
+    repairSubmitted: "A repair is ready for a visit",
+    visitAsked: "An Admin asked for another visit",
+    visitLate: "A repair is still waiting for a visit",
+    findingReady: "Finding ready, waiting for a decision",
+    decisionLate: "A repair is still waiting for a decision",
+    repairApproved: "The repair was approved",
+    repairRejected: "The repair was rejected",
+    repairUnfinished: "The repair was sent back to be finished",
+    reminder: "Reminder of what is late",
+    other: "Notification",
+    overdue: (total: number) => `${count(total, "job", "jobs")} overdue`,
+    visits: (total: number) =>
+      `${count(total, "repair", "repairs")} waiting for a visit`,
+    decisions: (total: number) =>
+      `${count(total, "repair", "repairs")} waiting for a decision`,
+  },
   overview: {
     title: "Overview",
-    empty: "Nothing here yet",
-    emptyNote: "Escalations, disputes and accounts will appear on this page.",
+    note: "Jobs that are past their deadline, earliest deadline first.",
+    overdue: (total: number) => `${count(total, "job", "jobs")} escalated`,
+    caption: "Jobs past their deadline",
+    empty: "No overdue jobs",
+    emptyNote: "A job appears here when its deadline has passed.",
+    listFailed: "The overdue jobs could not be loaded",
+    contractor: "CONTRACTOR",
+    officer: "RESPONSIBLE OFFICER",
+    work: "WORK",
+    started: (day: string) => `Started ${day}`,
+    notStarted: "Not started",
+    needsOfficer: "No longer active. Needs a new responsible Officer.",
   },
   queue: {
     title: "Review queue",
@@ -196,6 +244,7 @@ export const en = {
       days === 0
         ? "Overdue"
         : `Overdue by ${count(days, "working day", "working days")}`,
+    startedLate: "Started late, still overdue",
     newDefault: (day: string) =>
       `Default deadline for the new priority: ${day}`,
     newDefaultNote: "The priority changed. The deadline did not.",

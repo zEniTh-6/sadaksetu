@@ -7,6 +7,8 @@ import { Icon } from "./Icon";
 import { Illustration } from "./Illustration";
 import styles from "./Screen.module.css";
 
+const MOST_SHOWN = 99;
+
 export interface NavItem {
   label: string;
   href: string;
@@ -21,6 +23,8 @@ interface Props {
   currentHref: string;
   back?: { label: string; href: string };
   account?: { name: string; role: string; onSignOut: () => void };
+  // The bell, with the number of unread messages.
+  inbox?: { href: string; unread: number };
   // Beside the title.
   actions?: ReactNode;
   children: ReactNode;
@@ -33,6 +37,7 @@ export function Screen({
   currentHref,
   back,
   account,
+  inbox,
   actions,
   children,
 }: Props) {
@@ -94,7 +99,26 @@ export function Screen({
             <h1 className={styles.title}>{title}</h1>
             {note && <p className={styles.note}>{note}</p>}
           </div>
-          {actions}
+          <div className={styles.side}>
+            {actions}
+            {inbox && (
+              <Link
+                href={inbox.href}
+                className={styles.bell}
+                aria-label={messages.inbox.bell(inbox.unread)}
+                aria-current={inbox.href === currentHref ? "page" : undefined}
+              >
+                <Icon name="notifications" size={20} />
+                {inbox.unread > 0 && (
+                  <span className={styles.unread}>
+                    {inbox.unread > MOST_SHOWN
+                      ? `${MOST_SHOWN}+`
+                      : inbox.unread}
+                  </span>
+                )}
+              </Link>
+            )}
+          </div>
         </header>
         {children}
       </main>
