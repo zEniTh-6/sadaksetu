@@ -7,6 +7,8 @@ export interface LateCounts {
   overdue: number;
   visits: number;
   decisions: number;
+  disputes: number;
+  reinspections: number;
 }
 
 export interface Notification {
@@ -65,7 +67,7 @@ interface Entry {
   links: { label: string; href: string }[];
 }
 
-type Page = "job" | "repair";
+type Page = "job" | "repair" | "dispute" | "reinspection";
 type Issue = NonNullable<Notification["issue"]>;
 
 const { inbox } = messages;
@@ -114,6 +116,28 @@ const EVENTS: Record<string, { icon: IconName; title: string; page: Page }> = {
     title: inbox.repairUnfinished,
     page: "repair",
   },
+  DISPUTE_OPENED: { icon: "flag", title: inbox.disputeOpened, page: "dispute" },
+  REINSPECTION_DONE: {
+    icon: "gavel",
+    title: inbox.reinspectionDone,
+    page: "dispute",
+  },
+  OFFICER_NEEDED: {
+    icon: "error",
+    title: inbox.officerNeeded,
+    page: "dispute",
+  },
+  REINSPECTION_ASKED: {
+    icon: "pinDrop",
+    title: inbox.reinspectionAsked,
+    page: "reinspection",
+  },
+  REINSPECTION_CANCELLED: {
+    icon: "pinDrop",
+    title: inbox.reinspectionCancelled,
+    page: "job",
+  },
+  JOB_REOPENED: { icon: "assignment", title: inbox.jobReopened, page: "job" },
 };
 
 export function describe(
@@ -142,6 +166,12 @@ function pageLink(
   { status, closureType }: Issue,
   isAdmin: boolean,
 ) {
+  if (page === "dispute") {
+    return { label: inbox.openDispute, href: `/disputes/${issueId}` };
+  }
+  if (page === "reinspection") {
+    return { label: inbox.openReinspections, href: "/evidence" };
+  }
   if (page === "repair") {
     const list = isAdmin ? "/repairs" : "/evidence";
     return { label: inbox.openRepair, href: `${list}/${issueId}` };
@@ -156,7 +186,7 @@ function pageLink(
 }
 
 function reminderLinks(
-  { overdue, visits, decisions }: LateCounts,
+  { overdue, visits, decisions, disputes, reinspections }: LateCounts,
   isAdmin: boolean,
 ) {
   return [
@@ -167,6 +197,12 @@ function reminderLinks(
     },
     { count: visits, label: inbox.visits(visits), href: "/evidence" },
     { count: decisions, label: inbox.decisions(decisions), href: "/repairs" },
+    { count: disputes, label: inbox.disputes(disputes), href: "/disputes" },
+    {
+      count: reinspections,
+      label: inbox.reinspections(reinspections),
+      href: "/evidence",
+    },
   ]
     .filter(({ count }) => count > 0)
     .map(({ label, href }) => ({ label, href }));

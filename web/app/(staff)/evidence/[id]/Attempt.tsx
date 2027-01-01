@@ -149,7 +149,7 @@ function Facts({ submission }: { submission: OpenSubmission }) {
   );
 }
 
-function VisitFacts({ visit }: { visit: Visit }) {
+export function VisitFacts({ visit }: { visit: Visit }) {
   const { finding, flags } = visit;
   return (
     <Detail

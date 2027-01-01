@@ -9,7 +9,7 @@ import {
 // Not /auth, because its answers hold the refresh token.
 const FORWARDED_PATHS = ["issues", "officer", "me"];
 // The other /admin addresses stay closed until a page needs them.
-const FORWARDED_ADMIN_PATHS = ["repairs", "overdue-jobs"];
+const FORWARDED_ADMIN_PATHS = ["repairs", "overdue-jobs", "disputes"];
 const RETURNED_HEADERS = ["content-type", "cache-control", "retry-after"];
 
 async function forward(

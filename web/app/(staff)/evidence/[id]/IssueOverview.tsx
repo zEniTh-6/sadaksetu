@@ -45,7 +45,7 @@ export function IssueOverview({ issue, role }: Props) {
             </Detail>
             <Detail label={assign.deadline}>
               <p className={styles.strong}>{formatDay(issue.deadline)}</p>
-              {issue.status !== "RESOLVED" && <p>{clockText(issue)}</p>}
+              {issue.status === "IN_PROGRESS" && <p>{clockText(issue)}</p>}
             </Detail>
             {issue.waiting && (
               <Detail label={evidence.waitingLabel}>
