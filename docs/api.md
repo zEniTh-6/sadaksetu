@@ -69,13 +69,25 @@ Body: `refreshToken`. Returns a new `accessToken` and `user`. The refresh token 
 
 Body: `refreshToken`. Always returns 204. Ends the login on this device only. The app must also delete its access token, which would otherwise work until it expires.
 
+### GET /admin/users
+
+Admin only. Returns `staff`: Officers and Admins with `id`, `role`, `fullName`, `phone`, `isActive` and `openJobs`.
+
 ### POST /admin/users
 
 Admin only. Body: `role` (`OFFICER` or `ADMIN`), `fullName`, `phone` and `password`. Contractors have their own endpoint below. Returns 201 with `user`, or 409 if the number is already registered.
 
 ### PATCH /admin/users/:id
 
-Admin only. Body: `isActive`, `role` (`OFFICER` or `ADMIN`), or both. Returns `user`. Returns 409 for the admin's own account, when changing the role of a citizen or contractor, or when disabling a contractor here.
+Admin only. Body: `isActive`, `role` (`OFFICER` or `ADMIN`), or both. Returns `user`. Returns 409 for the admin's own account, when changing the role of a citizen or contractor, when disabling a contractor here, or when no active Admin would remain. Disabling ends all sessions at once.
+
+### POST /admin/users/:id/reset-password
+
+Admin only. Returns `temporaryPassword` once and ends all sessions of the person at once. Returns 409 for the own account. The other Admins are notified if the person is an Admin.
+
+### POST /admin/users/:id/hand-over
+
+Admin only. Body: `officerId` and `reason`. Gives all open jobs of the person to another active Officer. Returns `jobs`, the number of them, or 409 if there are none.
 
 ### /admin/contractors
 
@@ -84,6 +96,9 @@ Admin only. A contractor is a company with one account.
 - `GET` returns `contractors`, each with `id`, `companyName`, `contactPhone`, `isActive`, `openJobs` and `account` (`id`, `fullName`, `phone`).
 - `POST` creates the company and its account. Body: `companyName`, `fullName`, `phone`, `password` and optional `contactPhone`. Returns 201 with `contractor`, or 409 if the number is already registered.
 - `PATCH /admin/contractors/:id` changes `companyName`, `contactPhone` or `isActive`. Setting `isActive` to `false` also ends the login. Returns 409 while the company has open jobs.
+- `POST /admin/contractors/:id/reset-password` returns `temporaryPassword` once and ends all sessions at once.
+- `GET /admin/contractors/:id/sessions` returns `sessions`, each with `id`, `startedAt`, `lastUsedAt` and `endsAt`.
+- `POST /admin/contractors/:id/sessions/end-all` ends all at once. `/sessions/:sessionId/end` ends one, whose access token can still work for up to 15 minutes. Both return the remaining `sessions`.
 
 ### /admin/calendar
 
@@ -93,7 +108,7 @@ Admin only. The days without road work.
 - `POST`, and `PUT /admin/calendar/:id`, take the same fields without `id`. `type` is `HOLIDAY` or `RESTRICTED`, days look like `2027-01-26`, and `appliesToHigh` is only for `RESTRICTED`.
 - `DELETE /admin/calendar/:id` returns 204.
 
-Deadlines that are already set do not move.
+Deadlines that are already set do not move. A paused one uses the changed calendar when it is resumed.
 
 ## Issues
 
@@ -385,10 +400,6 @@ Returns `reinspection`: the same fields with `state` (`OPEN`, `FINISHED`, `CANCE
 
 As for the visit of a submitted repair, but the finding takes only `finding` and `notes`. The first finding ends the check. Both return 409 when it is finished or was cancelled, and a finding also without a site photo.
 
-### GET /admin/overdue-jobs
-
-Returns `jobs`: the open jobs with the flag `ESCALATED`, earliest deadline first. Each has the fields of `GET /issues/mine`, `priorityName`, `contractor` (the company), `officer` who assigned it (`fullName`, `isActive`), the deadline clock, `startedAt`, `isStartedLate` and `escalatedAt`.
-
 ### GET /admin/repairs
 
 Admin only, as all endpoints below. Returns `repairs`: those that wait for a decision, in the same order and with the same fields as `GET /officer/visits`, but with `finding` instead of `ownVisit`.
@@ -433,6 +444,53 @@ Returns the same `issue` as `GET /admin/repairs/:issueId`, with the last `disput
 | `decision`            | for `/reopen` | `SAME_CONTRACTOR` or `NEW_ASSIGNMENT`                           |
 
 Returns 409 if there is a newer answer or finding, if the dispute is already decided, if the contractor is no longer active, or if a check is pending, except for `/reopen`, which cancels it.
+
+## Supervision
+
+Admin only. The lists are read-only.
+
+### GET /admin/overview
+
+Returns counts. Their meaning is in `backend-plan.md` under Supervision.
+
+- `statuses`: `REPORTED`, `ACKNOWLEDGED`, `IN_PROGRESS`, `RESOLVED` and `CLOSED`.
+- `queues`: `REPORTED`, `TO_PRIORITISE`, `TO_ASSIGN`, `WAITING_VISIT` and `WAITING_RECHECK`, each with `count` and `oldest`, the time since which the oldest one waits. `decisions` and `disputes` look the same.
+- `jobs`: `OPEN`, `NOT_STARTED`, `OVERDUE`, `OVERDUE_PAUSED`, `SUBMITTED` and `NO_OFFICER`. `officers` and `contractors` have the same `jobs` for each of them.
+
+### GET /admin/issues
+
+Query: `list` (a name from `statuses` or `queues`), `page` and `pageSize`. Returns `issues` with the fields of `GET /issues/mine`, `priorityName` and `since`, and `total`, `page` and `pageSize`.
+
+### GET /admin/jobs
+
+Query: `list` (a name from `jobs`, `OPEN` if empty), `officer` and `contractor` (ids). Returns `jobs`, earliest deadline first, each with the fields of `GET /issues/mine`, `jobId`, `priorityName`, `contractor`, the responsible `officer` (`id`, `fullName`, `isActive`), the deadline clock, `startedAt`, `isStartedLate` and `escalatedAt`.
+
+### GET /admin/escalations
+
+Returns `overdue` and `paused`, with the fields of `GET /admin/jobs`.
+
+### GET /admin/escalations/:issueId
+
+Returns `issue`: the same fields and `assignedBy`, `assignedAt`, `instructions`, `isOpen`, `clockEvents` and `history` (audit entries, newest first). `change` is `null` unless `ADMIN_MAY_CHANGE_JOBS` is on. It has `today`, `defaultDeadline` and `contractors`.
+
+### POST /admin/escalations/:issueId/...
+
+Each body has a `reason` and `seen`, what the page showed: `jobId`, `officerId`, `deadline` and `isPaused`. Returns the new `issue`. Returns 409 if the job changed or is not past its deadline.
+
+| Address           | Also in the body                                    | Effect                                                        |
+| ----------------- | --------------------------------------------------- | ------------------------------------------------------------- |
+| `/request-action` |                                                     | Notifies the responsible Officer. 409 if they are not active. |
+| `/interventions`  |                                                     | An audit entry only                                           |
+| `/deadline`       | `deadline`, a later day                             | 403 unless `ADMIN_MAY_CHANGE_JOBS` is on, 409 during a pause  |
+| `/reassign`       | `contractorId`, `deadline`, optional `instructions` | 403 unless `ADMIN_MAY_CHANGE_JOBS` is on                      |
+
+### GET /admin/audit-log
+
+Query, all optional: `from` and `to` (days in India, both included), `person` (account id of staff or a contractor), `citizen` (number), `role`, `action`, `issue` (id), `page` and `pageSize`. Returns `entries`, newest first, and `total`. The name of a citizen is always `null`. Nothing can change or delete an entry.
+
+### POST /admin/audit-log/export
+
+Body: the same filters. Returns a CSV file. Returns 409 for more than 10,000 entries.
 
 ## Contractor jobs
 
@@ -498,6 +556,7 @@ Query: `show` (`all` or `unread`, `all` if empty), `page` and `pageSize`. Return
   "message": "The photo is not clear enough: Too dark",
   "isRead": false,
   "lateCounts": null,
+  "jobCount": null,
   "createdAt": "2027-01-04T04:45:10.000Z",
   "issue": {
     "reference": "SMKC-000001",
@@ -514,6 +573,8 @@ Query: `show` (`all` or `unread`, `all` if empty), `page` and `pageSize`. Return
 `isOwnOpenJob` tells whether the contractor has this job now. Ended jobs cannot be opened.
 
 A `REMINDER` sums up what is late for an Officer or an Admin. It has `lateCounts` with `overdue`, `visits`, `decisions`, `disputes` and `reinspections`, and `issueId` and `issue` are `null`.
+
+Officers also get `ACTION_REQUESTED`, `ADMIN_MOVED_DEADLINE`, `ADMIN_REASSIGNED` and `JOBS_HANDED_OVER`, which has the number of jobs in `jobCount` and no issue. `ADMIN_PASSWORD_RESET` goes to the Admins.
 
 ### GET /me/notifications/unread-count
 
