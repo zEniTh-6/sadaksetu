@@ -1,0 +1,118 @@
+import type { FlagType, IssueStatus, Priority } from "@sadaksetu/tokens";
+import { callApi } from "./client";
+import { evidenceForm, type Evidence } from "./jobs";
+
+export type Finding = "REPAIRED" | "PARTLY_REPAIRED" | "NOT_REPAIRED";
+
+interface RepairIssue {
+  id: number;
+  reference: string;
+  status: IssueStatus;
+  description: string;
+  latitude: number;
+  longitude: number;
+  photoUrl: string;
+  thumbnailUrl: string;
+  createdAt: string;
+  priority: Priority;
+  priorityName: string;
+  deadline: string;
+  remainingDays: number;
+  isPaused: boolean;
+  isOverdue: boolean;
+}
+
+export interface VisitToMake extends RepairIssue {
+  submissionId: number;
+  submittedAt: string;
+  ownVisit: "NONE" | "STARTED" | "FINISHED";
+}
+
+export interface RepairPhoto {
+  id: number;
+  capturedAt: string;
+  photoUrl: string;
+  thumbnailUrl: string;
+  distanceM: number | null;
+}
+
+export interface Visit {
+  id: number;
+  officer: string;
+  isOwn: boolean;
+  finding: Finding | null;
+  lengthM: number | null;
+  widthM: number | null;
+  isFarAway: boolean;
+  isLocationMissing: boolean;
+  finishedAt: string | null;
+  photos: RepairPhoto[];
+}
+
+interface SubmissionBase {
+  id: number;
+  state: "SUBMITTED" | "APPROVED" | "REJECTED";
+  receivedAt: string;
+}
+
+// What the contractor sent stays hidden until the Officer has a site photo.
+export interface HiddenSubmission extends SubmissionBase {
+  isHidden: true;
+}
+
+export interface OpenSubmission extends SubmissionBase {
+  isHidden: false;
+  contractor: string;
+  note: string | null;
+  flags: { id: number; type: FlagType; reason: string }[];
+  photos: RepairPhoto[];
+  visits: Visit[];
+}
+
+export interface RepairDetails extends RepairIssue {
+  mayVerify: boolean;
+  maxSitePhotos: number;
+  submissions: (HiddenSubmission | OpenSubmission)[];
+}
+
+export interface NewFinding {
+  finding: Finding;
+  lengthM?: number;
+  widthM?: number;
+  notes: string;
+  differenceReason: string;
+}
+
+export async function findVisits(): Promise<VisitToMake[]> {
+  const { visits } = await callApi<{ visits: VisitToMake[] }>(
+    "/officer/visits",
+  );
+  return visits;
+}
+
+export async function findRepairs(issueId: string): Promise<RepairDetails> {
+  const { issue } = await callApi<{ issue: RepairDetails }>(
+    `/officer/issues/${issueId}/repairs`,
+  );
+  return issue;
+}
+
+export async function sendSitePhoto(
+  submissionId: string,
+  evidence: Evidence,
+): Promise<void> {
+  await callApi(`/officer/submissions/${submissionId}/photos`, {
+    method: "POST",
+    form: evidenceForm(evidence, "photo"),
+  });
+}
+
+export async function saveFinding(
+  visitId: number,
+  finding: NewFinding,
+): Promise<void> {
+  await callApi(`/officer/visits/${visitId}/finding`, {
+    method: "POST",
+    json: finding,
+  });
+}

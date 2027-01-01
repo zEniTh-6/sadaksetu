@@ -10,8 +10,8 @@ import {
   Card,
   EmptyState,
   IssueImage,
-  MapPicker,
   Message,
+  PlaceCard,
   PriorityPill,
   Screen,
   ScreenHeader,
@@ -26,7 +26,6 @@ import {
   stageOf,
   workSteps,
 } from "../../../../jobs/job";
-import { openDirections } from "../../../../jobs/openDirections";
 import { formatDate, formatDateTime } from "../../../../lib/dates";
 import { useLoad } from "../../../../lib/useLoad";
 
@@ -53,7 +52,7 @@ export default function JobScreen() {
             <Deadline job={job} />
             <Actions job={job} onChanged={reload} />
             <Report job={job} />
-            <Place job={job} />
+            <PlaceCard latitude={job.latitude} longitude={job.longitude} />
             {job.startedAt && (
               <Card>
                 <View style={styles.section}>
@@ -233,36 +232,6 @@ function Report({ job }: { job: Job }) {
             <AppText>{job.instructions}</AppText>
           </>
         )}
-      </View>
-    </Card>
-  );
-}
-
-function Place({ job }: { job: Job }) {
-  const [hasFailed, setFailed] = useState(false);
-  const { latitude, longitude } = job;
-  // The map moves only when the place changes, not on every render.
-  const [pin] = useState({ latitude, longitude });
-  return (
-    <Card>
-      <View style={styles.section}>
-        <SectionTitle
-          title="Place"
-          note={`${latitude.toFixed(5)}, ${longitude.toFixed(5)}`}
-        />
-        <MapPicker pin={pin} />
-        {hasFailed && (
-          <Message
-            title="No map app was found"
-            message="Use the numbers above to find the place."
-          />
-        )}
-        <Button
-          kind="secondary"
-          icon="nearMe"
-          label="Directions"
-          onPress={() => openDirections(pin).catch(() => setFailed(true))}
-        />
       </View>
     </Card>
   );

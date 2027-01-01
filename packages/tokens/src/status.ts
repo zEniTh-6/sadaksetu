@@ -86,7 +86,8 @@ export type FlagType =
   | "AI_UNCERTAIN"
   | "VALIDATION_PENDING"
   | "OUTSIDE_BOUNDARY"
-  | "MISSED_PROGRESS";
+  | "MISSED_PROGRESS"
+  | "REPAIR_MISMATCH";
 
 export type FlagTone = "attention" | "waiting";
 
@@ -122,4 +123,5 @@ export const flags: Record<FlagType, { label: string; tone: FlagTone }> = {
   VALIDATION_PENDING: { label: "Check pending", tone: "waiting" },
   OUTSIDE_BOUNDARY: { label: "Outside city", tone: "attention" },
   MISSED_PROGRESS: { label: "Daily photo missed", tone: "attention" },
+  REPAIR_MISMATCH: { label: "Repair not found", tone: "attention" },
 };

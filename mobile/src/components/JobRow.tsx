@@ -1,7 +1,7 @@
 import { spacing } from "@sadaksetu/tokens";
 import { Pressable, StyleSheet, View } from "react-native";
 import type { Job } from "../api/jobs";
-import { dueText, lastRejection, stageOf } from "../jobs/job";
+import { dueText } from "../jobs/job";
 import { formatDate } from "../lib/dates";
 import { AppText } from "./AppText";
 import { Card } from "./Card";
@@ -9,18 +9,25 @@ import { Icon } from "./Icon";
 import { IssueImage } from "./IssueImage";
 import { PriorityPill } from "./PriorityPill";
 
-const STAGES = {
-  toStart: "Work not started",
-  inProgress: "Work in progress",
-  waiting: "SMKC is checking the repair",
-};
-
 interface Props {
-  job: Job;
+  job: Pick<
+    Job,
+    | "reference"
+    | "description"
+    | "thumbnailUrl"
+    | "priority"
+    | "priorityName"
+    | "deadline"
+    | "remainingDays"
+    | "isPaused"
+    | "isOverdue"
+  >;
+  state: string;
+  needsAttention?: boolean;
   onPress: () => void;
 }
 
-export function JobRow({ job, onPress }: Props) {
+export function JobRow({ job, state, needsAttention = false, onPress }: Props) {
   const due = dueText(job);
   return (
     <Pressable
@@ -51,15 +58,12 @@ export function JobRow({ job, onPress }: Props) {
               {job.reference}
             </AppText>
             <AppText numberOfLines={2}>{job.description}</AppText>
-            {lastRejection(job) ? (
-              <AppText variant="meta" color="danger">
-                Repair not accepted, send new photos
-              </AppText>
-            ) : (
-              <AppText variant="meta" color="textMuted">
-                {STAGES[stageOf(job)]}
-              </AppText>
-            )}
+            <AppText
+              variant="meta"
+              color={needsAttention ? "danger" : "textMuted"}
+            >
+              {state}
+            </AppText>
           </View>
           <Icon name="chevronRight" size={20} color="textGreen" />
         </View>

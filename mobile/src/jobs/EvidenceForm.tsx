@@ -26,7 +26,8 @@ interface Props {
   maxPhotos: number;
   overlay?: ReactNode;
   cameraAction?: ReactNode;
-  noteLabel: string;
+  // Without it, there is no field for a note.
+  noteLabel?: string;
   sendLabel: string;
   sendNote: string;
   send: (evidence: Evidence) => Promise<void>;
@@ -129,15 +130,17 @@ export function EvidenceForm({
             onPress={() => setCameraOpen(true)}
           />
         )}
-        <TextField
-          label={noteLabel}
-          multiline
-          value={note}
-          onChangeText={setNote}
-          maxLength={MAX_NOTE}
-          editable={!isSending}
-          hint={`${note.length} of ${MAX_NOTE} characters`}
-        />
+        {noteLabel && (
+          <TextField
+            label={noteLabel}
+            multiline
+            value={note}
+            onChangeText={setNote}
+            maxLength={MAX_NOTE}
+            editable={!isSending}
+            hint={`${note.length} of ${MAX_NOTE} characters`}
+          />
+        )}
         <AppText variant="meta" color="textMuted">
           {sendNote}
         </AppText>

@@ -103,11 +103,13 @@ export async function sendRepair(
   });
 }
 
-function evidenceForm(evidence: Evidence, photoField: string): FormData {
+export function evidenceForm(evidence: Evidence, photoField: string): FormData {
   const { phoneLocation } = evidence;
   const form = new FormData();
   form.append("client_request_id", evidence.clientRequestId);
-  form.append("note", evidence.note.trim());
+  if (evidence.note.trim()) {
+    form.append("note", evidence.note.trim());
+  }
   form.append("device_time", new Date().toISOString());
   if (phoneLocation.state === "found") {
     form.append("device_lat", String(phoneLocation.latitude));
