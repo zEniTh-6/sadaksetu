@@ -5,6 +5,8 @@ export interface LateCounts {
   overdue: number;
   visits: number;
   decisions: number;
+  disputes: number;
+  reinspections: number;
 }
 
 export interface Notification {

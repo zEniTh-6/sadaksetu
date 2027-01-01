@@ -24,6 +24,7 @@ import {
   StatusPill,
   Timeline,
 } from "../../../../components";
+import { CitizenAnswers } from "../../../../feedback/CitizenAnswers";
 import {
   deadlineReason,
   dueText,
@@ -55,6 +56,13 @@ export default function JobScreen() {
         {job && (
           <>
             <Deadline job={job} />
+            {job.reopening && (
+              <CitizenAnswers
+                title="The repair has to be done again"
+                reason={job.reopening.reason}
+                answers={job.reopening.answers}
+              />
+            )}
             <Actions job={job} onChanged={reload} />
             <Report job={job} />
             <PlaceCard latitude={job.latitude} longitude={job.longitude} />

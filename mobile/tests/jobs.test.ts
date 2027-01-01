@@ -23,6 +23,7 @@ const job: Job = {
   photoUrl: "/contractor/jobs/12/photo",
   thumbnailUrl: "/contractor/jobs/12/thumbnail",
   instructions: null,
+  reopening: null,
   startedAt: "2027-01-19T04:00:00.000Z",
   deadline: "2027-01-26",
   remainingDays: 3,

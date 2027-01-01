@@ -11,13 +11,14 @@ interface Entry {
     | `/my-reports/${number}`
     | `/jobs/${number}`
     | `/visits/${number}`
+    | `/feedback/${number}`
     | "/todays-visits";
 }
 
 interface Event {
   icon: IconName;
   title: string;
-  opens?: "report" | "job" | "visit";
+  opens?: "report" | "job" | "visit" | "visits" | "feedback";
 }
 
 const CITIZEN_EVENTS: Record<string, Event> = {
@@ -48,12 +49,32 @@ const CITIZEN_EVENTS: Record<string, Event> = {
   },
   ISSUE_RESOLVED: {
     icon: "checkCircle",
-    title: "Your report is resolved",
-    opens: "report",
+    title: "Repair verified. Is it fixed?",
+    opens: "feedback",
+  },
+  REINSPECTION_PLANNED: {
+    icon: "pinDrop",
+    title: "SMKC checks the repair again",
+    opens: "feedback",
+  },
+  DISPUTE_DISMISSED: {
+    icon: "gavel",
+    title: "SMKC answered you about a repair",
+    opens: "feedback",
+  },
+  ISSUE_REOPENED: {
+    icon: "assignment",
+    title: "A problem was reopened",
+    opens: "feedback",
   },
 };
 
 const CONTRACTOR_EVENTS: Record<string, Event> = {
+  JOB_REOPENED: {
+    icon: "assignment",
+    title: "A repair has to be done again",
+    opens: "job",
+  },
   JOB_ASSIGNED: {
     icon: "assignment",
     title: "You have a new job",
@@ -97,6 +118,16 @@ const CONTRACTOR_EVENTS: Record<string, Event> = {
 // Jobs are on the web dashboard only.
 const OFFICER_EVENTS: Record<string, Event> = {
   WORK_STARTED: { icon: "assignment", title: "Work has started" },
+  JOB_REOPENED: { icon: "assignment", title: "The issue was reopened" },
+  REINSPECTION_ASKED: {
+    icon: "pinDrop",
+    title: "An Admin asked to check a repair again",
+    opens: "visits",
+  },
+  REINSPECTION_CANCELLED: {
+    icon: "close",
+    title: "The check of a disputed repair was cancelled",
+  },
   MISSED_PROGRESS: { icon: "camera", title: "No progress photo" },
   DEADLINE_MISSED: { icon: "flag", title: "Deadline missed" },
   REPAIR_SUBMITTED: {
@@ -141,6 +172,8 @@ const PATHS = {
   report: (id: number) => `/my-reports/${id}` as const,
   job: (id: number) => `/jobs/${id}` as const,
   visit: (id: number) => `/visits/${id}` as const,
+  feedback: (id: number) => `/feedback/${id}` as const,
+  visits: () => "/todays-visits" as const,
 };
 
 export function inboxEntry(
@@ -151,7 +184,10 @@ export function inboxEntry(
     return {
       icon: "schedule",
       title: reminderTitle(lateCounts),
-      path: lateCounts.visits > 0 ? "/todays-visits" : undefined,
+      path:
+        lateCounts.visits + lateCounts.reinspections > 0
+          ? "/todays-visits"
+          : undefined,
     };
   }
   const event = EVENTS[role]?.[eventType];
@@ -161,7 +197,7 @@ export function inboxEntry(
   const { icon, title, opens } = event;
   // People who support a report cannot open the report of someone else.
   if (opens === "report" && !issue.isOwnReport) {
-    return { icon, title: "A problem you support is resolved" };
+    return { icon, title };
   }
   if (opens === "job" && !issue.isOwnOpenJob) {
     return { icon, title, note: "This job has ended." };
@@ -169,7 +205,12 @@ export function inboxEntry(
   return { icon, title, path: opens && PATHS[opens](issueId) };
 }
 
-function reminderTitle({ overdue, visits, decisions }: LateCounts): string {
+function reminderTitle({
+  overdue,
+  visits,
+  decisions,
+  reinspections,
+}: LateCounts): string {
   const count = (total: number, one: string, many: string) =>
     total === 0 ? [] : [`${total} ${total === 1 ? one : many}`];
   const parts = [
@@ -183,6 +224,11 @@ function reminderTitle({ overdue, visits, decisions }: LateCounts): string {
       decisions,
       "repair waiting for a decision",
       "repairs waiting for a decision",
+    ),
+    ...count(
+      reinspections,
+      "disputed repair to check again",
+      "disputed repairs to check again",
     ),
   ];
   return `Reminder: ${parts.join(", ")}`;

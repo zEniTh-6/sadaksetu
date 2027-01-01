@@ -2,7 +2,7 @@ import { spacing } from "@sadaksetu/tokens";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { messageOf } from "../api/client";
-import { saveFinding, type Finding, type Visit } from "../api/visits";
+import type { Finding, NewFinding, Visit } from "../api/visits";
 import {
   AppText,
   Button,
@@ -21,13 +21,13 @@ import {
 } from "./visit";
 
 interface Props {
-  visit: Visit;
+  save: (finding: NewFinding) => Promise<void>;
   // All visits for this repair, also those of other Officers.
   visits: Visit[];
   onSaved: () => void;
 }
 
-export function FindingForm({ visit, visits, onSaved }: Props) {
+export function FindingForm({ save, visits, onSaved }: Props) {
   const [draft, setDraft] = useState<FindingDraft>({
     notes: "",
     differenceReason: "",
@@ -41,7 +41,7 @@ export function FindingForm({ visit, visits, onSaved }: Props) {
     setErrors({});
   };
 
-  async function save() {
+  async function submit() {
     const result = readDraft(draft, visits);
     if ("errors" in result) {
       setErrors(result.errors);
@@ -50,7 +50,7 @@ export function FindingForm({ visit, visits, onSaved }: Props) {
     setSaving(true);
     setProblem(undefined);
     try {
-      await saveFinding(visit.id, result.finding);
+      await save(result.finding);
       onSaved();
     } catch (error) {
       setProblem(error);
@@ -120,7 +120,7 @@ export function FindingForm({ visit, visits, onSaved }: Props) {
           size="large"
           label="Save finding"
           loading={isSaving}
-          onPress={save}
+          onPress={submit}
         />
       </View>
     </Card>
