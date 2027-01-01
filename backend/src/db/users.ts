@@ -31,10 +31,11 @@ interface UserRow {
   PASSWORD_HASH: string;
   CONTRACTOR_ID: number | null;
   IS_ACTIVE: number;
+  TOKENS_VALID_FROM: Date | null;
 }
 
 const COLUMNS =
-  "id, role, full_name, phone, password_hash, contractor_id, is_active";
+  "id, role, full_name, phone, password_hash, contractor_id, is_active, tokens_valid_from";
 
 function toUser(row: UserRow): User {
   return {
@@ -55,6 +56,36 @@ export async function findUserById(id: number): Promise<User | undefined> {
   return row && toUser(row);
 }
 
+// With the time up to which access tokens are refused.
+export interface Account {
+  user: User;
+  tokensValidFrom: Date | null;
+}
+
+function toAccount(row: UserRow): Account {
+  return { user: toUser(row), tokensValidFrom: row.TOKENS_VALID_FROM };
+}
+
+export async function findAccount(id: number): Promise<Account | undefined> {
+  const [row] = await query<UserRow>(
+    `SELECT ${COLUMNS} FROM users WHERE id = :id`,
+    { id },
+  );
+  return row && toAccount(row);
+}
+
+export async function lockAccount(
+  connection: Connection,
+  id: number,
+): Promise<Account | undefined> {
+  const [row] = await queryOn<UserRow>(
+    connection,
+    `SELECT ${COLUMNS} FROM users WHERE id = :id FOR UPDATE`,
+    { id },
+  );
+  return row && toAccount(row);
+}
+
 export async function findLoginByPhone(
   phone: string,
 ): Promise<{ user: User; passwordHash: string } | undefined> {
@@ -69,12 +100,34 @@ export async function lockUser(
   connection: Connection,
   id: number,
 ): Promise<User | undefined> {
-  const [row] = await queryOn<UserRow>(
+  return (await lockAccount(connection, id))?.user;
+}
+
+// The person with this id and every active Admin. All of them are locked, so
+// that two Admins cannot deactivate each other at the same time.
+export async function lockUserAndAdmins(
+  connection: Connection,
+  id: number,
+): Promise<User[]> {
+  const rows = await queryOn<UserRow>(
     connection,
-    `SELECT ${COLUMNS} FROM users WHERE id = :id FOR UPDATE`,
+    `SELECT ${COLUMNS} FROM users
+     WHERE id = :id OR (role = 'ADMIN' AND is_active = 1)
+     ORDER BY id FOR UPDATE`,
     { id },
   );
-  return row && toUser(row);
+  return rows.map(toUser);
+}
+
+export async function updatePassword(
+  connection: Connection,
+  userId: number,
+  passwordHash: string,
+): Promise<void> {
+  await connection.execute(
+    "UPDATE users SET password_hash = :password_hash WHERE id = :id",
+    { id: userId, password_hash: passwordHash },
+  );
 }
 
 export async function insertUser(
@@ -152,16 +205,12 @@ async function findActiveUsers(
 
 export async function findStaff(
   connection: Connection,
-): Promise<Map<number, { fullName: string; isActive: boolean }>> {
+): Promise<Map<number, User>> {
   const rows = await queryOn<UserRow>(
     connection,
-    `SELECT ${COLUMNS} FROM users WHERE role IN ('OFFICER', 'ADMIN')`,
+    `SELECT ${COLUMNS} FROM users WHERE role IN ('OFFICER', 'ADMIN')
+     ORDER BY full_name, id`,
     {},
   );
-  return new Map(
-    rows.map((row) => [
-      row.ID,
-      { fullName: row.FULL_NAME, isActive: row.IS_ACTIVE === 1 },
-    ]),
-  );
+  return new Map(rows.map((row) => [row.ID, toUser(row)]));
 }

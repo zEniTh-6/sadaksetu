@@ -189,7 +189,7 @@ export async function reopenIssue(
       "ISSUE_REOPENED",
       reason,
     );
-    await notifyOfficer(connection, issueId, job.assignedBy, reason);
+    await notifyOfficer(connection, issueId, job.officerId, reason);
   });
 }
 
@@ -363,7 +363,7 @@ async function notifyOfficer(
     issueId,
     await findActiveAdmins(connection),
     "OFFICER_NEEDED",
-    "The issue was reopened. The Officer who assigned it is no longer an active Officer, so the job needs a new responsible Officer.",
+    "The issue was reopened. The responsible Officer is no longer active, so the job needs a new one.",
   );
 }
 

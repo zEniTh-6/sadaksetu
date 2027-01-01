@@ -56,8 +56,28 @@ export async function postJson<T>(path: string, body: object = {}): Promise<T> {
   return (await readJson(await sendWithToken(path, jsonBody(body)))) as T;
 }
 
+export async function changeJson<T>(
+  method: "PATCH" | "PUT",
+  path: string,
+  body: object,
+): Promise<T> {
+  const response = await sendWithToken(path, { ...jsonBody(body), method });
+  return (await readJson(response)) as T;
+}
+
+export async function deleteEntry(path: string): Promise<void> {
+  await readJson(await sendWithToken(path, { method: "DELETE" }));
+}
+
 export async function getPhoto(path: string): Promise<Blob> {
-  const response = await sendWithToken(path);
+  return readFile(await sendWithToken(path));
+}
+
+export async function postForFile(path: string, body: object): Promise<Blob> {
+  return readFile(await sendWithToken(path, jsonBody(body)));
+}
+
+async function readFile(response: Response): Promise<Blob> {
   if (!response.ok) {
     await readJson(response);
   }

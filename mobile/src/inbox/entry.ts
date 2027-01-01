@@ -128,6 +128,18 @@ const OFFICER_EVENTS: Record<string, Event> = {
     icon: "close",
     title: "The check of a disputed repair was cancelled",
   },
+  ACTION_REQUESTED: {
+    icon: "flag",
+    title: "An Admin asks you to act on a late job",
+  },
+  ADMIN_MOVED_DEADLINE: {
+    icon: "schedule",
+    title: "An Admin extended the deadline of a job",
+  },
+  ADMIN_REASSIGNED: {
+    icon: "assignment",
+    title: "An Admin reassigned a job",
+  },
   MISSED_PROGRESS: { icon: "camera", title: "No progress photo" },
   DEADLINE_MISSED: { icon: "flag", title: "Deadline missed" },
   REPAIR_SUBMITTED: {
@@ -177,7 +189,7 @@ const PATHS = {
 };
 
 export function inboxEntry(
-  { eventType, issueId, issue, lateCounts }: Notification,
+  { eventType, issueId, issue, lateCounts, jobCount }: Notification,
   role: Role,
 ): Entry {
   if (lateCounts) {
@@ -188,6 +200,13 @@ export function inboxEntry(
         lateCounts.visits + lateCounts.reinspections > 0
           ? "/todays-visits"
           : undefined,
+    };
+  }
+  if (jobCount !== null) {
+    const jobs = jobCount === 1 ? "open job was" : "open jobs were";
+    return {
+      icon: "assignment",
+      title: `${jobCount} ${jobs} handed over to you`,
     };
   }
   const event = EVENTS[role]?.[eventType];

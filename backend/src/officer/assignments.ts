@@ -40,6 +40,12 @@ export interface NewJob {
   instructions?: string;
 }
 
+// An Admin may step in for an overdue job. This runs while the job is locked,
+// and throws if the Admin may not.
+export interface AdminCheck {
+  (issue: Issue, job: Assignment, calendar: WorkCalendar): void;
+}
+
 export async function loadCalendar(
   connection: Connection,
   config: DeadlineConfig,
@@ -86,14 +92,16 @@ export async function assignIssue(
 }
 
 export async function reassignIssue(
-  officer: User,
+  actor: User,
   issueId: number,
   { reason, ...job }: NewJob & { reason: string },
   config: DeadlineConfig,
+  adminCheck?: AdminCheck,
 ): Promise<void> {
   await withTransaction(async (connection) => {
     const issue = await lockAssignable(connection, issueId);
     const current = await requireOpenAssignment(connection, issueId);
+    adminCheck?.(issue, current, await loadCalendar(connection, config));
     refuseWaitingRepair(current);
     if (current.contractor.id === job.contractorId) {
       throw new HttpError(409, "This contractor already has the job.");
@@ -110,10 +118,19 @@ export async function reassignIssue(
       eventType: "JOB_TAKEN_AWAY",
       message: reason,
     });
-    await startJob(connection, officer, issue, issue.priority!, job, config, {
+    await startJob(connection, actor, issue, issue.priority!, job, config, {
       companyName: current.contractor.companyName,
       reason,
+      officerId: adminCheck && current.officerId,
     });
+    if (adminCheck) {
+      await insertNotification(connection, {
+        userId: current.officerId,
+        issueId,
+        eventType: "ADMIN_REASSIGNED",
+        message: reason,
+      });
+    }
   });
 }
 
@@ -140,7 +157,12 @@ export async function reopenJob(
       instructions: previous.instructions ?? undefined,
     },
     config,
-    { reason, reopenedFor: previous.assignedBy },
+    {
+      reason,
+      assignedBy: previous.assignedBy,
+      officerId: previous.officerId,
+      isReopened: true,
+    },
   );
 }
 
@@ -151,7 +173,13 @@ async function startJob(
   priority: Priority,
   job: NewJob,
   config: DeadlineConfig,
-  before?: { reason: string; companyName?: string; reopenedFor?: number },
+  before?: {
+    reason: string;
+    assignedBy?: number;
+    officerId?: number;
+    companyName?: string;
+    isReopened?: boolean;
+  },
 ): Promise<void> {
   refusePast(job.deadline);
   const contractor = await lockContractor(connection, job.contractorId);
@@ -162,7 +190,8 @@ async function startJob(
   const assignmentId = await insertAssignment(connection, {
     issueId: issue.id,
     contractorId: contractor.id,
-    assignedBy: before?.reopenedFor ?? actor.id,
+    assignedBy: before?.assignedBy ?? actor.id,
+    officerId: before?.officerId ?? actor.id,
     repairRound: issue.repairRound,
     instructions: job.instructions,
     defaultDeadline: defaultDeadline(priority, config, calendar).day,
@@ -186,8 +215,8 @@ async function startJob(
   await insertNotification(connection, {
     userId: contractor.account.id,
     issueId: issue.id,
-    eventType: before?.reopenedFor ? "JOB_REOPENED" : "JOB_ASSIGNED",
-    message: before?.reopenedFor ? before.reason : job.instructions,
+    eventType: before?.isReopened ? "JOB_REOPENED" : "JOB_ASSIGNED",
+    message: before?.isReopened ? before.reason : job.instructions,
   });
 }
 
@@ -239,25 +268,36 @@ export async function resumeDeadline(
 }
 
 export async function moveDeadline(
-  officer: User,
+  actor: User,
   issueId: number,
   deadline: Day,
   reason: string,
+  config: DeadlineConfig,
+  adminCheck?: AdminCheck,
 ): Promise<void> {
   await withTransaction(async (connection) => {
-    await lockAssignable(connection, issueId);
+    const issue = await lockAssignable(connection, issueId);
     const job = await requireOpenAssignment(connection, issueId);
+    adminCheck?.(issue, job, await loadCalendar(connection, config));
     refusePaused(job, "The deadline is paused. Resume it first.");
     refusePast(deadline);
     const before = currentDeadline(job);
     if (deadline === before) {
       throw new HttpError(409, "This is already the deadline.");
     }
-    await saveEvent(connection, officer, job, {
+    await saveEvent(connection, actor, job, {
       type: deadline > before ? "EXTENDED" : "SHORTENED",
       deadline,
       reason,
     });
+    if (adminCheck) {
+      await insertNotification(connection, {
+        userId: job.officerId,
+        issueId,
+        eventType: "ADMIN_MOVED_DEADLINE",
+        message: reason,
+      });
+    }
   });
 }
 

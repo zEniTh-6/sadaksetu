@@ -224,6 +224,44 @@ export async function countIssuesToAssign(): Promise<number> {
   return row.TOTAL;
 }
 
+// What an Admin can look at from the overview. TO_PRIORITISE and TO_ASSIGN hold
+// only what still has to be done, unlike the pages of the Officer.
+export const ISSUE_LISTS = {
+  REPORTED: IN_REVIEW,
+  ACKNOWLEDGED: NEEDS_PRIORITY,
+  IN_PROGRESS: "i.status = 'IN_PROGRESS' AND i.closure_type IS NULL",
+  RESOLVED: "i.status = 'RESOLVED' AND i.closure_type IS NULL",
+  CLOSED: "i.closure_type IS NOT NULL",
+  TO_PRIORITISE: `${NEEDS_PRIORITY} AND i.priority IS NULL`,
+  TO_ASSIGN: `${NEEDS_PRIORITY} AND i.priority IS NOT NULL
+              AND NOT ${IS_ASSIGNED}`,
+};
+export type IssueList = keyof typeof ISSUE_LISTS;
+
+// Finished issues come newest first, the others with the longest wait first.
+export async function findIssueList(
+  list: IssueList,
+  offset: number,
+  limit: number,
+): Promise<Issue[]> {
+  const isFinished = list === "RESOLVED" || list === "CLOSED";
+  const rows = await query<IssueRow>(
+    `${SELECT_ISSUE} WHERE ${ISSUE_LISTS[list]}
+     ORDER BY ${list === "CLOSED" ? "i.closed_at" : "status_changed_at"}
+              ${isFinished ? "DESC" : ""}, i.id
+     OFFSET :first ROWS FETCH NEXT :page_size ROWS ONLY`,
+    { first: offset, page_size: limit },
+  );
+  return rows.map(toIssue);
+}
+
+export async function countIssueList(list: IssueList): Promise<number> {
+  const [row] = await query<{ TOTAL: number }>(
+    `SELECT COUNT(*) AS total FROM issues i WHERE ${ISSUE_LISTS[list]}`,
+  );
+  return row.TOTAL;
+}
+
 export async function updatePriority(
   connection: Connection,
   issueId: number,

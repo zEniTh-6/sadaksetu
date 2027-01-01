@@ -10,6 +10,7 @@ interface Props {
   min?: string;
   hint?: string;
   error?: string;
+  required?: boolean;
   disabled?: boolean;
 }
 
@@ -20,6 +21,7 @@ export function DateField({
   min,
   hint,
   error,
+  required = true,
   disabled,
 }: Props) {
   const id = useId();
@@ -32,7 +34,7 @@ export function DateField({
         min={min}
         disabled={disabled}
         className={styles.control}
-        aria-required
+        aria-required={required}
         aria-invalid={error !== undefined}
         aria-describedby={hint || error ? `${id}-note` : undefined}
         onChange={(event) => onChange(event.target.value)}

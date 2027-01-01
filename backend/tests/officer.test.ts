@@ -308,6 +308,7 @@ describe("accept", () => {
           message: null,
           isRead: false,
           lateCounts: null,
+          jobCount: null,
           issue: {
             reference: expect.stringContaining(String(id)),
             status: "ACKNOWLEDGED",

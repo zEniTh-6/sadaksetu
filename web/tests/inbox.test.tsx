@@ -2,9 +2,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { clockText } from "@/app/(staff)/assign/clockText";
 import { InboxList } from "@/app/(staff)/inbox/InboxList";
-import { OverdueJobs } from "@/app/(staff)/overview/OverdueJobs";
 import type { Notification } from "@/lib/notifications";
-import type { OverdueJob } from "@/lib/overdueJobs";
 import { SessionProvider } from "@/session/SessionProvider";
 import { StaffScreen } from "@/session/StaffScreen";
 import { UnreadProvider } from "@/session/UnreadProvider";
@@ -24,7 +22,6 @@ const server = jest.fn<Promise<Response>, [string, RequestInit?]>();
 let role: "OFFICER" | "ADMIN";
 let unread: number;
 let list: Notification[];
-let jobs: OverdueJob[];
 
 function answer(path: string): object {
   if (path === "/session/refresh") {
@@ -45,9 +42,6 @@ function answer(path: string): object {
       unread,
     };
   }
-  if (path === "/api/admin/overdue-jobs") {
-    return { jobs };
-  }
   return { unread };
 }
 
@@ -58,7 +52,6 @@ beforeEach(() => {
   role = "OFFICER";
   unread = 2;
   list = [];
-  jobs = [];
   server.mockReset();
   server.mockImplementation(
     async (path) =>
@@ -106,6 +99,7 @@ function notification(changes: Partial<Notification>): Notification {
       closureType: null,
     },
     lateCounts: null,
+    jobCount: null,
     ...changes,
   };
 }
@@ -146,7 +140,7 @@ test.each([
     "A repair is still waiting for a visit",
     "/evidence/12",
   ],
-  ["ADMIN", "DEADLINE_MISSED", "Deadline missed", "/overview"],
+  ["ADMIN", "DEADLINE_MISSED", "Deadline missed", "/escalations/12"],
   [
     "ADMIN",
     "REPAIR_CHECKED",
@@ -190,13 +184,13 @@ test("a reminder links to each list", async () => {
   ]);
 });
 
-test("a reminder for an Admin links to the overview and the repairs", async () => {
+test("a reminder for an Admin links to the escalations and the repairs", async () => {
   role = "ADMIN";
   list = [reminder(1, 0, 2)];
   open();
   await screen.findByText("Reminder of what is late");
   expect(links()).toEqual([
-    ["1 job overdue", "/overview"],
+    ["1 job overdue", "/escalations"],
     ["2 repairs waiting for a decision", "/repairs"],
   ]);
 });
@@ -311,46 +305,52 @@ describe("the automatic refresh", () => {
   });
 });
 
-describe("overdue jobs", () => {
-  const job: OverdueJob = {
-    id: 12,
-    reference: "SMKC-000012",
-    status: "IN_PROGRESS",
-    description: "Deep pothole",
-    latitude: 16.8524,
-    longitude: 74.5815,
-    closure: null,
-    photoUrl: "/issues/12/photo",
-    thumbnailUrl: "/issues/12/thumbnail",
-    createdAt: "2027-01-04T05:00:00.000Z",
-    priorityName: "Normal",
-    contractor: "Krishna Roadworks",
-    officer: { fullName: "Sunita Patil", isActive: false },
-    deadline: "2027-01-15",
-    isPaused: false,
-    isOverdue: true,
-    remainingDays: -2,
-    isStartedLate: true,
-    startedAt: "2027-01-18T05:00:00.000Z",
-  };
+test("a job that is in time again is not called late", () => {
+  const job = { isPaused: false, isStartedLate: true };
+  expect(clockText({ ...job, isOverdue: true, remainingDays: -2 })).toBe(
+    "Started late, still overdue. Overdue by 2 working days",
+  );
+  expect(clockText({ ...job, isOverdue: false, remainingDays: 3 })).toBe(
+    "3 working days left",
+  );
+});
 
-  test("says when work started late and when an Officer is missing", async () => {
-    role = "ADMIN";
-    jobs = [job];
-    open(<OverdueJobs />);
-    expect(
-      await screen.findByText(
-        "Started late, still overdue. Overdue by 2 working days",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Needs a new responsible Officer/),
-    ).toBeInTheDocument();
-  });
+test.each([
+  ["ACTION_REQUESTED", "An Admin asks you to act on a late job"],
+  ["ADMIN_MOVED_DEADLINE", "An Admin extended the deadline of a job"],
+  ["ADMIN_REASSIGNED", "An Admin reassigned a job"],
+])("tells an Officer about %s", async (eventType, title) => {
+  list = [notification({ eventType, message: "Call the contractor" })];
+  open();
+  expect(await screen.findByText(title)).toBeInTheDocument();
+  expect(screen.getByText("Call the contractor")).toBeInTheDocument();
+  expect(links()).toEqual([["Open the job", "/assign/12"]]);
+});
 
-  test("a job that is in time again is not called late", () => {
-    expect(clockText({ ...job, isOverdue: false, remainingDays: 3 })).toBe(
-      "3 working days left",
-    );
-  });
+test("tells an Officer once how many jobs were handed over", async () => {
+  list = [
+    notification({
+      eventType: "JOBS_HANDED_OVER",
+      issueId: null,
+      issue: null,
+      jobCount: 3,
+    }),
+  ];
+  open();
+  await screen.findByText("3 open jobs were handed over to you");
+  expect(links()).toEqual([["See your jobs", "/assign"]]);
+});
+
+test("tells an Admin that the password of another Admin was reset", async () => {
+  role = "ADMIN";
+  list = [
+    notification({
+      eventType: "ADMIN_PASSWORD_RESET",
+      issueId: null,
+      issue: null,
+    }),
+  ];
+  open();
+  await screen.findByText("The password of an Admin was reset");
+  expect(links()).toEqual([["Staff accounts", "/staff"]]);
 });

@@ -72,6 +72,7 @@ test("reads the settings from the environment", () => {
       assignerMayVerify: true,
       feedbackWindowDays: 14,
     },
+    supervision: { adminMayChangeJobs: false },
     db: {
       user: "SADAKSETU",
       password: "app-password",

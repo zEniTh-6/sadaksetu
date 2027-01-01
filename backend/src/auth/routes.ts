@@ -6,9 +6,15 @@ import { withTransaction } from "../db/pool";
 import {
   findRefreshTokenUser,
   insertRefreshToken,
+  markSessionUsed,
   revokeRefreshToken,
 } from "../db/refreshTokens";
-import { findLoginByPhone, findUserById, type User } from "../db/users";
+import {
+  findLoginByPhone,
+  findUserById,
+  lockAccount,
+  type User,
+} from "../db/users";
 import { HttpError } from "../errors";
 import { parseInput } from "../validation";
 import {
@@ -82,6 +88,9 @@ function login(auth: AuthConfig): RequestHandler {
   const failedLogins = new FailedLogins();
 
   return async (req, res) => {
+    // From before the password is checked, so that a reset at the same moment
+    // also ends this login.
+    const issuedAt = new Date();
     const { phone, password } = req.body as z.infer<typeof loginBody>;
     const found = await findLoginByPhone(phone);
 
@@ -96,9 +105,9 @@ function login(auth: AuthConfig): RequestHandler {
     }
 
     await failedLogins.clear(phone);
-    const refreshToken = await startSession(found.user, auth);
+    const refreshToken = await startSession(found.user, auth, issuedAt);
     res.json({
-      accessToken: createAccessToken(found.user.id, auth),
+      accessToken: createAccessToken({ userId: found.user.id, issuedAt }, auth),
       refreshToken,
       user: found.user,
     });
@@ -119,9 +128,20 @@ async function recordFailedLoginBurst(
   );
 }
 
-async function startSession(user: User, auth: AuthConfig): Promise<string> {
+async function startSession(
+  user: User,
+  auth: AuthConfig,
+  issuedAt: Date,
+): Promise<string> {
   const refreshToken = createRefreshToken();
   await withTransaction(async (connection) => {
+    const account = (await lockAccount(connection, user.id))!;
+    if (!account.user.isActive) {
+      throw new HttpError(403, "This account is disabled");
+    }
+    if (account.tokensValidFrom && issuedAt <= account.tokensValidFrom) {
+      throw new HttpError(401, "Wrong mobile number or password");
+    }
     await insertRefreshToken(
       connection,
       user.id,
@@ -141,7 +161,9 @@ async function startSession(user: User, auth: AuthConfig): Promise<string> {
 function refresh(auth: AuthConfig): RequestHandler {
   return async (req, res) => {
     const { refreshToken } = parseInput(refreshTokenBody, req.body);
-    const userId = await findRefreshTokenUser(hashRefreshToken(refreshToken));
+    const issuedAt = new Date();
+    const tokenHash = hashRefreshToken(refreshToken);
+    const userId = await findRefreshTokenUser(tokenHash);
     const user = userId === undefined ? undefined : await findUserById(userId);
     if (!user) {
       throw new HttpError(401, "Login required");
@@ -149,7 +171,9 @@ function refresh(auth: AuthConfig): RequestHandler {
     if (!user.isActive) {
       throw new HttpError(403, "This account is disabled");
     }
-    res.json({ accessToken: createAccessToken(user.id, auth), user });
+    await markSessionUsed(tokenHash);
+    const token = { userId: user.id, issuedAt };
+    res.json({ accessToken: createAccessToken(token, auth), user });
   };
 }
 

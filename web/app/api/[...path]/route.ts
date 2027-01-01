@@ -8,8 +8,19 @@ import {
 
 // Not /auth, because its answers hold the refresh token.
 const FORWARDED_PATHS = ["issues", "officer", "me"];
-// The other /admin addresses stay closed until a page needs them.
-const FORWARDED_ADMIN_PATHS = ["repairs", "overdue-jobs", "disputes"];
+// Only the /admin addresses that a page needs.
+const FORWARDED_ADMIN_PATHS = [
+  "repairs",
+  "disputes",
+  "overview",
+  "issues",
+  "jobs",
+  "escalations",
+  "audit-log",
+  "users",
+  "contractors",
+  "calendar",
+];
 const RETURNED_HEADERS = ["content-type", "cache-control", "retry-after"];
 
 async function forward(
@@ -42,4 +53,10 @@ async function forward(
   return new Response(answer.body, { status: answer.status, headers });
 }
 
-export { forward as GET, forward as POST };
+export {
+  forward as GET,
+  forward as POST,
+  forward as PATCH,
+  forward as PUT,
+  forward as DELETE,
+};

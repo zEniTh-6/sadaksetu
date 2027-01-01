@@ -2,9 +2,17 @@ import type { Connection } from "oracledb";
 import { insertAuditEntry } from "../db/auditLog";
 import { insertContractor } from "../db/contractors";
 import { withTransaction } from "../db/pool";
-import { insertUser, isPhoneTaken, type Role, type User } from "../db/users";
+import { endAllSessions } from "../db/refreshTokens";
+import {
+  insertUser,
+  isPhoneTaken,
+  lockUser,
+  updatePassword,
+  type Role,
+  type User,
+} from "../db/users";
 import { HttpError } from "../errors";
-import { hashPassword } from "./passwords";
+import { createTemporaryPassword, hashPassword } from "./passwords";
 
 export interface AccountDetails {
   role: Role;
@@ -67,4 +75,27 @@ async function createCompany(
     details.companyName,
     details.contactPhone,
   );
+}
+
+// Returns the new password, which is not kept anywhere and shown only once.
+export async function resetPassword(
+  userId: number,
+  admin: User,
+  alsoDo?: (connection: Connection) => Promise<void>,
+): Promise<string> {
+  const password = createTemporaryPassword();
+  const passwordHash = await hashPassword(password);
+  await withTransaction(async (connection) => {
+    await lockUser(connection, userId);
+    await updatePassword(connection, userId, passwordHash);
+    await endAllSessions(connection, userId);
+    await insertAuditEntry(connection, {
+      actor: admin,
+      action: "PASSWORD_RESET",
+      entityType: "USER",
+      entityId: userId,
+    });
+    await alsoDo?.(connection);
+  });
+  return password;
 }

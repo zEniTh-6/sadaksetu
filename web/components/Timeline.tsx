@@ -12,8 +12,8 @@ export interface TimelineStep {
 export function Timeline({ steps }: { steps: TimelineStep[] }) {
   return (
     <ol className={styles.steps}>
-      {steps.map(({ title, time, text, icon = "check" }) => (
-        <li key={`${title} ${time}`} className={styles.step}>
+      {steps.map(({ title, time, text, icon = "check" }, index) => (
+        <li key={`${index} ${title}`} className={styles.step}>
           <span className={styles.dot}>
             <Icon name={icon} size={14} />
           </span>

@@ -1,6 +1,6 @@
 import type { RequestHandler } from "express";
 import type { AuthConfig } from "../config";
-import { findUserById, type Role, type User } from "../db/users";
+import { findAccount, type Role, type User } from "../db/users";
 import { HttpError } from "../errors";
 import { readAccessToken } from "./tokens";
 
@@ -18,12 +18,17 @@ export function requireAuth(auth: AuthConfig): RequestHandler {
     if (!token) {
       throw new HttpError(401, "Login required");
     }
-    const user = await findUserById(readAccessToken(token, auth));
-    if (!user) {
+    const { userId, issuedAt } = readAccessToken(token, auth);
+    const account = await findAccount(userId);
+    if (!account) {
       throw new HttpError(401, "Invalid token");
     }
+    const { user, tokensValidFrom } = account;
     if (!user.isActive) {
       throw new HttpError(403, "This account is disabled");
+    }
+    if (tokensValidFrom && issuedAt <= tokensValidFrom) {
+      throw new HttpError(401, "Login required");
     }
     req.user = user;
     next();

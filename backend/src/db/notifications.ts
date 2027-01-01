@@ -36,6 +36,11 @@ export type NotificationEvent =
   | "REINSPECTION_ASKED"
   | "REINSPECTION_CANCELLED"
   | "REINSPECTION_DONE"
+  | "ACTION_REQUESTED"
+  | "ADMIN_MOVED_DEADLINE"
+  | "ADMIN_REASSIGNED"
+  | "JOBS_HANDED_OVER"
+  | "ADMIN_PASSWORD_RESET"
   | "REMINDER";
 
 // How much is late for one person, only for a REMINDER.
@@ -61,6 +66,8 @@ export interface Notification {
   message: string | null;
   isRead: boolean;
   lateCounts: LateCounts | null;
+  // Only for JOBS_HANDED_OVER.
+  jobCount: number | null;
   createdAt: Date;
 }
 
@@ -68,19 +75,22 @@ export async function insertNotification(
   connection: Connection,
   notification: {
     userId: number;
-    issueId: number;
+    issueId?: number;
     eventType: NotificationEvent;
     message?: string;
+    jobCount?: number;
   },
 ): Promise<void> {
   await connection.execute(
-    `INSERT INTO notifications (user_id, issue_id, event_type, message, created_at)
-     VALUES (:user_id, :issue_id, :event_type, :message,
+    `INSERT INTO notifications (user_id, issue_id, event_type, message,
+                                job_count, created_at)
+     VALUES (:user_id, :issue_id, :event_type, :message, :job_count,
              SYSTIMESTAMP AT TIME ZONE 'UTC')`,
     {
       user_id: notification.userId,
-      issue_id: notification.issueId,
+      issue_id: { val: notification.issueId ?? null, type: oracledb.NUMBER },
       event_type: notification.eventType,
+      job_count: { val: notification.jobCount ?? null, type: oracledb.NUMBER },
       message: { val: notification.message ?? null, type: oracledb.STRING },
     },
   );
@@ -162,11 +172,12 @@ export async function findNotifications(
     DECISION_COUNT: number | null;
     DISPUTE_COUNT: number | null;
     RECHECK_COUNT: number | null;
+    JOB_COUNT: number | null;
     CREATED_AT: Date;
   }>(
     `SELECT n.id, n.issue_id, n.event_type, n.message, n.read_at,
             n.overdue_count, n.visit_count, n.decision_count, n.dispute_count,
-            n.recheck_count, n.created_at,
+            n.recheck_count, n.job_count, n.created_at,
             i.status, i.closure_type, i.reporter_id,
             CASE WHEN EXISTS (
               SELECT 1 FROM assignments a
@@ -206,6 +217,7 @@ export async function findNotifications(
             reinspections: row.RECHECK_COUNT ?? 0,
           }
         : null,
+    jobCount: row.JOB_COUNT,
     createdAt: row.CREATED_AT,
   }));
 }
