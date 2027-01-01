@@ -18,7 +18,8 @@ Each part gets its own migrations. Columns that point to a later table are added
 
 The first slice works from end to end: a citizen reports a pothole in the mobile app, the worker checks the report, an Officer accepts it in the web dashboard, and the citizen sees the new status. `backend/tests/e2e/firstSlice.test.ts` runs through it.
 
-- Part 1 of the backend, except checking a report on site, raising a flag by hand, answers to an information request, undoing a closure, link suggestions, reading the audit log, changing a password, and the AI check itself.
+- Part 1 of the backend, except checking a report on site, raising a flag by hand, answers to an information request, undoing a closure, reading the audit log and changing a password.
+- The AI checks of photos, suggested duplicates and recurrences, see [AI checks](#ai-checks) and [Duplicates and recurrences](#duplicates-and-recurrences).
 - Setting a priority, assigning contractors and the deadline clock, from part 2.
 - The work of the contractor: starting a job, daily progress photos, submitting a repair, and the evening check for missing photos.
 - Checking a repair: the visit of an Officer, and the decision of an Admin.
@@ -110,7 +111,7 @@ issues
 
 issue_photos
   issue_id           NUMBER(12) -> issues
-  kind               VARCHAR2(20) : REPORT, INFO_ANSWER, PROGRESS, REPAIR, INSPECTION, FEEDBACK
+  kind               VARCHAR2(20) : REPORT, REPLACED, INFO_ANSWER, PROGRESS, REPAIR, INSPECTION, FEEDBACK
   progress_update_id NUMBER(12) null -> progress_updates
   submission_id      NUMBER(12) null -> repair_submissions
   inspection_id      NUMBER(12) null -> site_inspections
@@ -132,6 +133,30 @@ issue_photos
   accuracy_m         NUMBER(7,1) null
   index issue_photos_issue_ix (issue_id, kind)
   index issue_photos_sha_ix (sha256)
+
+ai_results
+  photo_id           NUMBER(12) -> issue_photos
+  check_type         VARCHAR2(12) : PHOTO, RISK, FINGERPRINT
+  verdict            VARCHAR2(10) null : VALID, INVALID, UNCERTAIN
+  reason_code        VARCHAR2(20) null
+  confidence         NUMBER(4,3) null
+  risk               NUMBER(4,3) null
+  risk_level         VARCHAR2(6) null : LOW, MEDIUM, HIGH
+  pothole_count      NUMBER(3) null
+  pothole_size       NUMBER(5,4) null
+  model_name         VARCHAR2(60)
+  model_version      VARCHAR2(40)
+  confirmed_at       TSTZ null
+  unique (photo_id, check_type)
+
+text_scores
+  issue_id           NUMBER(12) -> issues
+  other_issue_id     NUMBER(12) -> issues
+  similarity         NUMBER(4,3)
+  model_name         VARCHAR2(60)
+  model_version      VARCHAR2(40)
+  unique (issue_id, other_issue_id)
+  index text_scores_other_ix (other_issue_id)
 
 issue_flags
   issue_id           NUMBER(12) -> issues
@@ -197,6 +222,8 @@ info_requests
 - A closed issue keeps the status it had, REPORTED or ACKNOWLEDGED, so every open-issue query must also check `closure_type IS NULL`.
 - `repair_round` starts at 1 and goes up on each reopening, so that an approval from an earlier repair cannot resolve the issue again.
 - `public_copy` is what citizens get of a photo that is marked as safe to publish: at most 1080 pixels, JPEG, without EXIF data. It exists only while `is_public` is 1.
+- `REPLACED` is a report photo that the citizen replaced with a new one. Only staff see it. An issue has one `REPORT` photo.
+- `issue_links` holds confirmed duplicates. Suggestions are worked out when an Officer opens a report, and a recurrence is a `RECURRING` flag with `related_issue_id`.
 - Lists never select `content`, `thumbnail` or `public_copy`. Photos are read one at a time.
 - `thumbnail` is made at upload: 320 pixels, JPEG, without the EXIF data, which can hold the location of the phone.
 - When a duplicate is confirmed, its reporter and supporters are copied to the main issue with `from_issue_id` set. Someone who already supports the main issue, or reported it, is skipped. The copies keep the original times: a supporter counts from the support, the reporter from the report. The main issue must be active; a new report of a resolved problem is a recurrence. An issue that is closed as a duplicate cannot be a main issue, and an issue with confirmed duplicates cannot be linked to another one. This prevents chains. Undoing a duplicate sets the link to `DISMISSED` and removes the supports that were copied from it.
@@ -424,7 +451,7 @@ Any other change returns 409. A role that may never set the target status gets 4
 
 At the moment only the reporter is notified when an issue is accepted, rejected or linked as a duplicate. Starting work notifies the reporter and the assigning Officer. Resolving notifies the reporter, all supporters, the contractor and the Officer who made the visit. An issue can be closed until work starts. Undoing a closure is not built yet either.
 
-An Officer can clear a flag, which closes it, or confirm it, which records that a person looked and agrees. A confirmed flag stays open and can be cleared later. `VALIDATION_PENDING` can be cleared but not confirmed. Only an Admin decides about `DISPUTED`. The system raises and clears `ESCALATED`, see [Late work](#late-work). `REPAIR_MISMATCH` closes with the decision about the repair.
+An Officer can clear a flag, which closes it, or confirm it, which records that a person looked and agrees. A confirmed flag stays open and can be cleared later. `VALIDATION_PENDING` can be cleared but not confirmed. Only an Admin decides about `DISPUTED`. The system raises and clears `ESCALATED`, see [Late work](#late-work). `REPAIR_MISMATCH` and `DAMAGE_VISIBLE` close with the decision about the repair.
 
 Every Officer action writes one audit row. Asking for information also raises `PENDING_REVIEW`, and that is part of the same row.
 
@@ -500,7 +527,7 @@ A wrong role gets 403. A record the user may not see gets 404, so that ids revea
 | `GET /officer/issues/:id/priority`                                                                               | yes   |     |     | yes |       | The same for one issue                                                                    |
 | `POST /officer/issues/:id/priority`                                                                              | yes   |     |     | yes |       | ACKNOWLEDGED only                                                                         |
 | `POST /issues/:id/flags`                                                                                         |       |     |     | yes | yes   |                                                                                           |
-| `POST /officer/issues/:id/flags/:flagId/clear`, `.../confirm`                                                    | yes   |     |     | yes | later | Not for ESCALATED, DISPUTED and REPAIR_MISMATCH                                           |
+| `POST /officer/issues/:id/flags/:flagId/clear`, `.../confirm`                                                    | yes   |     |     | yes | later | Not for ESCALATED, DISPUTED, REPAIR_MISMATCH and DAMAGE_VISIBLE                           |
 | `GET /officer/assignments`                                                                                       | yes   |     |     | yes |       | Issues with a priority, to assign or already assigned                                     |
 | `GET /officer/contractors`                                                                                       | yes   |     |     | yes |       | Active contractors with the number of open jobs                                           |
 | `GET /officer/issues/:id/assignment`                                                                             | yes   |     |     | yes |       | ACKNOWLEDGED or IN_PROGRESS                                                               |
@@ -560,17 +587,19 @@ Officers often share office computers, so the dashboard ends a session in three 
 
 A separate worker process (`npm run worker`) polls `jobs` every 5 seconds.
 
-| Job type           | Created by                      | What it does                                                                                                       | State         |
-| ------------------ | ------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------- |
-| `LOCATION_CHECK`   | New report                      | Compares the chosen place with the phone location. Raises `LOCATION_MISMATCH` and `SUSPICIOUS`.                    | built         |
-| `PHOTO_HASH_CHECK` | New report                      | Raises `PHOTO_REUSED` if an earlier report from any account has exactly the same photo                             | built         |
-| `AI_CHECK`         | New report or repair submission | Sends one photo to the AI service, then raises `AI_INVALID` or `AI_UNCERTAIN` if needed                            | placeholder   |
-| `FIND_RELATED`     | New report                      | Looks for nearby issues and stores link suggestions                                                                | queued, later |
-| `CHECK_DEADLINES`  | Worker, every 15 minutes        | Raises `ESCALATED` for jobs past their deadline, and alerts staff about these and about repairs that wait too long | built         |
-| `SEND_REMINDERS`   | Worker, every 15 minutes        | Sends each person at most one summary of late work per working day                                                 | built         |
-| `CLOSE_FEEDBACK`   | Worker, every 15 minutes        | Stores `NO_RESPONSE` for people who gave no answer in time                                                         | built         |
-| `CHECK_PROGRESS`   | Worker, every evening           | Raises `MISSED_PROGRESS` for jobs without a photo that day and alerts the Officer                                  | built         |
-| `DELETE_OLD_ROWS`  | Worker, daily                   | Deletes finished jobs, idempotency keys and expired refresh tokens older than 30 days                              | later         |
+| Job type           | Created by                                                 | What it does                                                                                                           | State |
+| ------------------ | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----- |
+| `LOCATION_CHECK`   | New report                                                 | Compares the chosen place with the phone location. Raises `LOCATION_MISMATCH` and `SUSPICIOUS`.                        | built |
+| `PHOTO_HASH_CHECK` | New report                                                 | Raises `PHOTO_REUSED` if an earlier report from any account has exactly the same photo                                 | built |
+| `AI_CHECK`         | New report or new photo for it                             | Asks the AI service about the photo, its risk and its fingerprint, and raises `AI_INVALID` or `AI_UNCERTAIN` if needed | built |
+| `COMPARE_TEXTS`    | New report                                                 | Compares the description with those of the nearby issues                                                               | built |
+| `DAMAGE_CHECK`     | Repair photos, and site photos with the finding "Repaired" | Raises `DAMAGE_VISIBLE` if a pothole is found                                                                          | built |
+| `FIND_RELATED`     | New report                                                 | Raises `RECURRING` if there was an approved repair here                                                                | built |
+| `CHECK_DEADLINES`  | Worker, every 15 minutes                                   | Raises `ESCALATED` for jobs past their deadline, and alerts staff about these and about repairs that wait too long     | built |
+| `SEND_REMINDERS`   | Worker, every 15 minutes                                   | Sends each person at most one summary of late work per working day                                                     | built |
+| `CLOSE_FEEDBACK`   | Worker, every 15 minutes                                   | Stores `NO_RESPONSE` for people who gave no answer in time                                                             | built |
+| `CHECK_PROGRESS`   | Worker, every evening                                      | Raises `MISSED_PROGRESS` for jobs without a photo that day and alerts the Officer                                      | built |
+| `DELETE_OLD_ROWS`  | Worker, daily                                              | Deletes finished jobs, idempotency keys and expired refresh tokens older than 30 days                                  | later |
 
 Scheduled jobs use a `dedupe_key` such as `CHECK_PROGRESS:20270104`, so each run is created only once. For the jobs that run every few minutes, the number is the time in minutes since 1970. Runs that were missed while the worker was stopped are not caught up, because the next one finds the same late work.
 
@@ -586,14 +615,44 @@ The worker takes only job types it has a handler for, so the others stay queued.
 
 A check raises its flag once per issue. If a person cleared the flag, it stays cleared.
 
+The three AI jobs have a loop of their own in the worker, so a slow AI service never holds up the other jobs. No database connection is kept while the worker waits for the answer. Without `AI_URL` these jobs stay queued.
+
+### AI checks
+
+Only `backend/src/ai/AiClient.ts` talks to the service, which is described in [ai/README.md](../ai/README.md). It gets a copy of the photo of at most 1024 pixels without EXIF data, and a shared key.
+
+| Answer    | What happens                                                                                                                                                                                                       |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| VALID     | The risk is stored too                                                                                                                                                                                             |
+| UNCERTAIN | `AI_UNCERTAIN`. The citizen is not told.                                                                                                                                                                           |
+| INVALID   | `AI_INVALID`, which the Officer sees at once. While the report is REPORTED, the citizen gets the reason and can choose "Submit anyway" or take a new photo. If they do nothing, the report stays as it is as well. |
+
+- Each result is stored with the name and version of the model and its confidence. No answer changes the status, the priority or a closure.
+- "Submit anyway" is stored in `confirmed_at`, and the flag stays open.
+- A new photo belongs to the same report and counts towards the reports per hour. It is checked like the first one. The old photo stays for the staff, and its `AI_INVALID` is closed. Other flags of the old photo stay open. A result for the old photo that arrives later raises nothing.
+- A result for a rejected, linked or resolved issue is stored, without a flag or a message.
+- A result that arrives after the priority was set is stored and shown, and the priority stays.
+
 **When the AI service fails:**
 
-1. The report, its photos, a `VALIDATION_PENDING` flag and the AI job are saved in one transaction. The citizen gets a success response without waiting for the AI service.
-2. If the AI service answers, the worker clears `VALIDATION_PENDING` as `SYSTEM` once all photos are checked, and adds any AI flags.
-3. If it fails or takes longer than 30 seconds, the job is retried. The flag is already there, so there is nothing else to do.
-4. If every attempt fails, the flag stays open. An Officer can review the issue and clear the flag at any time, because flags never block.
+1. The report, its photo, a `VALIDATION_PENDING` flag and the AI job are saved in one transaction. The citizen gets a success response without waiting for the AI service.
+2. If the service is down, busy or slower than `AI_TIMEOUT_SECONDS`, the job is tried again later. 20 attempts take about 3 days.
+3. After the last attempt the flag stays open and the report shows "AI check failed". Admins get one notification per outage: the next one comes only after the service has answered in between. A photo that the service cannot read is not an outage.
+4. `npm run requeue-ai-checks` starts all failed checks again. An Officer can review the issue and clear the flag at any time, because flags never block.
 
-The AI job never touches `issues.status`. The AI service does not exist yet, so `AI_CHECK` only makes sure that `VALIDATION_PENDING` was raised, and ends as `DONE`. When the service is added, reports that still have the flag need a new `AI_CHECK` job, and this job type needs about 20 attempts to get through a weekend outage.
+**Repair photos.** The pothole check also runs on the repair photos of the contractor, and on the site photos of an Officer who finds "Repaired". A pothole raises `DAMAGE_VISIBLE`, once per submission or visit. If none is found, nothing is shown or said, because the model misses many potholes. The flag decides nothing, and the contractor is not told. An Officer sees it only after their own site photo. Approving or rejecting the repair closes it, which the audit log records.
+
+### Duplicates and recurrences
+
+**Possible duplicates** are the active issues within `DUPLICATE_RADIUS_M`. Nothing is linked without an Officer. Suggested are:
+
+- issues with a similar photo: the fingerprints differ in at most `DUPLICATE_PHOTO_BITS` of 64 bits
+- issues with a similar description: at least `DUPLICATE_TEXT_FROM`
+- issues whose description could not be compared
+
+Similar photos come first, then the most similar descriptions, then the nearest. Issues with a different description are listed under "Other reports nearby" and can still be linked. Descriptions are not compared if one is shorter than `DUPLICATE_MIN_TEXT` characters or is Marathi or Hindi in English letters, because the model does not understand that. `backend/src/domain/duplicates.ts` recognises it by a list of common words, so some such descriptions are missed.
+
+**Recurrence.** A new report gets `RECURRING` if a repair within `RECURRENCE_RADIUS_M` was approved at most `RECURRENCE_WINDOW_DAYS` before the report was sent, and that issue is still RESOLVED. This needs no AI. The Officer sees the latest of these repairs with its date and contractor, and the number of approved repairs within that radius at any time. They may be different potholes, and the label says "Approved repairs within 50 m" with the radius from the settings.
 
 ## 5. Nearby search
 
@@ -704,13 +763,13 @@ The outline is approximate. It covers 105 sq km, while the [official area](https
 
 The backend suggests a priority for an ACKNOWLEDGED issue and the Officer decides. `backend/src/domain/priority.ts` gives points for five factors and returns each one with its value:
 
-| Factor          | Most points | How                                                              |
-| --------------- | ----------- | ---------------------------------------------------------------- |
-| AI risk         | 50          | The risk from 0 to 1. Not available until the AI service exists. |
-| People affected | 25          | All points at 20 people                                          |
-| Time spread     | 15          | All points at 7 days between the first and the last person       |
-| Sensitive place | 30          | A school, hospital or major road within 150 m                    |
-| Recurring       | 20          | An open `RECURRING` flag. Nothing raises it yet.                 |
+| Factor          | Most points | How                                                                                                                                                  |
+| --------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AI risk         | 50          | The risk of the photo, from 0 to 1. Without a pothole in the photo or without a result it is missing, and the page says "Suggested without AI risk". |
+| People affected | 25          | All points at 20 people                                                                                                                              |
+| Time spread     | 15          | All points at 7 days between the first and the last person                                                                                           |
+| Sensitive place | 30          | A school, hospital or major road within 150 m                                                                                                        |
+| Recurring       | 20          | An open `RECURRING` flag                                                                                                                             |
 
 HIGH is suggested from 50 points, NORMAL from 20, and LOW below that.
 
@@ -883,47 +942,52 @@ A job is on the Escalations page as soon as its deadline passes. The flag and th
 
 SMKC has not decided these, so we use the defaults below. All of them are environment variables and can change without a code change.
 
-| Decision                                         | Variable                                   | Default                                                                                                         |
-| ------------------------------------------------ | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| Duplicate search radius                          | `DUPLICATE_RADIUS_M`                       | 50 m                                                                                                            |
-| SLA duration per priority                        | `SLA_WORKING_DAYS_HIGH`, `_NORMAL`, `_LOW` | 2, 7 and 15 working days (proposed, SMKC to confirm)                                                            |
-| Days of the week without work                    | `WEEKLY_DAYS_OFF`                          | Sunday (proposed, SMKC to confirm)                                                                              |
-| Names of the priorities                          | `PRIORITY_NAME_HIGH`, `_NORMAL`, `_LOW`    | High, Normal and Low. The database and the API always use `HIGH`, `NORMAL` and `LOW`.                           |
-| Lowest priority near a sensitive place           | `SENSITIVE_MIN_PRIORITY`                   | None. An administrator of the server sets it in `backend/.env`.                                                 |
-| Feedback window                                  | `FEEDBACK_WINDOW_DAYS`                     | 14 days, SMKC to confirm. The end date is stored when the issue is resolved, so later changes do not affect it. |
-| How long a repair may wait for a visit           | `VISIT_LIMIT_DAYS`                         | 2 working days, SMKC to confirm                                                                                 |
-| How long a repair may wait for a decision        | `DECISION_LIMIT_DAYS`                      | 2 working days, SMKC to confirm                                                                                 |
-| How long a dispute may wait for a decision       | `DISPUTE_LIMIT_DAYS`                       | 2 working days, SMKC to confirm                                                                                 |
-| How long a disputed repair may wait for a check  | `REINSPECTION_LIMIT_DAYS`                  | 2 working days, SMKC to confirm                                                                                 |
-| Working days between two reminders               | `REMINDER_REPEAT_DAYS`                     | 1, SMKC to confirm                                                                                              |
-| How often the worker looks for late work         | `DEADLINE_CHECK_MINUTES`                   | 15 minutes, SMKC to confirm                                                                                     |
-| May the assigning Officer also visit the repair? | `ASSIGNER_MAY_VERIFY`                      | Yes, SMKC to confirm. A small team could otherwise get stuck. The audit log shows when it happens.              |
-| May an Admin extend or reassign a late job?      | `ADMIN_MAY_CHANGE_JOBS`                    | No, SMKC to confirm                                                                                             |
-| What is public                                   | None                                       | Issues from ACKNOWLEDGED on, see [Home and the map](#home-and-the-map). SMKC to confirm.                        |
-| How long a repair is in Fixed recently           | `FIXED_RECENTLY_DAYS`                      | 30 days, SMKC to confirm                                                                                        |
+| Decision                                              | Variable                                   | Default                                                                                                         |
+| ----------------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| Duplicate search radius                               | `DUPLICATE_RADIUS_M`                       | 50 m                                                                                                            |
+| How near an earlier repair has to be for a recurrence | `RECURRENCE_RADIUS_M`                      | 50 m, SMKC to confirm                                                                                           |
+| How far back to look for a recurrence                 | `RECURRENCE_WINDOW_DAYS`                   | 90 days, SMKC to confirm                                                                                        |
+| SLA duration per priority                             | `SLA_WORKING_DAYS_HIGH`, `_NORMAL`, `_LOW` | 2, 7 and 15 working days (proposed, SMKC to confirm)                                                            |
+| Days of the week without work                         | `WEEKLY_DAYS_OFF`                          | Sunday (proposed, SMKC to confirm)                                                                              |
+| Names of the priorities                               | `PRIORITY_NAME_HIGH`, `_NORMAL`, `_LOW`    | High, Normal and Low. The database and the API always use `HIGH`, `NORMAL` and `LOW`.                           |
+| Lowest priority near a sensitive place                | `SENSITIVE_MIN_PRIORITY`                   | None. An administrator of the server sets it in `backend/.env`.                                                 |
+| Feedback window                                       | `FEEDBACK_WINDOW_DAYS`                     | 14 days, SMKC to confirm. The end date is stored when the issue is resolved, so later changes do not affect it. |
+| How long a repair may wait for a visit                | `VISIT_LIMIT_DAYS`                         | 2 working days, SMKC to confirm                                                                                 |
+| How long a repair may wait for a decision             | `DECISION_LIMIT_DAYS`                      | 2 working days, SMKC to confirm                                                                                 |
+| How long a dispute may wait for a decision            | `DISPUTE_LIMIT_DAYS`                       | 2 working days, SMKC to confirm                                                                                 |
+| How long a disputed repair may wait for a check       | `REINSPECTION_LIMIT_DAYS`                  | 2 working days, SMKC to confirm                                                                                 |
+| Working days between two reminders                    | `REMINDER_REPEAT_DAYS`                     | 1, SMKC to confirm                                                                                              |
+| How often the worker looks for late work              | `DEADLINE_CHECK_MINUTES`                   | 15 minutes, SMKC to confirm                                                                                     |
+| May the assigning Officer also visit the repair?      | `ASSIGNER_MAY_VERIFY`                      | Yes, SMKC to confirm. A small team could otherwise get stuck. The audit log shows when it happens.              |
+| May an Admin extend or reassign a late job?           | `ADMIN_MAY_CHANGE_JOBS`                    | No, SMKC to confirm                                                                                             |
+| What is public                                        | None                                       | Issues from ACKNOWLEDGED on, see [Home and the map](#home-and-the-map). SMKC to confirm.                        |
+| How long a repair is in Fixed recently                | `FIXED_RECENTLY_DAYS`                      | 30 days, SMKC to confirm                                                                                        |
 
 The rules do not list these, but the code needs a value for them too:
 
-| Decision                                                    | Variable                                                                             | Default                                                       |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| How far back to look for a recurrence                       | `RECURRENCE_WINDOW_DAYS`                                                             | 180 days                                                      |
-| When a GPS difference raises a flag                         | `LOCATION_MISMATCH_M`, `LOCATION_ACCURACY_FACTOR`                                    | More than 100 m and more than 1.5 times the reported accuracy |
-| Accuracy that makes a GPS difference suspicious             | `GOOD_ACCURACY_M`                                                                    | 50 m or better                                                |
-| Attempts before a job is FAILED                             | `JOB_MAX_ATTEMPTS`                                                                   | 5                                                             |
-| Photo size limit                                            | `MAX_PHOTO_MB`                                                                       | 5 MB, JPEG or PNG, one per report                             |
-| Photos in one repair submission                             | `MAX_REPAIR_PHOTOS`                                                                  | 5                                                             |
-| Photos of one visit                                         | `MAX_SITE_PHOTOS`                                                                    | 5                                                             |
-| Hour of the check for daily photos                          | `PROGRESS_CHECK_HOUR`                                                                | 20, in India                                                  |
-| Reports per citizen per hour                                | `REPORTS_PER_HOUR`                                                                   | 10                                                            |
-| How far outside the city outline a report is still accepted | `BOUNDARY_MARGIN_M`                                                                  | 500 m                                                         |
-| How long an access token lasts                              | `ACCESS_TOKEN_MINUTES`                                                               | 15 minutes                                                    |
-| Time without activity before staff are signed out (web)     | `SESSION_IDLE_MINUTES` in `web/.env`                                                 | 30 minutes                                                    |
-| How long a login lasts                                      | `REFRESH_TOKEN_DAYS`                                                                 | 30 days                                                       |
-| Points from which a priority is suggested                   | `PRIORITY_HIGH_FROM`, `PRIORITY_NORMAL_FROM`                                         | 50 and 20                                                     |
-| The most points per factor                                  | `PRIORITY_POINTS_AI_RISK`, `_SUPPORTERS`, `_TIME_SPREAD`, `_SENSITIVE`, `_RECURRING` | 50, 25, 15, 30 and 20                                         |
-| What gives the most points for support                      | `PRIORITY_FULL_SUPPORTERS`, `PRIORITY_FULL_SPREAD_DAYS`                              | 20 people and 7 days                                          |
-| New accounts                                                | `NEW_ACCOUNT_DAYS`, `NEW_ACCOUNT_LIMIT`                                              | Younger than 7 days, counted as 5 people at most              |
-| How near a sensitive place has to be                        | `SENSITIVE_RADIUS_M`                                                                 | 150 m                                                         |
+| Decision                                                                           | Variable                                                                             | Default                                                       |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| Similar descriptions, similar photos and the shortest description that is compared | `DUPLICATE_TEXT_FROM`, `DUPLICATE_PHOTO_BITS`, `DUPLICATE_MIN_TEXT`                  | 0.6, 10 of 64 bits and 15 characters                          |
+| Address of the AI service, and how long to wait for it                             | `AI_URL`, `AI_TIMEOUT_SECONDS`                                                       | None, and 30 seconds                                          |
+| Attempts before an AI check is FAILED                                              | `AI_JOB_ATTEMPTS`                                                                    | 20                                                            |
+| Limits of the models                                                               | In `ai/.env`, see `ai/.env.example`                                                  |                                                               |
+| When a GPS difference raises a flag                                                | `LOCATION_MISMATCH_M`, `LOCATION_ACCURACY_FACTOR`                                    | More than 100 m and more than 1.5 times the reported accuracy |
+| Accuracy that makes a GPS difference suspicious                                    | `GOOD_ACCURACY_M`                                                                    | 50 m or better                                                |
+| Attempts before a job is FAILED                                                    | `JOB_MAX_ATTEMPTS`                                                                   | 5                                                             |
+| Photo size limit                                                                   | `MAX_PHOTO_MB`                                                                       | 5 MB, JPEG or PNG, one per report                             |
+| Photos in one repair submission                                                    | `MAX_REPAIR_PHOTOS`                                                                  | 5                                                             |
+| Photos of one visit                                                                | `MAX_SITE_PHOTOS`                                                                    | 5                                                             |
+| Hour of the check for daily photos                                                 | `PROGRESS_CHECK_HOUR`                                                                | 20, in India                                                  |
+| Reports per citizen per hour                                                       | `REPORTS_PER_HOUR`                                                                   | 10                                                            |
+| How far outside the city outline a report is still accepted                        | `BOUNDARY_MARGIN_M`                                                                  | 500 m                                                         |
+| How long an access token lasts                                                     | `ACCESS_TOKEN_MINUTES`                                                               | 15 minutes                                                    |
+| Time without activity before staff are signed out (web)                            | `SESSION_IDLE_MINUTES` in `web/.env`                                                 | 30 minutes                                                    |
+| How long a login lasts                                                             | `REFRESH_TOKEN_DAYS`                                                                 | 30 days                                                       |
+| Points from which a priority is suggested                                          | `PRIORITY_HIGH_FROM`, `PRIORITY_NORMAL_FROM`                                         | 50 and 20                                                     |
+| The most points per factor                                                         | `PRIORITY_POINTS_AI_RISK`, `_SUPPORTERS`, `_TIME_SPREAD`, `_SENSITIVE`, `_RECURRING` | 50, 25, 15, 30 and 20                                         |
+| What gives the most points for support                                             | `PRIORITY_FULL_SUPPORTERS`, `PRIORITY_FULL_SPREAD_DAYS`                              | 20 people and 7 days                                          |
+| New accounts                                                                       | `NEW_ACCOUNT_DAYS`, `NEW_ACCOUNT_LIMIT`                                              | Younger than 7 days, counted as 5 people at most              |
+| How near a sensitive place has to be                                               | `SENSITIVE_RADIUS_M`                                                                 | 150 m                                                         |
 
 ## 7. Contradictions and gaps in the rules
 

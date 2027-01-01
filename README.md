@@ -8,7 +8,7 @@ Pothole reporting and repair tracking for Sangli-Miraj-Kupwad City Municipal Cor
 | `web/`      | Dashboard for Officers, and a page with alerts for Admins ([how to run](web/README.md)) |
 | `mobile/`   | App for Citizens, Contractors and Officers ([how to run](mobile/README.md))             |
 | `packages/` | Colours, text styles and icons shared by both apps                                      |
-| `ai/`       | Photo checking service (not started)                                                    |
+| `ai/`       | Service that checks photos and compares descriptions ([how to run](ai/README.md))       |
 | `docs/`     | Plans, decisions, [API notes](docs/api.md)                                              |
 
 ## Set up the backend
@@ -75,6 +75,8 @@ You need Node.js 24 and Oracle XE running on your machine. The commands are for 
    ```powershell
    npm run worker
    ```
+
+   The worker needs the [AI service](ai/README.md) to check photos. Without `AI_URL` in `.env`, those checks wait and everything else works.
 
 ## Test
 
