@@ -10,7 +10,8 @@ import {
   type Issue,
 } from "../db/issues";
 import { insertSupport, isAlreadySupported } from "../db/issueSupports";
-import { withTransaction } from "../db/pool";
+import { withConnection, withTransaction } from "../db/pool";
+import { findPublicPhotos } from "../db/publicPhotos";
 import type { User } from "../db/users";
 import { isActive } from "../domain/issueStatus";
 import { HttpError } from "../errors";
@@ -21,7 +22,7 @@ import { uploadPhoto } from "./photo";
 import { nearbyQuery, reportForm } from "./reportForm";
 import { sendImage } from "./sendImage";
 import { submitReport } from "./reports";
-import { issueSummary, nearbyView, reporterView, staffView } from "./views";
+import { nearbyView, ownReportView, reporterView, staffView } from "./views";
 
 export function issueRoutes(config: {
   auth: AuthConfig;
@@ -70,13 +71,27 @@ function listNearby(config: ReportConfig): RequestHandler {
     const { lat, lng } = parseInput(nearbyQuery, req.query);
     const from = { latitude: lat, longitude: lng };
     const issues = await findActiveIssuesNear(from, config.duplicateRadiusM);
-    res.json({ issues: issues.map((issue) => nearbyView(issue, from)) });
+    const citizenId = currentUser(req).id;
+    const visible = issues.filter(
+      (issue) => issue.reporterId === citizenId || issue.status !== "REPORTED",
+    );
+    const photos = await withConnection((connection) =>
+      findPublicPhotos(
+        connection,
+        visible.map(({ id }) => id),
+      ),
+    );
+    res.json({
+      issues: visible.map((issue) =>
+        nearbyView(issue, from, citizenId, photos.get(issue.id)?.before),
+      ),
+    });
   };
 }
 
 const listMine: RequestHandler = async (req, res) => {
   const issues = await findIssuesByReporter(currentUser(req).id);
-  res.json({ issues: issues.map(issueSummary) });
+  res.json({ issues: issues.map(ownReportView) });
 };
 
 const getIssue: RequestHandler = async (req, res) => {
@@ -96,14 +111,9 @@ const getPhoto: RequestHandler = async (req, res) => {
   sendImage(res, photo.content, photo.mimeType);
 };
 
-// Any citizen may see the thumbnail of an active issue, to answer "Is this the
-// same problem?".
 const getThumbnail: RequestHandler = async (req, res) => {
-  const issue = await findExistingIssue(parseInput(idField, req.params.id));
-  const thumbnail =
-    isActive(issue) || canRead(currentUser(req), issue)
-      ? await readReportThumbnail(issue.id)
-      : undefined;
+  const issue = await findReadableIssue(req.params.id, currentUser(req));
+  const thumbnail = await readReportThumbnail(issue.id);
   if (!thumbnail) {
     throw new HttpError(404, "Not found");
   }
@@ -126,7 +136,7 @@ async function saveSupport(issueId: number, citizen: User): Promise<boolean> {
     await withTransaction(async (connection) => {
       // Locked, so that an Officer cannot close the issue at the same moment.
       const issue = await lockIssue(connection, issueId);
-      if (!issue || !isActive(issue)) {
+      if (!issue || !isActive(issue) || issue.status === "REPORTED") {
         throw new HttpError(404, "Not found");
       }
       const supportId = await insertSupport(connection, issueId, citizen.id);

@@ -1,8 +1,9 @@
-import oracledb, { type Connection } from "oracledb";
-import type { Box } from "../domain/geo";
+import oracledb, { type BindParameter, type Connection } from "oracledb";
+import type { Box, Location } from "../domain/geo";
 import type { IssueStatus } from "../domain/issueStatus";
 import type { Priority } from "../domain/priority";
 import { idList, query, queryOn } from "./pool";
+import { NEEDS_AFTER_PHOTO } from "./publicPhotos";
 import type { User } from "./users";
 
 export interface Closure {
@@ -23,6 +24,9 @@ export interface Issue {
   repairRound: number;
   // Until when citizens can say if the repair is good. Null unless RESOLVED.
   feedbackUntil: Date | null;
+  // RESOLVED, but a citizen said that it is not fixed.
+  isBeingChecked: boolean;
+  wardNumber: number | null;
   supportCount: number;
   createdAt: Date;
   statusChangedAt: Date;
@@ -34,6 +38,7 @@ export interface NewIssue {
   description: string;
   latitude: number;
   longitude: number;
+  wardNumber?: number | null;
 }
 
 export interface StatusChange {
@@ -55,15 +60,21 @@ interface IssueRow {
   CLOSED_AT: Date | null;
   REPAIR_ROUND: number;
   FEEDBACK_UNTIL: Date | null;
+  IS_BEING_CHECKED: number;
+  WARD_NUMBER: number | null;
   SUPPORT_COUNT: number;
   CREATED_AT: Date;
   STATUS_CHANGED_AT: Date;
 }
 
+const IS_BEING_CHECKED = `i.status = 'RESOLVED' AND EXISTS (
+  SELECT 1 FROM disputes d WHERE d.issue_id = i.id AND d.decided_at IS NULL)`;
+
 const SELECT_ISSUE = `
   SELECT i.id, i.reporter_id, i.status, i.priority, i.description,
          i.latitude, i.longitude, i.closure_type, i.closure_reason, i.closed_at, i.repair_round,
-         i.feedback_until, i.created_at,
+         i.feedback_until, i.created_at, i.ward_number,
+         CASE WHEN ${IS_BEING_CHECKED} THEN 1 ELSE 0 END AS is_being_checked,
          (SELECT COUNT(*) FROM issue_supports s WHERE s.issue_id = i.id)
            AS support_count,
          (SELECT MAX(h.created_at) FROM issue_status_history h
@@ -86,6 +97,8 @@ function toIssue(row: IssueRow): Issue {
     },
     repairRound: row.REPAIR_ROUND,
     feedbackUntil: row.FEEDBACK_UNTIL,
+    isBeingChecked: row.IS_BEING_CHECKED === 1,
+    wardNumber: row.WARD_NUMBER,
     supportCount: row.SUPPORT_COUNT,
     createdAt: row.CREATED_AT,
     statusChangedAt: row.STATUS_CHANGED_AT,
@@ -284,21 +297,164 @@ export async function findIssuesByReporter(
   return rows.map(toIssue);
 }
 
+const IN_BOX = `i.latitude BETWEEN :min_latitude AND :max_latitude
+  AND i.longitude BETWEEN :min_longitude AND :max_longitude`;
+
+function boxBinds(box: Box) {
+  return {
+    min_latitude: box.minLatitude,
+    max_latitude: box.maxLatitude,
+    min_longitude: box.minLongitude,
+    max_longitude: box.maxLongitude,
+  };
+}
+
 export async function findActiveIssuesInBox(box: Box): Promise<Issue[]> {
   const rows = await query<IssueRow>(
     `${SELECT_ISSUE}
-     WHERE i.latitude BETWEEN :min_latitude AND :max_latitude
-       AND i.longitude BETWEEN :min_longitude AND :max_longitude
+     WHERE ${IN_BOX}
        AND i.status IN ('REPORTED', 'ACKNOWLEDGED', 'IN_PROGRESS')
        AND i.closure_type IS NULL`,
-    {
-      min_latitude: box.minLatitude,
-      max_latitude: box.maxLatitude,
-      min_longitude: box.minLongitude,
-      max_longitude: box.maxLongitude,
-    },
+    boxBinds(box),
   );
   return rows.map(toIssue);
+}
+
+// What citizens see of the issues of others. A repair that is being checked
+// again still counts as open.
+const PUBLIC_LISTS = {
+  OPEN: `i.closure_type IS NULL
+    AND (i.status IN ('ACKNOWLEDGED', 'IN_PROGRESS') OR (${IS_BEING_CHECKED}))`,
+  FIXED: `i.status = 'RESOLVED' AND i.closure_type IS NULL
+    AND i.resolved_at > SYSTIMESTAMP - NUMTODSINTERVAL(:fixed_days, 'DAY')
+    AND NOT (${IS_BEING_CHECKED})`,
+};
+
+export async function findOpenPublicPlaces(): Promise<
+  (Location & { id: number; createdAt: Date })[]
+> {
+  const rows = await query<
+    Pick<IssueRow, "ID" | "LATITUDE" | "LONGITUDE" | "CREATED_AT">
+  >(
+    `SELECT i.id, i.latitude, i.longitude, i.created_at FROM issues i
+     WHERE ${PUBLIC_LISTS.OPEN}`,
+  );
+  return rows.map((row) => ({
+    id: row.ID,
+    latitude: row.LATITUDE,
+    longitude: row.LONGITUDE,
+    createdAt: row.CREATED_AT,
+  }));
+}
+
+// The newest open reports, in the whole city or in one ward.
+export async function findOpenPublicIssues(
+  wardNumber: number | null,
+  offset: number,
+  limit: number,
+): Promise<{ issues: Issue[]; total: number }> {
+  return findPublicPage(
+    `${PUBLIC_LISTS.OPEN}
+     AND (:ward_number IS NULL OR i.ward_number = :ward_number)`,
+    "i.created_at DESC, i.id DESC",
+    { ward_number: { val: wardNumber, type: oracledb.NUMBER } },
+    offset,
+    limit,
+  );
+}
+
+export async function findFixedIssues(
+  days: number,
+  offset: number,
+  limit: number,
+): Promise<{ issues: Issue[]; total: number }> {
+  return findPublicPage(
+    PUBLIC_LISTS.FIXED,
+    "i.resolved_at DESC, i.id DESC",
+    { fixed_days: days },
+    offset,
+    limit,
+  );
+}
+
+async function findPublicPage(
+  condition: string,
+  order: string,
+  binds: Record<string, BindParameter | number>,
+  offset: number,
+  limit: number,
+): Promise<{ issues: Issue[]; total: number }> {
+  const rows = await query<IssueRow>(
+    `${SELECT_ISSUE} WHERE ${condition} ORDER BY ${order}
+     OFFSET :first ROWS FETCH NEXT :page_size ROWS ONLY`,
+    { ...binds, first: offset, page_size: limit },
+  );
+  const [{ TOTAL }] = await query<{ TOTAL: number }>(
+    `SELECT COUNT(*) AS total FROM issues i WHERE ${condition}`,
+    binds,
+  );
+  return { issues: rows.map(toIssue), total: TOTAL };
+}
+
+export type PinList = "active" | "fixed" | "mine";
+
+export interface Pin extends Location {
+  id: number;
+  status: IssueStatus;
+  isBeingChecked: boolean;
+}
+
+// "mine" has the own reports that are not closed, also before the review.
+export async function findPins(
+  list: PinList,
+  box: Box,
+  citizenId: number,
+  fixedDays: number,
+  limit: number,
+): Promise<Pin[]> {
+  const binds: Record<string, number> = { ...boxBinds(box), max_pins: limit };
+  let condition = PUBLIC_LISTS.OPEN;
+  if (list === "fixed") {
+    condition = PUBLIC_LISTS.FIXED;
+    binds.fixed_days = fixedDays;
+  } else if (list === "mine") {
+    condition = "i.reporter_id = :citizen_id AND i.closure_type IS NULL";
+    binds.citizen_id = citizenId;
+  }
+  const rows = await query<
+    Pick<
+      IssueRow,
+      "ID" | "LATITUDE" | "LONGITUDE" | "STATUS" | "IS_BEING_CHECKED"
+    >
+  >(
+    `SELECT i.id, i.latitude, i.longitude, i.status,
+            CASE WHEN ${IS_BEING_CHECKED} THEN 1 ELSE 0 END AS is_being_checked
+     FROM issues i WHERE ${IN_BOX} AND ${condition}
+     ORDER BY i.created_at DESC, i.id DESC
+     FETCH FIRST :max_pins ROWS ONLY`,
+    binds,
+  );
+  return rows.map((row) => ({
+    id: row.ID,
+    latitude: row.LATITUDE,
+    longitude: row.LONGITUDE,
+    status: row.STATUS,
+    isBeingChecked: row.IS_BEING_CHECKED === 1,
+  }));
+}
+
+// Approved repairs that citizens cannot see yet, newest first.
+export async function findRepairsToPublish(
+  offset: number,
+  limit: number,
+): Promise<{ issues: Issue[]; total: number }> {
+  return findPublicPage(
+    NEEDS_AFTER_PHOTO,
+    "i.resolved_at DESC, i.id DESC",
+    {},
+    offset,
+    limit,
+  );
 }
 
 export async function countReportsInLastHour(
@@ -321,9 +477,9 @@ export async function insertIssue(
 ): Promise<number> {
   const result = await connection.execute<{ id: number[] }>(
     `INSERT INTO issues (reporter_id, status, description, latitude, longitude,
-                         repair_round, created_at)
+                         ward_number, repair_round, created_at)
      VALUES (:reporter_id, :status, :description, :latitude, :longitude,
-             1, SYSTIMESTAMP AT TIME ZONE 'UTC')
+             :ward_number, 1, SYSTIMESTAMP AT TIME ZONE 'UTC')
      RETURNING id INTO :id`,
     {
       reporter_id: issue.reporterId,
@@ -331,6 +487,7 @@ export async function insertIssue(
       description: issue.description,
       latitude: issue.latitude,
       longitude: issue.longitude,
+      ward_number: { val: issue.wardNumber ?? null, type: oracledb.NUMBER },
       id: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
     },
   );

@@ -13,6 +13,7 @@ import { withConnection, withTransaction } from "../db/pool";
 import { lockUser, type User } from "../db/users";
 import { metresOutsideCity } from "../domain/cityBoundary";
 import { FIRST_STATUS } from "../domain/issueStatus";
+import { findWard } from "../domain/wards";
 import { HttpError } from "../errors";
 import { checkPhoto, type CheckedPhoto } from "./photo";
 import type { ReportForm } from "./reportForm";
@@ -128,6 +129,7 @@ async function saveReport(
     description: form.description,
     latitude: form.lat,
     longitude: form.lng,
+    wardNumber: findWard({ latitude: form.lat, longitude: form.lng }),
   });
   const photoId = await insertPhoto(connection, {
     kind: "REPORT",

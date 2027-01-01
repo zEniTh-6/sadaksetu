@@ -59,6 +59,7 @@ export function testConfig(env: NodeJS.ProcessEnv): Config {
     ASSIGNER_MAY_VERIFY: "true",
     ADMIN_MAY_CHANGE_JOBS: "false",
     FEEDBACK_WINDOW_DAYS: "14",
+    FIXED_RECENTLY_DAYS: "30",
   });
 }
 

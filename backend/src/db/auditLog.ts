@@ -54,6 +54,8 @@ export const AUDIT_ACTIONS = [
   "SESSION_ENDED",
   "ALL_SESSIONS_ENDED",
   "AUDIT_EXPORTED",
+  "PHOTO_PUBLISHED",
+  "PHOTO_UNPUBLISHED",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -66,6 +68,7 @@ export interface AuditEntry {
     | "ISSUE"
     | "ISSUE_SUPPORT"
     | "ISSUE_FLAG"
+    | "ISSUE_PHOTO"
     | "INFO_REQUEST"
     | "PRIORITY_DECISION"
     | "CONTRACTOR"
