@@ -214,7 +214,7 @@ Body: `message` and `clientRequestId` (UUID). Sends a question to the reporter a
 
 ### POST /officer/issues/:id/flags/:flagId/clear
 
-Body: `reason`. Closes the flag. Returns 404 if it is not open, and 403 for `ESCALATED` and `DISPUTED`, which only an Admin decides about.
+Body: `reason`. Closes the flag. Returns 404 if it is not open, and 403 for `ESCALATED`, `DISPUTED` and `REPAIR_MISMATCH`, which only an Admin decides about.
 
 ### POST /officer/issues/:id/flags/:flagId/confirm
 
@@ -283,7 +283,7 @@ Returns `priorityNames` and `issue`, with the same fields as in the list and:
 | `restrictedPeriods` | Restricted periods that have not ended                                                  |
 | `earlierJobs`       | Jobs that were reassigned, with `endedAt` and `endReason`                               |
 
-`job` and each of the `earlierJobs` also have the `progressUpdates` and `submissions` of the contractor, with `isLocationMissing`. Each photo has `capturedAt`, `deviceTime`, `receivedAt`, `latitude`, `longitude` and `accuracyM`, and is served at `GET /officer/issues/:id/photos/:photoId` and `/thumbnail`. `pausedBy` lists `OFFICER` and `SUBMISSION`. While a repair waits, reassigning, moving the deadline and resuming it give 409.
+`job` and each of the `earlierJobs` also have the `progressUpdates` and `submissions` of the contractor, with `isLocationMissing`. Each photo has `capturedAt`, `deviceTime`, `receivedAt`, `latitude`, `longitude` and `accuracyM`, and is served at `GET /officer/issues/:id/photos/:photoId` and `/thumbnail`. A repair that is still hidden from this Officer has only `id`, `state`, `receivedAt` and `isHidden`, see below. `pausedBy` lists `OFFICER` and `SUBMISSION`. While a repair waits, reassigning, moving the deadline and resuming it give 409.
 
 Returns 404 for an issue that is closed, REPORTED or RESOLVED. The endpoints below return the same.
 
@@ -302,6 +302,59 @@ Body: `deadline` and `reason`. Moves the deadline later or earlier. Returns 409 
 ### POST /officer/issues/:id/deadline/pause and /deadline/resume
 
 Body: `reason`.
+
+## Repair verification
+
+Officer only, except for the last endpoint. While a repair waits for a decision, an Officer without a site photo for it sees only its `id`, `state` and `receivedAt`, with `isHidden` set to `true`. This is the same in every endpoint. Flags about the repair are left out, and its photos give 403.
+
+### GET /officer/visits
+
+Returns `visits`: the repairs that wait for a decision, highest priority first and then earliest deadline. Each has the fields of `GET /issues/mine`, `priority`, `priorityName`, `deadline`, `remainingDays`, `isPaused`, `isOverdue`, `submissionId`, `submittedAt` and `ownVisit`. `ownVisit` is `NONE`, `STARTED` (there is a photo, but no finding) or `FINISHED`.
+
+With `ASSIGNER_MAY_VERIFY=false`, the jobs this Officer assigned are left out, and the endpoints below give 403 for them.
+
+### GET /officer/issues/:id/repairs
+
+Returns `issue` with every submitted repair, also after the issue is RESOLVED. Returns 404 if nothing was submitted.
+
+| Field           | Meaning                                            |
+| --------------- | -------------------------------------------------- |
+| `reportPhoto`   | The original photo                                 |
+| `flags`         | Open flags that are not about one repair           |
+| `mayVerify`     | `false` if another Officer has to check the repair |
+| `maxSitePhotos` | Photos in one visit                                |
+| `submissions`   | The repairs, oldest first                          |
+
+Each submission that is not hidden has `contractor`, `note`, `photos`, `flags`, `decidedAt`, `decisionReason`, and for an approved one `completedAt` and `isOnTime`. Its `visits` have `officer`, `isOwn`, `finding`, `differenceReason`, `lengthM`, `widthM`, `notes`, `isFarAway`, `isLocationMissing`, `startedAt`, `finishedAt` and `photos`. Its `decision` has `hasOwnVisit`, `latestFinding` and `needsApprovalReason`.
+
+Each photo has the three times, the location, `accuracyM`, and `distanceM` to the place of the report. The endpoints below return the same `issue`.
+
+### POST /officer/submissions/:id/photos
+
+Multipart, with the same fields as `POST /contractor/jobs/:issueId/progress` but without `note`. The first photo starts a visit, and more photos belong to it until the finding is saved. Returns 201, or 200 for a repeated `client_request_id`. Returns 409 if the repair is already decided or the visit has all its photos.
+
+### POST /officer/visits/:id/finding
+
+| Field               | Required                                                 | Meaning                                         |
+| ------------------- | -------------------------------------------------------- | ----------------------------------------------- |
+| `finding`           | yes                                                      | `REPAIRED`, `PARTLY_REPAIRED` or `NOT_REPAIRED` |
+| `lengthM`, `widthM` | unless `NOT_REPAIRED`                                    | Size of the repair in metres                    |
+| `notes`             | no                                                       | Up to 1000 characters                           |
+| `differenceReason`  | if an earlier visit for this repair found something else | Why the finding differs                         |
+
+Sending the same again changes nothing. Returns 409 for a different finding, and 404 for the visit of another Officer. `NOT_REPAIRED` raises `REPAIR_MISMATCH` and notifies the Admins.
+
+### POST /officer/submissions/:id/approve
+
+Body: `reason`, needed if `needsApprovalReason` is `true`. The repair becomes APPROVED and the issue RESOLVED. The reporter, the supporters and the contractor are notified. Returns 409 without a finished visit of this Officer, if the latest finding is not `REPAIRED`, or if the repair is already decided.
+
+### POST /officer/submissions/:id/reject
+
+Body: `reason`, which the contractor reads. The repair becomes REJECTED, the issue stays IN_PROGRESS, and the deadline continues. Returns 409 without a finished visit of this Officer, or if the repair is already decided.
+
+### GET /admin/repair-mismatches
+
+Admin only. Returns `mismatches`, newest first: `flagId`, `issueId`, `reference`, `raisedAt`, `contractor`, `officer` and `submissionState`.
 
 ## Contractor jobs
 
@@ -362,4 +415,4 @@ Any role. Returns `notifications`, newest first, paginated:
 }
 ```
 
-`eventType` is `ISSUE_ACCEPTED`, `ISSUE_REJECTED`, `ISSUE_DUPLICATE` or `INFO_REQUESTED` for a citizen, and `JOB_ASSIGNED`, `JOB_TAKEN_AWAY`, `JOB_CANCELLED`, `JOB_PRIORITY_CHANGED`, `DEADLINE_CHANGED`, `DEADLINE_PAUSED` or `DEADLINE_RESUMED` for a contractor, and `REPAIR_SUBMITTED` or `MISSED_PROGRESS` for an Officer. `WORK_STARTED` goes to the reporter and the Officer. `message` holds the reason, the question or the instructions, and is `null` if there is none.
+`eventType` is `ISSUE_ACCEPTED`, `ISSUE_REJECTED`, `ISSUE_DUPLICATE` or `INFO_REQUESTED` for a citizen, and `JOB_ASSIGNED`, `JOB_TAKEN_AWAY`, `JOB_CANCELLED`, `JOB_PRIORITY_CHANGED`, `DEADLINE_CHANGED`, `DEADLINE_PAUSED`, `DEADLINE_RESUMED`, `REPAIR_APPROVED` or `REPAIR_REJECTED` for a contractor, and `REPAIR_SUBMITTED` or `MISSED_PROGRESS` for an Officer. `REPAIR_MISMATCH` goes to the Admins, `ISSUE_RESOLVED` to the reporter and the supporters, and `WORK_STARTED` to the reporter and the Officer. `message` holds the reason, the question or the instructions, and is `null` if there is none.
