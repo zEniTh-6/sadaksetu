@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
+import { EmptyState } from "@/components/EmptyState";
 import { messages } from "@/messages";
 import { StaffScreen } from "@/session/StaffScreen";
-import { RepairMismatches } from "./RepairMismatches";
 
 const { overview } = messages;
 
@@ -11,8 +11,8 @@ export const metadata: Metadata = {
 
 export default function OverviewPage() {
   return (
-    <StaffScreen role="ADMIN" title={overview.title}>
-      <RepairMismatches />
+    <StaffScreen role="ADMIN" title={overview.title} currentHref="/overview">
+      <EmptyState title={overview.empty} message={overview.emptyNote} />
     </StaffScreen>
   );
 }

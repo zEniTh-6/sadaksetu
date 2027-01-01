@@ -14,9 +14,23 @@ interface RepairIssue extends IssueSummary {
   remainingDays: number;
 }
 
-export interface WaitingRepair extends RepairIssue {
+export interface Waiting {
+  waitingFor: "VISIT" | "DECISION";
+  waitingSince: string;
+  // Why an Admin asked for another visit.
+  revisitReason: string | null;
+}
+
+interface WaitingRepair extends RepairIssue, Waiting {
   submissionId: number;
   submittedAt: string;
+}
+
+export interface RepairToDecide extends WaitingRepair {
+  finding: Finding;
+}
+
+export interface RepairToVisit extends WaitingRepair {
   ownVisit: "NONE" | "STARTED" | "FINISHED";
 }
 
@@ -43,6 +57,8 @@ export interface Visit {
   flags: Flag[];
   startedAt: string;
   finishedAt: string | null;
+  revisitAskedAt: string | null;
+  revisitReason: string | null;
   photos: RepairPhoto[];
 }
 
@@ -63,14 +79,16 @@ export interface OpenSubmission extends SubmissionBase {
   note: string | null;
   decidedAt: string | null;
   decisionReason: string | null;
+  decidedFinding: Finding | null;
   completedAt: string | null;
   isOnTime: boolean | null;
   flags: Flag[];
   photos: RepairPhoto[];
   visits: Visit[];
   decision: {
-    hasOwnVisit: boolean;
-    latestFinding: Finding | null;
+    visitId: number | null;
+    finding: Finding | null;
+    isRevisitAsked: boolean;
     needsApprovalReason: boolean;
   };
 }
@@ -80,55 +98,48 @@ export type Submission = HiddenSubmission | OpenSubmission;
 export interface RepairDetails extends RepairIssue {
   reportPhoto: RepairPhoto;
   flags: Flag[];
+  waiting: Waiting | null;
   mayVerify: boolean;
   submissions: Submission[];
 }
 
-export interface RepairMismatch {
-  flagId: number;
-  issueId: number;
-  reference: string;
-  raisedAt: string;
-  contractor: string;
-  officer: string;
-  submissionState: SubmissionState;
-}
-
-export async function getWaitingRepairs(): Promise<WaitingRepair[]> {
-  const { visits } = await getJson<{ visits: WaitingRepair[] }>(
+export async function getRepairsToVisit(): Promise<RepairToVisit[]> {
+  const { visits } = await getJson<{ visits: RepairToVisit[] }>(
     "/officer/visits",
   );
   return visits;
 }
 
-export async function getRepairs(issueId: number): Promise<RepairDetails> {
+export async function getRepairsToDecide(): Promise<RepairToDecide[]> {
+  const { repairs } = await getJson<{ repairs: RepairToDecide[] }>(
+    "/admin/repairs",
+  );
+  return repairs;
+}
+
+// An Officer may not see everything yet, an Admin may.
+export async function getRepairs(
+  issueId: number,
+  role: "OFFICER" | "ADMIN",
+): Promise<RepairDetails> {
   const { issue } = await getJson<{ issue: RepairDetails }>(
-    `/officer/issues/${issueId}/repairs`,
+    role === "ADMIN"
+      ? `/admin/repairs/${issueId}`
+      : `/officer/issues/${issueId}/repairs`,
   );
   return issue;
 }
 
-async function decide(
-  submissionId: number,
-  action: "approve" | "reject",
-  body: object,
+// The visit says which finding the Admin has seen.
+export async function decideRepair(
+  issueId: number,
+  action: "approve" | "reject" | "ask-visit",
+  visitId: number,
+  reason: string,
 ): Promise<RepairDetails> {
   const { issue } = await postJson<{ issue: RepairDetails }>(
-    `/officer/submissions/${submissionId}/${action}`,
-    body,
+    `/admin/repairs/${issueId}/${action}`,
+    { visitId, reason },
   );
   return issue;
-}
-
-export const approveRepair = (submissionId: number, reason: string) =>
-  decide(submissionId, "approve", { reason });
-
-export const rejectRepair = (submissionId: number, reason: string) =>
-  decide(submissionId, "reject", { reason });
-
-export async function getRepairMismatches(): Promise<RepairMismatch[]> {
-  const { mismatches } = await getJson<{ mismatches: RepairMismatch[] }>(
-    "/admin/repair-mismatches",
-  );
-  return mismatches;
 }

@@ -12,8 +12,13 @@ import { IssueOverview } from "./IssueOverview";
 
 const { evidence } = messages;
 
-export function RepairEvidence({ id }: { id: number }) {
-  const load = useCallback(() => getRepairs(id), [id]);
+interface Props {
+  id: number;
+  role: "OFFICER" | "ADMIN";
+}
+
+export function RepairEvidence({ id, role }: Props) {
+  const load = useCallback(() => getRepairs(id, role), [id, role]);
   const { data: issue, error, reload, setData } = useLoad(load);
   const [done, setDone] = useState<string>();
 
@@ -46,12 +51,13 @@ export function RepairEvidence({ id }: { id: number }) {
   return (
     <div className={styles.page}>
       {done && <Message kind="info" icon="checkCircle" title={done} />}
-      <IssueOverview issue={issue} />
+      <IssueOverview issue={issue} role={role} />
       {issue.submissions
         .map((submission, index) => (
           <Attempt
             key={submission.id}
             {...actions}
+            role={role}
             submission={submission}
             position={index + 1}
           />

@@ -17,7 +17,7 @@ Checks: `npm test`, `npm run typecheck`, `npm run lint` and `npm run build`. Pag
 ## How it talks to the backend
 
 - `/session/login`, `/session/refresh` and `/session/logout` keep the refresh token in a cookie that page scripts cannot read. The access token is only in the memory of the page.
-- `/api/...` passes requests for `/issues`, `/officer` and `/admin/repair-mismatches` on to `API_URL`, with the access token and without cookies.
+- `/api/...` passes requests for `/issues`, `/officer` and `/admin/repairs` on to `API_URL`, with the access token and without cookies.
 
 ## Settings
 

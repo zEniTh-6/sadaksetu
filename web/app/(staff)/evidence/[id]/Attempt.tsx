@@ -12,7 +12,7 @@ import type {
 import { messages } from "@/messages";
 import type { ActionProps } from "../../ActionDialog";
 import styles from "../Evidence.module.css";
-import { Decision } from "./Decision";
+import { Decision } from "../../repairs/[id]/Decision";
 import { EvidencePhotos } from "./EvidencePhotos";
 import { FlagList } from "./FlagList";
 
@@ -21,16 +21,17 @@ const { evidence } = messages;
 interface Props extends ActionProps<RepairDetails> {
   submission: Submission;
   position: number;
+  role: "OFFICER" | "ADMIN";
 }
 
 // One submitted repair with everything that is known about it.
-export function Attempt({ submission, position, ...actions }: Props) {
+export function Attempt({ submission, position, role, ...actions }: Props) {
   const { isHidden } = submission;
   return (
     <section className={styles.section} aria-label={evidence.attempt(position)}>
       <SectionTitle
         title={evidence.attempt(position)}
-        note={`${evidence.submitted(formatDateTime(submission.receivedAt))} · ${evidence.states[submission.state]}`}
+        note={`${evidence.submitted(formatDateTime(submission.receivedAt))} · ${stateText(submission)}`}
       />
       <div className={styles.photos}>
         <EvidencePhotos
@@ -63,12 +64,57 @@ export function Attempt({ submission, position, ...actions }: Props) {
         />
       </div>
       {!isHidden && <Facts submission={submission} />}
-      {submission.state === "SUBMITTED" ? (
+      {submission.state !== "SUBMITTED" ? (
+        !isHidden && <PastDecision submission={submission} />
+      ) : role === "ADMIN" && !isHidden ? (
         <Decision {...actions} submission={submission} />
       ) : (
-        !isHidden && <PastDecision submission={submission} />
+        <NextStep issue={actions.issue} />
       )}
     </section>
+  );
+}
+
+function stateText(submission: Submission): string {
+  return !submission.isHidden &&
+    submission.state === "REJECTED" &&
+    submission.decidedFinding === "PARTLY_REPAIRED"
+    ? evidence.sentBack
+    : evidence.states[submission.state];
+}
+
+// What an Officer can do, or is waiting for.
+function NextStep({ issue }: { issue: RepairDetails }) {
+  if (issue.waiting?.waitingFor === "DECISION") {
+    return (
+      <Message kind="info" icon="schedule" title={evidence.waitsForAdmin} />
+    );
+  }
+  if (!issue.mayVerify) {
+    return (
+      <Message
+        kind="info"
+        icon="group"
+        title={evidence.otherOfficer}
+        message={evidence.otherOfficerNote}
+      />
+    );
+  }
+  const reason = issue.waiting?.revisitReason;
+  return reason ? (
+    <Message
+      kind="info"
+      icon="pinDrop"
+      title={evidence.revisit}
+      message={evidence.revisitNote(reason)}
+    />
+  ) : (
+    <Message
+      kind="info"
+      icon="pinDrop"
+      title={evidence.waitsForVisit}
+      message={evidence.hiddenNote}
+    />
   );
 }
 
@@ -123,6 +169,11 @@ function VisitFacts({ visit }: { visit: Visit }) {
       )}
       {visit.isFarAway && <p>{evidence.farAway}</p>}
       {visit.isLocationMissing && <p>{evidence.noLocation}</p>}
+      {visit.revisitReason && (
+        <p className={styles.text}>
+          {evidence.askedAgain(visit.revisitReason)}
+        </p>
+      )}
       {flags.length > 0 && <FlagList flags={flags} />}
     </Detail>
   );
@@ -134,7 +185,7 @@ function PastDecision({ submission }: { submission: OpenSubmission }) {
   return (
     <Card>
       <Detail label={evidence.decision}>
-        <p className={styles.strong}>{evidence.states[submission.state]}</p>
+        <p className={styles.strong}>{stateText(submission)}</p>
         {submission.decidedAt && <p>{formatDateTime(submission.decidedAt)}</p>}
         {submission.decisionReason && (
           <p className={styles.text}>{submission.decisionReason}</p>

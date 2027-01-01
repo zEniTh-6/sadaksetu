@@ -1,8 +1,8 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RepairEvidence } from "@/app/(staff)/evidence/[id]/RepairEvidence";
 import { EvidenceQueue } from "@/app/(staff)/evidence/EvidenceQueue";
-import { RepairMismatches } from "@/app/(staff)/overview/RepairMismatches";
+import { DecisionQueue } from "@/app/(staff)/repairs/DecisionQueue";
 import * as api from "@/lib/api";
 import type {
   OpenSubmission,
@@ -50,6 +50,8 @@ function visit(changes: Partial<Visit> = {}): Visit {
     flags: [],
     startedAt: "2027-01-21T05:00:00.000Z",
     finishedAt: "2027-01-21T05:10:00.000Z",
+    revisitAskedAt: null,
+    revisitReason: null,
     photos: [photo("site")],
     ...changes,
   };
@@ -65,14 +67,16 @@ function submission(changes: Partial<OpenSubmission> = {}): OpenSubmission {
     note: "Hot mix",
     decidedAt: null,
     decisionReason: null,
+    decidedFinding: null,
     completedAt: null,
     isOnTime: null,
     flags: [],
     photos: [photo("repair-1", 1112), photo("repair-2")],
     visits: [visit()],
     decision: {
-      hasOwnVisit: true,
-      latestFinding: "REPAIRED",
+      visitId: 3,
+      finding: "REPAIRED",
+      isRevisitAsked: false,
       needsApprovalReason: false,
     },
     ...changes,
@@ -106,16 +110,21 @@ function issue(changes: Partial<RepairDetails> = {}): RepairDetails {
     remainingDays: 3,
     reportPhoto: photo("report", 0),
     flags: [],
+    waiting: {
+      waitingFor: "DECISION",
+      waitingSince: "2027-01-21T05:10:00.000Z",
+      revisitReason: null,
+    },
     mayVerify: true,
     submissions: [submission()],
     ...changes,
   };
 }
 
-async function open(loaded = issue()) {
+async function open(loaded = issue(), role: "OFFICER" | "ADMIN" = "ADMIN") {
   const user = userEvent.setup();
   getJson.mockResolvedValue({ issue: loaded });
-  render(<RepairEvidence id={1} />);
+  render(<RepairEvidence id={1} role={role} />);
   await screen.findByRole("heading", { name: "Details" });
   return user;
 }
@@ -166,22 +175,46 @@ test("a flag about a site photo is shown with that visit", async () => {
   ).toBeTruthy();
 });
 
-test("nothing can be seen or decided before the own visit", async () => {
-  await open(issue({ submissions: [hidden] }));
+const toVisit = {
+  waitingFor: "VISIT" as const,
+  waitingSince: "2027-01-20T05:10:00.000Z",
+  revisitReason: null,
+};
+
+test("an Officer sees nothing before the own visit", async () => {
+  await open(issue({ waiting: toVisit, submissions: [hidden] }), "OFFICER");
 
   expect(screen.getByText("Hidden until you visit")).toBeInTheDocument();
-  expect(screen.getByText("Visit the place first")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
+  expect(
+    screen.getByText("An Officer has to visit the place"),
+  ).toBeInTheDocument();
   expect(getPhoto.mock.calls.flat()).toEqual(["/report"]);
 });
 
 test("the Officer who assigned the job may be kept out", async () => {
-  await open(issue({ mayVerify: false, submissions: [hidden] }));
+  await open(
+    issue({ waiting: toVisit, mayVerify: false, submissions: [hidden] }),
+    "OFFICER",
+  );
 
   expect(
     screen.getByText("Another Officer has to check this repair"),
   ).toBeInTheDocument();
+});
+
+test("an Officer can read the evidence, but decides nothing", async () => {
+  await open(issue(), "OFFICER");
+
+  expect(
+    screen.getByText("An Admin decides about this repair"),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(/^For the Admin since 21 Jan 2027/),
+  ).toBeInTheDocument();
+  for (const name of ["Approve", "Reject", "Ask for another visit"]) {
+    expect(screen.queryByRole("button", { name })).toBeNull();
+  }
+  expect(getJson).toHaveBeenCalledWith("/officer/issues/1/repairs");
 });
 
 describe("approving", () => {
@@ -204,7 +237,8 @@ describe("approving", () => {
       await screen.findByText("Repair approved. The issue is resolved."),
     ).toBeInTheDocument();
     expect(postJson).toHaveBeenCalledTimes(1);
-    expect(postJson).toHaveBeenCalledWith("/officer/submissions/9/approve", {
+    expect(postJson).toHaveBeenCalledWith("/admin/repairs/1/approve", {
+      visitId: 3,
       reason: "",
     });
     expect(screen.getByText(/^Done .*, in time$/)).toBeInTheDocument();
@@ -218,8 +252,9 @@ describe("approving", () => {
           submission({
             visits: [visit({ isFarAway: true })],
             decision: {
-              hasOwnVisit: true,
-              latestFinding: "REPAIRED",
+              visitId: 3,
+              finding: "REPAIRED",
+              isRevisitAsked: false,
               needsApprovalReason: true,
             },
           }),
@@ -235,7 +270,8 @@ describe("approving", () => {
     postJson.mockResolvedValue({ issue: issue() });
     await user.type(dialog().getByRole("textbox"), "No signal");
     await user.click(dialog().getByRole("button", { name: "Approve" }));
-    expect(postJson).toHaveBeenCalledWith("/officer/submissions/9/approve", {
+    expect(postJson).toHaveBeenCalledWith("/admin/repairs/1/approve", {
+      visitId: 3,
       reason: "No signal",
     });
   });
@@ -256,8 +292,9 @@ describe("approving", () => {
               }),
             ],
             decision: {
-              hasOwnVisit: true,
-              latestFinding: "NOT_REPAIRED",
+              visitId: 4,
+              finding: "NOT_REPAIRED",
+              isRevisitAsked: false,
               needsApprovalReason: false,
             },
           }),
@@ -273,7 +310,7 @@ describe("approving", () => {
   });
 });
 
-test("rejecting needs a reason, and a second decision asks to reload", async () => {
+test("rejecting needs a reason, and a newer finding asks to reload", async () => {
   const user = await open();
   await user.click(button("Reject"));
   await user.click(dialog().getByRole("button", { name: "Reject" }));
@@ -281,17 +318,100 @@ test("rejecting needs a reason, and a second decision asks to reload", async () 
   expect(postJson).not.toHaveBeenCalled();
 
   postJson.mockRejectedValue(
-    new api.ApiError(409, "This repair is already approved."),
+    new api.ApiError(409, "There is a newer finding for this repair."),
   );
   await user.type(dialog().getByRole("textbox"), "The edge is loose");
   await user.click(dialog().getByRole("button", { name: "Reject" }));
 
   expect(
-    await dialog().findByText(/This repair is already approved/),
+    await dialog().findByText(/There is a newer finding/),
   ).toBeInTheDocument();
   expect(
     dialog().getByRole("button", { name: "Load the report again" }),
   ).toBeEnabled();
+});
+
+test("a repair that is partly done is sent back to finish", async () => {
+  const user = await open(
+    issue({
+      submissions: [
+        submission({
+          visits: [visit({ finding: "PARTLY_REPAIRED" })],
+          decision: {
+            visitId: 3,
+            finding: "PARTLY_REPAIRED",
+            isRevisitAsked: false,
+            needsApprovalReason: false,
+          },
+        }),
+      ],
+    }),
+  );
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
+
+  await user.click(button("Send back to finish"));
+  const send = dialog().getByRole("button", { name: "Send back to finish" });
+  await user.click(send);
+  expect(dialog().getByText("Give a reason")).toBeInTheDocument();
+  expect(postJson).not.toHaveBeenCalled();
+
+  const sentBack = submission({
+    state: "REJECTED",
+    decidedAt: "2027-01-22T05:00:00.000Z",
+    decisionReason: "The right edge",
+    decidedFinding: "PARTLY_REPAIRED",
+  });
+  postJson.mockResolvedValue({
+    issue: issue({ waiting: null, submissions: [sentBack] }),
+  });
+  await user.type(dialog().getByRole("textbox"), "The right edge");
+  await user.click(send);
+
+  expect(postJson).toHaveBeenCalledWith("/admin/repairs/1/reject", {
+    visitId: 3,
+    reason: "The right edge",
+  });
+  expect(await screen.findByText("Sent back to finish")).toBeInTheDocument();
+  expect(screen.queryByText("Rejected")).toBeNull();
+});
+
+test("asking for another visit stops every decision until then", async () => {
+  const user = await open();
+  const reason = "The photo is too dark";
+  const waiting = { ...toVisit, revisitReason: reason };
+  postJson.mockResolvedValue({
+    issue: issue({
+      waiting,
+      submissions: [
+        submission({
+          decision: {
+            visitId: 3,
+            finding: "REPAIRED",
+            isRevisitAsked: true,
+            needsApprovalReason: false,
+          },
+        }),
+      ],
+    }),
+  });
+
+  await user.click(button("Ask for another visit"));
+  await user.type(dialog().getByRole("textbox"), reason);
+  await user.click(
+    dialog().getByRole("button", { name: "Ask for another visit" }),
+  );
+
+  expect(postJson).toHaveBeenCalledWith("/admin/repairs/1/ask-visit", {
+    visitId: 3,
+    reason,
+  });
+  expect(
+    await screen.findByText("Waiting for another visit"),
+  ).toBeInTheDocument();
+  for (const name of ["Approve", "Reject", "Ask for another visit"]) {
+    expect(screen.queryByRole("button", { name })).toBeNull();
+  }
 });
 
 test("every attempt is shown, the latest one first", async () => {
@@ -318,20 +438,26 @@ test("every attempt is shown, the latest one first", async () => {
   );
 });
 
-test("the list says which repairs are ready to decide", async () => {
+const row = {
+  ...issue(),
+  submissionId: 9,
+  submittedAt: "2027-01-20T05:10:00.000Z",
+};
+
+test("the Officer's list shows the wait and what the Admin asked", async () => {
   getJson.mockResolvedValue({
     visits: [
-      {
-        ...issue(),
-        submissionId: 9,
-        submittedAt: "2027-01-20T05:10:00.000Z",
-        ownVisit: "FINISHED",
-      },
+      { ...row, ...toVisit, revisitReason: "Too dark", ownVisit: "NONE" },
     ],
   });
   render(<EvidenceQueue />);
 
-  expect(await screen.findByText("Ready to decide")).toBeInTheDocument();
+  expect(
+    await screen.findByText(/^For a visit since 20 Jan 2027/),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText("Another visit was asked for: Too dark"),
+  ).toBeInTheDocument();
   expect(screen.getByText("Paused, 3 working days left")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /SMKC-000001/ })).toHaveAttribute(
     "href",
@@ -339,28 +465,19 @@ test("the list says which repairs are ready to decide", async () => {
   );
 });
 
-test("an Admin sees the repairs that were not found", async () => {
+test("the Admin's list shows the wait and the finding", async () => {
   getJson.mockResolvedValue({
-    mismatches: [
-      {
-        flagId: 4,
-        issueId: 1,
-        reference: "SMKC-000001",
-        raisedAt: "2027-01-21T05:10:00.000Z",
-        contractor: "Krishna Roadworks",
-        officer: "Sunita Patil",
-        submissionState: "REJECTED",
-      },
-    ],
+    repairs: [{ ...row, ...row.waiting, finding: "PARTLY_REPAIRED" }],
   });
-  render(<RepairMismatches />);
+  render(<DecisionQueue />);
 
-  await waitFor(() =>
-    expect(
-      screen.getByText("SMKC-000001, Krishna Roadworks"),
-    ).toBeInTheDocument(),
-  );
+  expect(await screen.findByText("Partly repaired")).toBeInTheDocument();
   expect(
-    screen.getByText("Checked by Sunita Patil. The repair was rejected."),
+    screen.getByText(/^For the Admin since 21 Jan 2027/),
   ).toBeInTheDocument();
+  expect(getJson).toHaveBeenCalledWith("/admin/repairs");
+  expect(screen.getByRole("link", { name: /SMKC-000001/ })).toHaveAttribute(
+    "href",
+    "/repairs/1",
+  );
 });
