@@ -79,6 +79,7 @@ export const en = {
     emptyNote: "You will see it here when something changes.",
     openJob: "Open the job",
     openRepair: "Open the repair",
+    openReport: "Open the report",
     openOverdue: "Overdue jobs",
     workStarted: "Work has started",
     missedProgress: "No progress photo",

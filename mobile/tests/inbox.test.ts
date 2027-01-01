@@ -17,6 +17,7 @@ function notification(changes: Partial<Notification> = {}): Notification {
       status: "RESOLVED",
       closureType: null,
       isOwnReport: true,
+      isOwnOpenJob: true,
     },
     lateCounts: null,
     ...changes,
@@ -49,6 +50,18 @@ describe("what a message opens", () => {
     expect(pathOf("JOB_ASSIGNED")).toBe("/jobs/12");
     expect(pathOf("JOB_TAKEN_AWAY")).toBeUndefined();
     expect(pathOf("REPAIR_APPROVED")).toBeUndefined();
+
+    const ended = { ...notification().issue!, isOwnOpenJob: false };
+    expect(
+      inboxEntry(
+        notification({ eventType: "JOB_ASSIGNED", issue: ended }),
+        "CONTRACTOR",
+      ),
+    ).toEqual({
+      icon: "assignment",
+      title: "You have a new job",
+      note: "This job has ended.",
+    });
   });
 
   test("a visit for an Officer, and nothing for a job", () => {

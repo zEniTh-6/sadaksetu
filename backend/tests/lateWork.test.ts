@@ -728,6 +728,34 @@ describe("with the database", () => {
     const unread = async (account: Account) =>
       (await get("/me/notifications/unread-count", account)).body.unread;
 
+    test("tells the contractor which jobs are still theirs", async () => {
+      const kept = await addJob("2027-01-13");
+      const lost = await addJob("2027-01-13");
+      await post(`/officer/issues/${lost}/reassign`)
+        .send({
+          contractorId: sai.contractorId,
+          deadline: inWorkingDays(3),
+          reason: "No crew available",
+        })
+        .expect(201);
+      const { body } = await get("/me/notifications", {
+        user: krishna,
+        accessToken: krishnaToken,
+      });
+      expect(
+        body.notifications.map(
+          (message: { issueId: number; issue: { isOwnOpenJob: boolean } }) => [
+            message.issueId,
+            message.issue.isOwnOpenJob,
+          ],
+        ),
+      ).toEqual([
+        [lost, false],
+        [lost, false],
+        [kept, true],
+      ]);
+    });
+
     test("marks one or all as read", async () => {
       const [newest, oldest] = await addMessages();
       expect(newest).toMatchObject({ isRead: false, lateCounts: null });

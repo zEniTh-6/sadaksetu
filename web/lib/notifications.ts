@@ -66,6 +66,7 @@ interface Entry {
 }
 
 type Page = "job" | "repair";
+type Issue = NonNullable<Notification["issue"]>;
 
 const { inbox } = messages;
 
@@ -116,7 +117,7 @@ const EVENTS: Record<string, { icon: IconName; title: string; page: Page }> = {
 };
 
 export function describe(
-  { eventType, issueId, lateCounts }: Notification,
+  { eventType, issueId, issue, lateCounts }: Notification,
   role: User["role"],
 ): Entry {
   const isAdmin = role === "ADMIN";
@@ -128,20 +129,29 @@ export function describe(
     };
   }
   const event = EVENTS[eventType];
-  if (!event || issueId === null) {
+  if (!event || !issue || issueId === null) {
     return { icon: "notifications", title: inbox.other, links: [] };
   }
   const { icon, title, page } = event;
-  return { icon, title, links: [pageLink(page, issueId, isAdmin)] };
+  return { icon, title, links: [pageLink(page, issueId, issue, isAdmin)] };
 }
 
-function pageLink(page: Page, issueId: number, isAdmin: boolean) {
+function pageLink(
+  page: Page,
+  issueId: number,
+  { status, closureType }: Issue,
+  isAdmin: boolean,
+) {
   if (page === "repair") {
     const list = isAdmin ? "/repairs" : "/evidence";
     return { label: inbox.openRepair, href: `${list}/${issueId}` };
   }
-  return isAdmin
-    ? { label: inbox.openOverdue, href: "/overview" }
+  if (isAdmin) {
+    return { label: inbox.openOverdue, href: "/overview" };
+  }
+  // The page of a job is only for issues that are still open.
+  return closureType || status === "RESOLVED"
+    ? { label: inbox.openReport, href: `/review/${issueId}` }
     : { label: inbox.openJob, href: `/assign/${issueId}` };
 }
 

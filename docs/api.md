@@ -444,12 +444,15 @@ Query: `show` (`all` or `unread`, `all` if empty), `page` and `pageSize`. Return
     "reference": "SMKC-000001",
     "status": "REPORTED",
     "closureType": "REJECTED",
-    "isOwnReport": true
+    "isOwnReport": true,
+    "isOwnOpenJob": false
   }
 }
 ```
 
 `eventType` is `ISSUE_ACCEPTED`, `ISSUE_REJECTED`, `ISSUE_DUPLICATE` or `INFO_REQUESTED` for a citizen, and `JOB_ASSIGNED`, `JOB_TAKEN_AWAY`, `JOB_CANCELLED`, `JOB_PRIORITY_CHANGED`, `DEADLINE_CHANGED`, `DEADLINE_PAUSED`, `DEADLINE_RESUMED`, `REPAIR_APPROVED`, `REPAIR_REJECTED` or `REPAIR_UNFINISHED` (sent back to finish) for a contractor, and `REPAIR_SUBMITTED`, `MISSED_PROGRESS`, `VISIT_ASKED` or `VISIT_LATE` for an Officer. The Officer who made the visit also gets the result of the repair. `REPAIR_CHECKED` goes to the Admins with the finding, `DECISION_LATE` to the Admins, `DEADLINE_MISSED` to the Officer and the Admins, `ISSUE_RESOLVED` to the reporter and the supporters, and `WORK_STARTED` to the reporter and the Officer. If work started after the deadline, the Admins get `WORK_STARTED` too. `message` holds the reason, the question or the instructions, and is `null` if there is none.
+
+`isOwnOpenJob` tells whether the contractor has this job now. Ended jobs cannot be opened.
 
 A `REMINDER` sums up what is late for an Officer or an Admin. It has `lateCounts` with `overdue`, `visits` and `decisions`, and `issueId` and `issue` are `null`.
 

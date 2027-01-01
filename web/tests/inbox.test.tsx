@@ -164,6 +164,16 @@ test.each([
   },
 );
 
+test.each([
+  { status: "RESOLVED", closureType: null },
+  { status: "ACKNOWLEDGED", closureType: "REJECTED" },
+] as const)("a job that has ended opens the report: %o", async (ended) => {
+  list = [notification({ issue: { reference: "SMKC-000012", ...ended } })];
+  open();
+  await screen.findByText("Deadline missed");
+  expect(links()).toEqual([["Open the report", "/review/12"]]);
+});
+
 test("a reminder links to each list", async () => {
   list = [reminder(3, 2, 0)];
   open();

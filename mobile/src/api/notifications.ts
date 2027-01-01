@@ -20,6 +20,7 @@ export interface Notification {
     status: IssueStatus;
     closureType: ClosureType | null;
     isOwnReport: boolean;
+    isOwnOpenJob: boolean;
   } | null;
   lateCounts: LateCounts | null;
 }

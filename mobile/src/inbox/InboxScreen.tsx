@@ -132,13 +132,13 @@ export function InboxScreen() {
         )}
         {data?.notifications.map((notification) => {
           const { id, message, isRead, createdAt, issue } = notification;
-          const { icon, title, path } = inboxEntry(notification, role);
+          const { icon, title, note, path } = inboxEntry(notification, role);
           return (
             <InboxRow
               key={id}
               icon={icon}
               title={title}
-              text={message ?? undefined}
+              text={[message, note].filter(Boolean).join("\n") || undefined}
               age={formatDay(createdAt)}
               isUnread={!isRead}
               issue={

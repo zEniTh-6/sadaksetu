@@ -5,6 +5,7 @@ import type { Role } from "../session/session";
 interface Entry {
   icon: IconName;
   title: string;
+  note?: string;
   // Undefined if there is nothing to open in the app.
   path?:
     | `/my-reports/${number}`
@@ -52,7 +53,6 @@ const CITIZEN_EVENTS: Record<string, Event> = {
   },
 };
 
-// A job that was taken away or is finished can no longer be opened.
 const CONTRACTOR_EVENTS: Record<string, Event> = {
   JOB_ASSIGNED: {
     icon: "assignment",
@@ -162,6 +162,9 @@ export function inboxEntry(
   // People who support a report cannot open the report of someone else.
   if (opens === "report" && !issue.isOwnReport) {
     return { icon, title: "A problem you support is resolved" };
+  }
+  if (opens === "job" && !issue.isOwnOpenJob) {
+    return { icon, title, note: "This job has ended." };
   }
   return { icon, title, path: opens && PATHS[opens](issueId) };
 }

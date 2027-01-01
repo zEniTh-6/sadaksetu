@@ -313,6 +313,7 @@ describe("accept", () => {
             status: "ACKNOWLEDGED",
             closureType: null,
             isOwnReport: true,
+            isOwnOpenJob: false,
           },
           createdAt: expect.any(String),
         },

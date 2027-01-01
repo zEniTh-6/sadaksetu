@@ -43,6 +43,8 @@ export interface Notification {
     status: IssueStatus;
     closureType: Closure["type"] | null;
     isOwnReport: boolean;
+    // Contractors can open only the jobs they have now.
+    isOwnOpenJob: boolean;
   } | null;
   eventType: NotificationEvent;
   message: string | null;
@@ -131,6 +133,7 @@ export async function findNotifications(
     STATUS: IssueStatus;
     CLOSURE_TYPE: Closure["type"] | null;
     REPORTER_ID: number;
+    HAS_OPEN_JOB: number;
     EVENT_TYPE: NotificationEvent;
     MESSAGE: string | null;
     READ_AT: Date | null;
@@ -141,7 +144,13 @@ export async function findNotifications(
   }>(
     `SELECT n.id, n.issue_id, n.event_type, n.message, n.read_at,
             n.overdue_count, n.visit_count, n.decision_count, n.created_at,
-            i.status, i.closure_type, i.reporter_id
+            i.status, i.closure_type, i.reporter_id,
+            CASE WHEN EXISTS (
+              SELECT 1 FROM assignments a
+              JOIN users u ON u.contractor_id = a.contractor_id
+              WHERE u.id = n.user_id AND a.issue_id = n.issue_id
+                AND a.ended_at IS NULL
+            ) THEN 1 ELSE 0 END AS has_open_job
      FROM notifications n LEFT JOIN issues i ON i.id = n.issue_id
      WHERE ${WHOSE[which]}
      ORDER BY n.created_at DESC, n.id DESC
@@ -158,6 +167,7 @@ export async function findNotifications(
             status: row.STATUS,
             closureType: row.CLOSURE_TYPE,
             isOwnReport: row.REPORTER_ID === userId,
+            isOwnOpenJob: row.HAS_OPEN_JOB === 1,
           },
     eventType: row.EVENT_TYPE,
     message: row.MESSAGE,
