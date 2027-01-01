@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { messages } from "@/messages";
 import { StaffScreen } from "@/session/StaffScreen";
 import { EvidenceQueue } from "./EvidenceQueue";
+import { PublicationList } from "./PublicationList";
 import { ReinspectionList } from "./ReinspectionList";
 
 const { evidence } = messages;
@@ -20,6 +21,7 @@ export default function EvidenceListPage() {
     >
       <EvidenceQueue />
       <ReinspectionList />
+      <PublicationList />
     </StaffScreen>
   );
 }

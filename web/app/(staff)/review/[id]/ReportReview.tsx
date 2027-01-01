@@ -11,6 +11,7 @@ import { getReview, type ReviewIssue } from "@/lib/issues";
 import type { MapTiles } from "@/lib/mapTiles";
 import { useLoad } from "@/lib/useLoad";
 import { messages } from "@/messages";
+import { PhotoPublishing } from "../../PhotoPublishing";
 import { DuplicateList } from "./DuplicateList";
 import { FlagList } from "./FlagList";
 import { History } from "./History";
@@ -28,7 +29,7 @@ export function ReportReview({
   mapTiles: MapTiles;
 }) {
   const load = useCallback(() => getReview(id), [id]);
-  const { data: issue, error, reload, setData } = useLoad(load);
+  const { data: issue, error, reload, refresh, setData } = useLoad(load);
   const [done, setDone] = useState<string>();
 
   if (error) {
@@ -73,6 +74,15 @@ export function ReportReview({
               path={issue.photoUrl}
               description={report.photoAlt(issue.reference)}
               size="large"
+            />
+            <PhotoPublishing
+              issueId={issue.id}
+              photo={issue.photo}
+              canPublish={issue.closure === null}
+              onDone={(text) => {
+                setDone(text);
+                refresh();
+              }}
             />
           </div>
         </Card>

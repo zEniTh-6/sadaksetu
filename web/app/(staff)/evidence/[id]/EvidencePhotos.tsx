@@ -6,6 +6,7 @@ import { Detail } from "@/components/SidePanel";
 import { formatDateTime, formatPlace } from "@/lib/format";
 import type { RepairPhoto } from "@/lib/repairs";
 import { messages } from "@/messages";
+import { PhotoPublishing } from "../../PhotoPublishing";
 import styles from "../Evidence.module.css";
 
 const { evidence, report } = messages;
@@ -13,11 +14,13 @@ const { evidence, report } = messages;
 interface Props {
   title: string;
   photos: RepairPhoto[];
+  // Only for an Officer, who decides which photos may be public.
+  publishing?: { issueId: number; onDone: (message: string) => void };
   // Shown in place of the photos if there are none.
   missing?: ReactNode;
 }
 
-export function EvidencePhotos({ title, photos, missing }: Props) {
+export function EvidencePhotos({ title, photos, publishing, missing }: Props) {
   const [selected, setSelected] = useState(0);
   const photo = photos[selected];
   return (
@@ -52,6 +55,14 @@ export function EvidencePhotos({ title, photos, missing }: Props) {
               </div>
             )}
             <PhotoFacts photo={photo} />
+            {publishing && (
+              <PhotoPublishing
+                key={photo.id}
+                {...publishing}
+                photo={photo}
+                canPublish
+              />
+            )}
           </>
         ) : (
           missing

@@ -46,6 +46,8 @@ function report(changes: Partial<ReviewIssue> = {}): ReviewIssue {
     ],
     reporter: { fullName: "Asha Patil", phone: "9876543210" },
     photo: {
+      id: 7,
+      isPublic: false,
       capturedAt: null,
       deviceTime: null,
       receivedAt: summary.createdAt,
@@ -312,4 +314,47 @@ describe("queue", () => {
 
     expect(await screen.findByText("No reports are waiting")).toBeVisible();
   });
+});
+
+test("making a photo private again needs a reason", async () => {
+  const isPublic = report();
+  isPublic.photo = { ...isPublic.photo, isPublic: true };
+  const user = await open(isPublic);
+
+  await user.click(button("Make private again"));
+  const submit = inDialog().getByRole("button", { name: "Make private" });
+  await user.click(submit);
+  expect(postJson).not.toHaveBeenCalled();
+  await user.type(
+    inDialog().getByLabelText("Why should it not be public?"),
+    "A number plate is visible",
+  );
+  getJson.mockResolvedValue({ issue: report() });
+  await user.click(submit);
+
+  expect(postJson.mock.calls).toEqual([
+    [
+      "/officer/issues/1/photos/7/unpublish",
+      { reason: "A number plate is visible" },
+    ],
+  ]);
+  expect(await screen.findByText("The photo is private again")).toBeVisible();
+  expect(
+    await screen.findByRole("button", { name: "Mark as safe to publish" }),
+  ).toBeEnabled();
+});
+
+test("the photo of a closed report cannot be published", async () => {
+  await open(
+    report({
+      closure: {
+        type: "REJECTED",
+        reason: "Private land",
+        closedAt: summary.createdAt,
+      },
+    }),
+  );
+  expect(
+    screen.queryByRole("button", { name: "Mark as safe to publish" }),
+  ).toBeNull();
 });

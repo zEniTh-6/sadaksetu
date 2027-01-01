@@ -42,6 +42,8 @@ export interface ReviewIssue extends QueueIssue {
   timeline: { status: IssueStatus; reason: string | null; changedAt: string }[];
   reporter: { fullName: string; phone: string };
   photo: {
+    id: number;
+    isPublic: boolean;
     capturedAt: string | null;
     deviceTime: string | null;
     receivedAt: string;

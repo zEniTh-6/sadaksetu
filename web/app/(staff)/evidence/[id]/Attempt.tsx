@@ -22,11 +22,23 @@ interface Props extends ActionProps<RepairDetails> {
   submission: Submission;
   position: number;
   role: "OFFICER" | "ADMIN";
+  // Only for an Officer, who marks the photos.
+  onPublished?: (message: string) => void;
 }
 
 // One submitted repair with everything that is known about it.
-export function Attempt({ submission, position, role, ...actions }: Props) {
+export function Attempt({
+  submission,
+  position,
+  role,
+  onPublished,
+  ...actions
+}: Props) {
   const { isHidden } = submission;
+  const publishing = onPublished && {
+    issueId: actions.issue.id,
+    onDone: onPublished,
+  };
   return (
     <section className={styles.section} aria-label={evidence.attempt(position)}>
       <SectionTitle
@@ -35,10 +47,12 @@ export function Attempt({ submission, position, role, ...actions }: Props) {
       />
       <div className={styles.photos}>
         <EvidencePhotos
+          publishing={publishing}
           title={evidence.photos.report}
           photos={[actions.issue.reportPhoto]}
         />
         <EvidencePhotos
+          publishing={publishing}
           title={evidence.photos.contractor}
           photos={isHidden ? [] : submission.photos}
           missing={
@@ -51,6 +65,7 @@ export function Attempt({ submission, position, role, ...actions }: Props) {
           }
         />
         <EvidencePhotos
+          publishing={publishing}
           title={evidence.photos.officer}
           // The latest visit first.
           photos={
