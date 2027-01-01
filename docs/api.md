@@ -325,7 +325,7 @@ Returns `issue` with every submitted repair, also after the issue is RESOLVED. R
 | `maxSitePhotos` | Photos in one visit                                |
 | `submissions`   | The repairs, oldest first                          |
 
-Each submission that is not hidden has `contractor`, `note`, `photos`, `flags`, `decidedAt`, `decisionReason`, and for an approved one `completedAt` and `isOnTime`. Its `visits` have `officer`, `isOwn`, `finding`, `differenceReason`, `lengthM`, `widthM`, `notes`, `isFarAway`, `isLocationMissing`, `startedAt`, `finishedAt` and `photos`. Its `decision` has `hasOwnVisit`, `latestFinding` and `needsApprovalReason`.
+Each submission that is not hidden has `contractor`, `note`, `photos`, `flags`, `decidedAt`, `decisionReason`, and for an approved one `completedAt` and `isOnTime`. Its `visits` have `officer`, `isOwn`, `finding`, `differenceReason`, `notes`, `isFarAway`, `isLocationMissing`, `flags`, `startedAt`, `finishedAt` and `photos`. Flags about a visit are in that visit only, not in the `flags` of the repair. Its `decision` has `hasOwnVisit`, `latestFinding` and `needsApprovalReason`.
 
 Each photo has the three times, the location, `accuracyM`, and `distanceM` to the place of the report. The endpoints below return the same `issue`.
 
@@ -335,12 +335,11 @@ Multipart, with the same fields as `POST /contractor/jobs/:issueId/progress` but
 
 ### POST /officer/visits/:id/finding
 
-| Field               | Required                                                 | Meaning                                         |
-| ------------------- | -------------------------------------------------------- | ----------------------------------------------- |
-| `finding`           | yes                                                      | `REPAIRED`, `PARTLY_REPAIRED` or `NOT_REPAIRED` |
-| `lengthM`, `widthM` | unless `NOT_REPAIRED`                                    | Size of the repair in metres                    |
-| `notes`             | no                                                       | Up to 1000 characters                           |
-| `differenceReason`  | if an earlier visit for this repair found something else | Why the finding differs                         |
+| Field              | Required                                                 | Meaning                                         |
+| ------------------ | -------------------------------------------------------- | ----------------------------------------------- |
+| `finding`          | yes                                                      | `REPAIRED`, `PARTLY_REPAIRED` or `NOT_REPAIRED` |
+| `notes`            | no                                                       | Up to 1000 characters                           |
+| `differenceReason` | if an earlier visit for this repair found something else | Why the finding differs                         |
 
 Sending the same again changes nothing. Returns 409 for a different finding, and 404 for the visit of another Officer. `NOT_REPAIRED` raises `REPAIR_MISMATCH` and notifies the Admins.
 

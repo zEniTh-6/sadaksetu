@@ -104,7 +104,7 @@ function Facts({ submission }: { submission: OpenSubmission }) {
 }
 
 function VisitFacts({ visit }: { visit: Visit }) {
-  const { finding, lengthM, widthM } = visit;
+  const { finding, flags } = visit;
   return (
     <Detail
       label={evidence.findingBy(
@@ -115,9 +115,6 @@ function VisitFacts({ visit }: { visit: Visit }) {
       <p className={styles.strong}>
         {finding ? evidence.findingNames[finding] : evidence.findingMissing}
       </p>
-      {lengthM !== null && widthM !== null && (
-        <p>{evidence.size(lengthM, widthM)}</p>
-      )}
       {visit.notes && <p className={styles.text}>{visit.notes}</p>}
       {visit.differenceReason && (
         <p className={styles.text}>
@@ -126,6 +123,7 @@ function VisitFacts({ visit }: { visit: Visit }) {
       )}
       {visit.isFarAway && <p>{evidence.farAway}</p>}
       {visit.isLocationMissing && <p>{evidence.noLocation}</p>}
+      {flags.length > 0 && <FlagList flags={flags} />}
     </Detail>
   );
 }

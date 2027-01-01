@@ -36,13 +36,18 @@ export interface RepairPhoto {
   distanceM: number | null;
 }
 
+export interface RepairFlag {
+  id: number;
+  type: FlagType;
+  reason: string;
+}
+
 export interface Visit {
   id: number;
   officer: string;
   isOwn: boolean;
   finding: Finding | null;
-  lengthM: number | null;
-  widthM: number | null;
+  flags: RepairFlag[];
   isFarAway: boolean;
   isLocationMissing: boolean;
   finishedAt: string | null;
@@ -64,7 +69,7 @@ export interface OpenSubmission extends SubmissionBase {
   isHidden: false;
   contractor: string;
   note: string | null;
-  flags: { id: number; type: FlagType; reason: string }[];
+  flags: RepairFlag[];
   photos: RepairPhoto[];
   visits: Visit[];
 }
@@ -77,8 +82,6 @@ export interface RepairDetails extends RepairIssue {
 
 export interface NewFinding {
   finding: Finding;
-  lengthM?: number;
-  widthM?: number;
   notes: string;
   differenceReason: string;
 }

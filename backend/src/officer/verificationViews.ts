@@ -144,6 +144,7 @@ export function repairsView(
                 .filter((visit) => visit.submissionId === submission.id)
                 .map((visit) => ({
                   ...visitView(visit, officerId),
+                  flags: flags.filter((flag) => flag.inspectionId === visit.id),
                   photos: photos
                     .filter((photo) => photo.inspectionId === visit.id)
                     .map(sitePhoto),
@@ -177,7 +178,11 @@ function submissionView(
     decisionReason: submission.decisionReason,
     completedAt: isApproved ? job.completedAt : null,
     isOnTime: isApproved ? job.isOnTime : null,
-    flags: flags.filter((flag) => flag.submissionId === submission.id),
+    // Flags about a visit are shown with the visit.
+    flags: flags.filter(
+      (flag) =>
+        flag.submissionId === submission.id && flag.inspectionId === null,
+    ),
   };
 }
 
@@ -188,8 +193,6 @@ function visitView(visit: RepairVisit, officerId: number) {
     isOwn: visit.officerId === officerId,
     finding: visit.finding,
     differenceReason: visit.differenceReason,
-    lengthM: visit.lengthM,
-    widthM: visit.widthM,
     notes: visit.notes,
     isFarAway: visit.isFarAway,
     isLocationMissing: visit.isLocationMissing,

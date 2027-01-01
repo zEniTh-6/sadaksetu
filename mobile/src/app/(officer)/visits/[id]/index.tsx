@@ -7,6 +7,7 @@ import {
   findRepairs,
   type OpenSubmission,
   type RepairDetails,
+  type RepairFlag,
   type RepairPhoto,
   type Visit,
 } from "../../../../api/visits";
@@ -199,22 +200,13 @@ function ContractorRepair({ submission }: { submission: OpenSubmission }) {
         />
         <Photos photos={submission.photos} name="Photo of the contractor" />
         {submission.note && <AppText>{submission.note}</AppText>}
-        {submission.flags.map(({ id, type, reason }) => (
-          <View key={id} style={styles.flag}>
-            <FlagChip flag={type} />
-            <AppText variant="meta">{reason}</AppText>
-          </View>
-        ))}
+        <Flags flags={submission.flags} />
       </View>
     </Card>
   );
 }
 
 function SiteVisit({ visit }: { visit: Visit }) {
-  const size =
-    visit.lengthM !== null && visit.widthM !== null
-      ? `, ${visit.lengthM} m × ${visit.widthM} m`
-      : "";
   return (
     <Card>
       <View style={styles.section}>
@@ -223,10 +215,9 @@ function SiteVisit({ visit }: { visit: Visit }) {
           note={visit.isOwn ? undefined : visit.officer}
         />
         <Photos photos={visit.photos} name="Site photo" />
+        <Flags flags={visit.flags} />
         {visit.finding && (
-          <AppText variant="labelStrong">
-            {FINDINGS[visit.finding] + size}
-          </AppText>
+          <AppText variant="labelStrong">{FINDINGS[visit.finding]}</AppText>
         )}
         {(visit.isFarAway || visit.isLocationMissing) && (
           <Message
@@ -243,6 +234,15 @@ function SiteVisit({ visit }: { visit: Visit }) {
       </View>
     </Card>
   );
+}
+
+function Flags({ flags }: { flags: RepairFlag[] }) {
+  return flags.map(({ id, type, reason }) => (
+    <View key={id} style={styles.flag}>
+      <FlagChip flag={type} />
+      <AppText variant="meta">{reason}</AppText>
+    </View>
+  ));
 }
 
 function Photos({ photos, name }: { photos: RepairPhoto[]; name: string }) {

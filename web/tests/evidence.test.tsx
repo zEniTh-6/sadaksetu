@@ -44,11 +44,10 @@ function visit(changes: Partial<Visit> = {}): Visit {
     isOwn: true,
     finding: "REPAIRED",
     differenceReason: null,
-    lengthM: 2.4,
-    widthM: 1.2,
     notes: null,
     isFarAway: false,
     isLocationMissing: false,
+    flags: [],
     startedAt: "2027-01-21T05:00:00.000Z",
     finishedAt: "2027-01-21T05:10:00.000Z",
     photos: [photo("site")],
@@ -136,7 +135,6 @@ test("the three photos are shown with their facts", async () => {
     expect(getPhoto).toHaveBeenCalledWith(path);
   }
   expect(screen.getByText("1112 m")).toBeInTheDocument();
-  expect(screen.getByText("2.4 m × 1.2 m")).toBeInTheDocument();
   expect(
     screen.getByText("The deadline is paused while this waits for you."),
   ).toBeInTheDocument();
@@ -144,6 +142,28 @@ test("the three photos are shown with their facts", async () => {
   await user.click(button("Contractor's repair, photo 2"));
   expect(getPhoto).toHaveBeenCalledWith("/repair-2");
   expect(screen.queryByText("1112 m")).toBeNull();
+});
+
+test("a flag about a site photo is shown with that visit", async () => {
+  const flags = [
+    {
+      id: 6,
+      type: "LOCATION_MISMATCH" as const,
+      reason: "Site photo of the Officer: far away",
+      relatedIssueId: null,
+      raisedAt: "2027-01-21T05:00:00.000Z",
+      confirmation: null,
+    },
+  ];
+  await open(
+    issue({ submissions: [submission({ visits: [visit({ flags })] })] }),
+  );
+
+  const reason = screen.getByText("Site photo of the Officer: far away");
+  const noFlags = screen.getAllByText("No open flags").at(-1)!;
+  expect(
+    noFlags.compareDocumentPosition(reason) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
 });
 
 test("nothing can be seen or decided before the own visit", async () => {

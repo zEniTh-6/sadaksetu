@@ -27,6 +27,7 @@ export interface OpenFlag {
   reason: string;
   relatedIssueId: number | null;
   submissionId: number | null;
+  inspectionId: number | null;
   raisedAt: Date;
   confirmation: { reason: string; confirmedAt: Date } | null;
 }
@@ -38,6 +39,7 @@ interface FlagRow {
   REASON: string;
   RELATED_ISSUE_ID: number | null;
   SUBMISSION_ID: number | null;
+  INSPECTION_ID: number | null;
   CREATED_AT: Date;
   CONFIRMED_AT: Date | null;
   CONFIRM_REASON: string | null;
@@ -45,7 +47,7 @@ interface FlagRow {
 
 const SELECT_OPEN_FLAGS = `
   SELECT id, issue_id, flag_type, reason, related_issue_id, submission_id,
-         created_at, confirmed_at, confirm_reason
+         inspection_id, created_at, confirmed_at, confirm_reason
   FROM issue_flags
   WHERE cleared_at IS NULL`;
 
@@ -56,6 +58,7 @@ function toOpenFlag(row: FlagRow): OpenFlag {
     reason: row.REASON,
     relatedIssueId: row.RELATED_ISSUE_ID,
     submissionId: row.SUBMISSION_ID,
+    inspectionId: row.INSPECTION_ID,
     raisedAt: row.CREATED_AT,
     confirmation: row.CONFIRMED_AT && {
       reason: row.CONFIRM_REASON!,

@@ -8,8 +8,6 @@ export interface RepairVisit extends VisitFacts {
   submissionId: number;
   officerName: string;
   differenceReason: string | null;
-  lengthM: number | null;
-  widthM: number | null;
   notes: string | null;
   startedAt: Date;
 }
@@ -22,8 +20,6 @@ interface VisitRow {
   FULL_NAME: string;
   FINDING: Finding | null;
   DIFFERENCE_REASON: string | null;
-  LENGTH_M: number | null;
-  WIDTH_M: number | null;
   NOTES: string | null;
   IS_FAR_AWAY: number;
   IS_LOCATION_MISSING: number;
@@ -39,7 +35,7 @@ async function findVisits(
   const rows = await queryOn<VisitRow>(
     connection,
     `SELECT v.id, v.issue_id, v.submission_id, v.officer_id, u.full_name,
-            v.finding, v.difference_reason, v.length_m, v.width_m, v.notes,
+            v.finding, v.difference_reason, v.notes,
             v.is_far_away, v.is_location_missing, v.finished_at, v.created_at
      FROM site_inspections v JOIN users u ON u.id = v.officer_id
      WHERE v.inspection_type = 'REPAIR_VERIFY' AND ${condition}
@@ -54,8 +50,6 @@ async function findVisits(
     officerName: row.FULL_NAME,
     finding: row.FINDING,
     differenceReason: row.DIFFERENCE_REASON,
-    lengthM: row.LENGTH_M,
-    widthM: row.WIDTH_M,
     notes: row.NOTES,
     isFarAway: row.IS_FAR_AWAY === 1,
     isLocationMissing: row.IS_LOCATION_MISSING === 1,
@@ -141,23 +135,18 @@ export async function finishVisit(
   result: {
     finding: Finding;
     differenceReason?: string;
-    lengthM?: number;
-    widthM?: number;
     notes?: string;
   },
 ): Promise<void> {
   await connection.execute(
     `UPDATE site_inspections
      SET finding = :finding, difference_reason = :difference_reason,
-         length_m = :length_m, width_m = :width_m, notes = :notes,
-         finished_at = SYSTIMESTAMP AT TIME ZONE 'UTC'
+         notes = :notes, finished_at = SYSTIMESTAMP AT TIME ZONE 'UTC'
      WHERE id = :id`,
     {
       id,
       finding: result.finding,
       difference_reason: result.differenceReason ?? null,
-      length_m: { val: result.lengthM ?? null, type: oracledb.NUMBER },
-      width_m: { val: result.widthM ?? null, type: oracledb.NUMBER },
       notes: result.notes ?? null,
     },
   );

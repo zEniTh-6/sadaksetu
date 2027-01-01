@@ -617,7 +617,7 @@ A rejection adds a `RESUMED` event with the cause `SUBMISSION`. It ends only the
 
 ### Repair verification
 
-**Visit.** An Officer takes a site photo in the app, which starts a visit, and then saves the finding: repaired, partly repaired or not repaired. Length and width are needed unless nothing is repaired. A visit has up to `MAX_SITE_PHOTOS` photos. A saved finding cannot be changed, but the Officer can visit again.
+**Visit.** An Officer takes a site photo in the app, which starts a visit, and then saves the finding: repaired, partly repaired or not repaired. The size of the repair is not asked. `length_m` and `width_m` are not used. A visit has up to `MAX_SITE_PHOTOS` photos. A saved finding cannot be changed, but the Officer can visit again.
 
 **What is hidden.** While a repair waits for a decision, each Officer sees only that it was submitted and when, until they have a site photo for it. The photos, the note, the locations, the distances, the flags and the visits of other Officers are left out of every answer, and the photo addresses give 403. A second submission is hidden again. After the decision every Officer sees everything. The rule is in `officer/hiddenRepairs.ts` and, for SQL, in `isHiddenSql`.
 

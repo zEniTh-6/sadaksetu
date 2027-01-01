@@ -313,10 +313,7 @@ export async function saveFinding(
 
 function refuseOtherFinding(visit: RepairVisit, form: FindingForm): void {
   const isSame =
-    visit.finding === form.finding &&
-    visit.lengthM === (form.lengthM ?? null) &&
-    visit.widthM === (form.widthM ?? null) &&
-    visit.notes === (form.notes ?? null);
+    visit.finding === form.finding && visit.notes === (form.notes ?? null);
   if (!isSame) {
     throw new HttpError(
       409,

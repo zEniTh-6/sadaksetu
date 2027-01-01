@@ -28,8 +28,6 @@ interface Props {
 
 export function FindingForm({ visit, visits, onSaved }: Props) {
   const [draft, setDraft] = useState<FindingDraft>({
-    length: "",
-    width: "",
     notes: "",
     differenceReason: "",
   });
@@ -96,32 +94,6 @@ export function FindingForm({ visit, visits, onSaved }: Props) {
             error={errors.differenceReason}
           />
         )}
-        <TextField
-          label={
-            draft.finding === "NOT_REPAIRED"
-              ? "Length in metres (optional)"
-              : "Length in metres"
-          }
-          keyboardType="decimal-pad"
-          value={draft.length}
-          onChangeText={(length) => change({ length })}
-          maxLength={7}
-          editable={!isSaving}
-          error={errors.length}
-        />
-        <TextField
-          label={
-            draft.finding === "NOT_REPAIRED"
-              ? "Width in metres (optional)"
-              : "Width in metres"
-          }
-          keyboardType="decimal-pad"
-          value={draft.width}
-          onChangeText={(width) => change({ width })}
-          maxLength={7}
-          editable={!isSaving}
-          error={errors.width}
-        />
         <TextField
           label="Notes (optional)"
           multiline

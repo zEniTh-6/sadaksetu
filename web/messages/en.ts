@@ -304,7 +304,6 @@ export const en = {
     },
     findingMissing: "Finding not saved yet",
     findingBy: (officer: string, time: string) => `${officer}, ${time}`,
-    size: (length: number, width: number) => `${length} m × ${width} m`,
     differs: (reason: string) =>
       `Differs from an earlier finding, because: ${reason}`,
     farAway: "A site photo was taken far from the reported place.",

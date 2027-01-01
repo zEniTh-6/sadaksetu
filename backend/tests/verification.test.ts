@@ -180,8 +180,6 @@ function sendFinding(
 ) {
   return post(`/officer/visits/${visitId}/finding`, token).send({
     finding,
-    lengthM: 2.4,
-    widthM: 1.2,
     notes: "Edges are sealed",
     ...more,
   });
@@ -405,7 +403,7 @@ describe("before the own site photo", () => {
       contractor: "Krishna Roadworks",
       flags: [{ type: "LOCATION_MISMATCH" }],
       photos: [{ distanceM: 1112, capturedAt: CAPTURED }],
-      visits: [{ finding: null, photos: [{ distanceM: 0 }] }],
+      visits: [{ finding: null, flags: [], photos: [{ distanceM: 0 }] }],
     });
     const { photoUrl, thumbnailUrl } = submission.photos[0];
     expect((await get(photoUrl)).status).toBe(200);
@@ -470,17 +468,14 @@ describe("site photos and findings", () => {
     const { id } = visitsIn(sent.body)[0];
     for (const [finding, more] of [
       ["GONE", {}],
-      ["REPAIRED", { lengthM: undefined }],
-      ["PARTLY_REPAIRED", { widthM: 0 }],
-      ["NOT_REPAIRED", { widthM: undefined }],
+      ["REPAIRED", { notes: "x".repeat(1001) }],
     ] as const) {
       expect((await sendFinding(id, finding, more)).status).toBe(400);
     }
     expect(
       (await sendFinding(id, "REPAIRED", {}, kale.accessToken)).status,
     ).toBe(404);
-    const noSize = { lengthM: undefined, widthM: undefined };
-    expect((await sendFinding(id, "NOT_REPAIRED", noSize)).status).toBe(200);
+    expect((await sendFinding(id, "NOT_REPAIRED")).status).toBe(200);
   });
 
   test("a different finding needs a reason, and both are kept", async () => {
@@ -511,8 +506,6 @@ describe("site photos and findings", () => {
         finding: "PARTLY_REPAIRED",
         differenceReason,
         officer: "Ravi Kale",
-        lengthM: 2.4,
-        widthM: 1.2,
       },
     ]);
     expect((await decide(submissionId, "approve")).status).toBe(409);
@@ -593,7 +586,8 @@ describe("approving", () => {
       isHidden: false,
       decision: { needsApprovalReason: true },
     });
-    expect(view.flags).toHaveLength(flag ? 1 : 0);
+    expect(view.flags).toEqual([]);
+    expect(view.visits[0].flags).toHaveLength(flag ? 1 : 0);
 
     expect((await decide(submissionId, "approve")).status).toBe(400);
     const reason = "The phone had no signal under the bridge";
@@ -828,10 +822,9 @@ describe("rejecting", () => {
 describe("a repair that is not there", () => {
   test("alerts every active Admin once", async () => {
     const { issueId, submissionId } = await addWaitingRepair();
-    const noSize = { lengthM: undefined, widthM: undefined };
 
-    await visitSite(submissionId, "NOT_REPAIRED", { more: noSize });
-    await visitSite(submissionId, "NOT_REPAIRED", { more: noSize });
+    await visitSite(submissionId, "NOT_REPAIRED");
+    await visitSite(submissionId, "NOT_REPAIRED");
 
     expect(await notified(boss.user)).toEqual(["REPAIR_MISMATCH"]);
     const { mismatches } = (

@@ -37,11 +37,10 @@ export interface Visit {
   isOwn: boolean;
   finding: Finding | null;
   differenceReason: string | null;
-  lengthM: number | null;
-  widthM: number | null;
   notes: string | null;
   isFarAway: boolean;
   isLocationMissing: boolean;
+  flags: Flag[];
   startedAt: string;
   finishedAt: string | null;
   photos: RepairPhoto[];
