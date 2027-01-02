@@ -26,3 +26,8 @@ jest.mock("expo-file-system", () => jest.requireActual("./fakeFiles"));
 jest.mock("expo-crypto", () => ({
   randomUUID: jest.requireActual("node:crypto").randomUUID,
 }));
+
+// The engine on a phone may not have these, and Node has them.
+for (const name of ["toReversed", "toSorted", "toSpliced", "with"]) {
+  Reflect.deleteProperty(Array.prototype, name);
+}
