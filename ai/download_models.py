@@ -71,6 +71,14 @@ if __name__ == "__main__":
         action="store_true",
         help="also the files that make_road_prompts.py needs",
     )
+    parser.add_argument(
+        "--without-speech",
+        action="store_true",
+        help="not the files for voice to text",
+    )
+    args = parser.parse_args()
     download(PINNED["files"])
-    if parser.parse_args().for_prompts:
+    if not args.without_speech:
+        download(PINNED["speech_files"])
+    if args.for_prompts:
         download(PINNED["prompt_files"])

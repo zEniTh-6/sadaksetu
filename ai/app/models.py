@@ -9,6 +9,7 @@ from tokenizers import Tokenizer
 
 from .potholes import PotholeModel
 from .road import RoadModel
+from .speech import LANGUAGES, SpeechModel
 from .text import TextModel
 
 ROOT = Path(__file__).parent.parent
@@ -22,6 +23,8 @@ class Models:
     road: RoadModel
     pothole: PotholeModel
     text: TextModel
+    # None when voice to text is switched off.
+    speech: SpeechModel | None = None
 
 
 def sha256(path: Path) -> str:
@@ -30,8 +33,8 @@ def sha256(path: Path) -> str:
 
 
 # The service does not start with a missing or changed file.
-def check_files(folder: Path = MODELS) -> None:
-    for name, file in PINNED["files"].items():
+def check_files(folder: Path = MODELS, files: str = "files") -> None:
+    for name, file in PINNED[files].items():
         path = folder / name
         if not path.exists():
             raise SystemExit(f"models/{name} is missing. Run download_models.py.")
@@ -43,7 +46,33 @@ def describe(model: str) -> dict[str, str]:
     return {"name": PINNED[model]["name"], "version": PINNED[model]["version"]}
 
 
-def load_models(threads: int, folder: Path = MODELS) -> Models:
+def load_speech(threads: int, folder: Path = MODELS) -> SpeechModel:
+    check_files(folder, "speech_files")
+    options = SessionOptions()
+    options.intra_op_num_threads = threads
+    # A minute of speech needs 800 MB more for a moment. This gives it back.
+    options.enable_cpu_mem_arena = False
+    options.enable_mem_pattern = False
+    return SpeechModel(
+        {
+            language: InferenceSession(
+                folder / f"speech-{language}.onnx",
+                options,
+                providers=["CPUExecutionProvider"],
+            )
+            for language in LANGUAGES
+        },
+        {
+            "mr": folder / "speech-words.txt",
+            "hi": folder / "speech-words.txt",
+            "en": folder / "speech-words-en.txt",
+        },
+    )
+
+
+def load_models(
+    threads: int, speech_threads: int | None = None, folder: Path = MODELS
+) -> Models:
     check_files(folder)
     options = SessionOptions()
     options.intra_op_num_threads = threads
@@ -64,4 +93,5 @@ def load_models(threads: int, folder: Path = MODELS) -> Models:
             Tokenizer.from_file(str(folder / "text-tokenizer.json")),
             load_file(folder / "text-last-layer.safetensors"),
         ),
+        speech=load_speech(speech_threads, folder) if speech_threads else None,
     )

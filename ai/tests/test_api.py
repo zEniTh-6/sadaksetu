@@ -10,16 +10,21 @@ from app.main import create_app
 from app.potholes import Pothole
 from app.road import RoadAnswer
 from app.settings import Settings
+from app.speech import Speech
+from tests.test_speech import recording
 
 KEY = "k" * 32
 JPEG = cv2.imencode(".jpg", np.full((60, 80, 3), 120, np.uint8))[1].tobytes()
 
 
-def make_client(road=None, potholes=(), address="127.0.0.1", key=KEY, **changes):
+def make_client(
+    road=None, potholes=(), speech=None, address="127.0.0.1", key=KEY, **changes
+):
     models = SimpleNamespace(
         road=SimpleNamespace(look=road or (lambda photo: RoadAnswer(0.02, "OBJECT"))),
         pothole=SimpleNamespace(find=lambda photo, least: list(potholes)),
         text=SimpleNamespace(similarities=lambda text, others: [0.5] * len(others)),
+        speech=speech and SimpleNamespace(write_out=speech),
     )
     app = create_app(Settings(key=KEY, **changes), models)
     return TestClient(app, client=(address, 5000), headers={"x-ai-key": key})
@@ -92,3 +97,59 @@ def test_answers_busy_above_the_limit():
     first.join()
     assert answers[0].status_code == 200
     assert client.post("/fingerprint", content=JPEG).status_code == 200
+
+
+def test_a_recording_is_written_out_in_the_chosen_language():
+    client = make_client(speech=lambda samples, language: Speech(language, 0.9))
+    answer = client.post("/speech-to-text/mr", content=recording())
+    assert answer.json()["text"] == "mr"
+    assert answer.json()["model"]["name"] == "indicconformer-stt-mr-large-int8"
+    assert client.post("/speech-to-text/kn", content=recording()).status_code == 422
+    assert client.post("/speech-to-text/mr", content=JPEG).status_code == 422
+
+
+@pytest.mark.parametrize("speech", [Speech("something", 0.5), Speech("", 0)])
+def test_an_unsure_text_counts_as_not_understood(speech):
+    client = make_client(speech=lambda samples, language: speech)
+    answer = client.post("/speech-to-text/mr", content=recording())
+    assert answer.json()["text"] is None
+
+
+def test_without_speech_everything_else_works():
+    client = make_client()
+    assert client.post("/speech-to-text/mr", content=recording()).status_code == 503
+    assert client.post("/fingerprint", content=JPEG).status_code == 200
+
+
+def test_recordings_wait_for_each_other_and_not_the_photos():
+    started, finish, running = Event(), Event(), []
+
+    def slow(samples, language):
+        running.append(language)
+        assert len(running) == 1
+        started.set()
+        finish.wait(5)
+        running.pop()
+        return Speech("text", 0.9)
+
+    client = make_client(speech=slow, speech_waiting=1, max_requests=1)
+    answers = []
+
+    def send():
+        answer = client.post("/speech-to-text/mr", content=recording())
+        answers.append(answer.status_code)
+
+    threads = [Thread(target=send) for _ in range(3)]
+    threads[0].start()
+    assert started.wait(5)
+    for thread in threads[1:]:
+        thread.start()
+    # One is being written out and one waits, so the third is refused at once.
+    while not answers:
+        finish.wait(0.01)
+    assert answers == [503]
+    assert client.post("/validate-photo", content=JPEG).status_code == 200
+    finish.set()
+    for thread in threads:
+        thread.join()
+    assert sorted(answers) == [200, 200, 503]

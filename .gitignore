@@ -14,3 +14,4 @@ __pycache__/
 .venv/
 ai/models/
 ai/photos/
+ai/recordings/

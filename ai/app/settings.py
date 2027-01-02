@@ -21,6 +21,11 @@ class Settings:
     risk_full_count: int = 3
     risk_medium_from: float = 0.33
     risk_high_from: float = 0.66
+    speech: bool = False
+    speech_threads: int = 2
+    speech_waiting: int = 3
+    speech_from: float = 0.7
+    speech_max_seconds: int = 65
 
 
 def read_env_file(path: Path) -> dict[str, str]:
@@ -73,4 +78,9 @@ def load_settings() -> Settings:
         risk_full_count=at_least("AI_RISK_FULL_COUNT", int, 3, 1),
         risk_medium_from=share("AI_RISK_MEDIUM_FROM", 0.33),
         risk_high_from=share("AI_RISK_HIGH_FROM", 0.66),
+        speech=at_least("AI_SPEECH", int, 0, 0) > 0,
+        speech_threads=at_least("AI_SPEECH_THREADS", int, 2, 1),
+        speech_waiting=at_least("AI_SPEECH_WAITING", int, 3, 0),
+        speech_from=share("AI_SPEECH_FROM", 0.7),
+        speech_max_seconds=at_least("AI_SPEECH_MAX_SECONDS", int, 65, 1),
     )

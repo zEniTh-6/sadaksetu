@@ -1,6 +1,6 @@
 import hmac
-from threading import BoundedSemaphore
-from typing import Annotated
+from threading import BoundedSemaphore, Lock
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -12,6 +12,7 @@ from .models import Models, describe
 from .photo import UnreadablePhoto, read_photo
 from .risk import rate_risk
 from .settings import Settings
+from .speech import UnreadableRecording, read_recording
 from .validate import judge
 
 Description = Annotated[str, Field(min_length=1, max_length=1000)]
@@ -25,6 +26,10 @@ class Texts(BaseModel):
 def create_app(settings: Settings, models: Models) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     places = BoundedSemaphore(settings.max_requests)
+    # Recordings have places of their own and go one after the other, so that
+    # they never take one from the photos.
+    speech_places = BoundedSemaphore(settings.speech_waiting + 1)
+    speech_turn = Lock()
 
     # Before anything of the request is read.
     @app.middleware("http")
@@ -42,18 +47,20 @@ def create_app(settings: Settings, models: Models) -> FastAPI:
         async for chunk in request.stream():
             content += chunk
             if len(content) > settings.max_photo_bytes:
-                raise HTTPException(413, "The photo is too large")
+                raise HTTPException(413, "The file is too large")
         return bytes(content)
 
     # Answers at once when there is too much work, instead of making the worker
     # wait.
-    async def run(work, *args):
+    async def run(work, *args, places=places):
         if not places.acquire(blocking=False):
             raise HTTPException(503, "Busy")
         try:
             return await run_in_threadpool(work, *args)
         except UnreadablePhoto:
             raise HTTPException(422, "The photo cannot be read") from None
+        except UnreadableRecording:
+            raise HTTPException(422, "The recording cannot be read") from None
         finally:
             places.release()
 
@@ -90,6 +97,18 @@ def create_app(settings: Settings, models: Models) -> FastAPI:
             "model": describe("text"),
         }
 
+    # The text is null when nothing was understood.
+    def write_out(content: bytes, language: str) -> dict:
+        samples = read_recording(content, settings.speech_max_seconds)
+        with speech_turn:
+            speech = models.speech.write_out(samples, language)
+        is_understood = speech.text and speech.confidence >= settings.speech_from
+        return {
+            "text": speech.text if is_understood else None,
+            "confidence": round(speech.confidence, 3),
+            "model": describe(f"speech-{language}"),
+        }
+
     @app.get("/health")
     async def health() -> dict:
         return {"status": "ok"}
@@ -109,5 +128,14 @@ def create_app(settings: Settings, models: Models) -> FastAPI:
     @app.post("/text-similarity")
     async def text_similarity(texts: Texts) -> dict:
         return await run(compare, texts)
+
+    @app.post("/speech-to-text/{language}")
+    async def speech_to_text(
+        language: Literal["mr", "hi", "en"], request: Request
+    ) -> dict:
+        if not models.speech:
+            raise HTTPException(503, "Voice to text is switched off")
+        content = await read_body(request)
+        return await run(write_out, content, language, places=speech_places)
 
     return app

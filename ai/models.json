@@ -11,6 +11,18 @@
     "name": "LaBSE",
     "version": "147002d5"
   },
+  "speech-mr": {
+    "name": "indicconformer-stt-mr-large-int8",
+    "version": "9721eb71"
+  },
+  "speech-hi": {
+    "name": "indicconformer-stt-hi-large-int8",
+    "version": "9721eb71"
+  },
+  "speech-en": {
+    "name": "fastconformer-ctc-en-int8",
+    "version": "9721eb71"
+  },
   "files": {
     "road.onnx": {
       "url": "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/dedd1e35000301332db9d8d769b3c0f9d5af72ad/onnx/vision_model_quantized.onnx",
@@ -41,6 +53,28 @@
     "prompt-tokenizer.json": {
       "url": "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/dedd1e35000301332db9d8d769b3c0f9d5af72ad/tokenizer.json",
       "sha256": "cb9140fae3ac5122c972d37adf83e1248471a38147ad76f8215c8872c6fd8322"
+    }
+  },
+  "speech_files": {
+    "speech-mr.onnx": {
+      "url": "https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx/resolve/9721eb71eea141fae0982cfcdb9dd2e3d4953c4a/mr/model.int8.onnx",
+      "sha256": "1ea81e55c4b9b12624c9d02a5b9c1b6f7c871c78a55ff52d333f81cb5136eaf2"
+    },
+    "speech-hi.onnx": {
+      "url": "https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx/resolve/9721eb71eea141fae0982cfcdb9dd2e3d4953c4a/hi/model.int8.onnx",
+      "sha256": "915c71e04dd7e5378a4057fdebb252b3a587188e4e99db6d7ce0909ad5ad05fa"
+    },
+    "speech-en.onnx": {
+      "url": "https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx/resolve/9721eb71eea141fae0982cfcdb9dd2e3d4953c4a/en/model.int8.onnx",
+      "sha256": "28b9261a53028a7c99ff0799f44fb53f19c78b68cc4cf40637ac9c16cb1fbc6f"
+    },
+    "speech-words.txt": {
+      "url": "https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx/resolve/9721eb71eea141fae0982cfcdb9dd2e3d4953c4a/tokens.txt",
+      "sha256": "ee60967630213f31951817ac8b402b92ec18cce80718a24a49b388e56672dfb2"
+    },
+    "speech-words-en.txt": {
+      "url": "https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx/resolve/9721eb71eea141fae0982cfcdb9dd2e3d4953c4a/en/tokens.txt",
+      "sha256": "89c165b98df7af718ec0e872177279bfad4ade51331f1be92753c9583a1ef30d"
     }
   }
 }
