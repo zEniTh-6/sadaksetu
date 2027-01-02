@@ -80,6 +80,12 @@ function PhotoFacts({ photo }: { photo: RepairPhoto }) {
         {photo.capturedAt
           ? formatDateTime(photo.capturedAt)
           : report.notRecorded}
+        {photo.takenAt &&
+          photo.capturedAt &&
+          formatDateTime(photo.takenAt) !==
+            formatDateTime(photo.capturedAt) && (
+            <p>{evidence.corrected(formatDateTime(photo.takenAt))}</p>
+          )}
       </Detail>
       <Detail label={evidence.uploaded}>
         {formatDateTime(photo.receivedAt)}

@@ -737,6 +737,7 @@ export const en = {
     assigned: "Assigned",
     workStarted: "Work started",
     notStarted: "Not yet",
+    phoneStart: (time: string) => `On the contractor's phone: ${time}`,
     paused: "Paused",
     remaining: (days: number) =>
       days === 0
@@ -829,8 +830,12 @@ export const en = {
     hidden: "Hidden until you visit",
     hiddenNote: "Take your own site photo in the app to see it.",
     noSitePhoto: "No site photo yet",
-    taken: "Taken",
-    uploaded: "Uploaded",
+    taken: "Taken, by the phone's clock",
+    corrected: (time: string) => `${time} with the clock corrected`,
+    uploaded: "Received",
+    arrivedLate: "Received after the deadline",
+    lateArrival: (taken: string, received: string, deadline: string) =>
+      `Photographed ${taken}, received ${received}. The deadline was ${deadline}, so it counts as late.`,
     place: "Location",
     accuracy: "Accuracy",
     distance: "Distance to the reported place",

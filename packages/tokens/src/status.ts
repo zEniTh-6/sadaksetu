@@ -92,6 +92,7 @@ export type FlagType =
   | "DISPUTED"
   | "LOCATION_MISMATCH"
   | "PHOTO_REUSED"
+  | "TIME_MISMATCH"
   | "AI_INVALID"
   | "AI_UNCERTAIN"
   | "VALIDATION_PENDING"
@@ -129,6 +130,7 @@ export const flags: Record<FlagType, { label: string; tone: FlagTone }> = {
   DISPUTED: { label: "Disputed", tone: "attention" },
   LOCATION_MISMATCH: { label: "Location mismatch", tone: "attention" },
   PHOTO_REUSED: { label: "Photo reused", tone: "attention" },
+  TIME_MISMATCH: { label: "Check the time", tone: "attention" },
   AI_INVALID: { label: "Not a pothole?", tone: "attention" },
   AI_UNCERTAIN: { label: "Photo check unsure", tone: "attention" },
   VALIDATION_PENDING: { label: "Check pending", tone: "waiting" },

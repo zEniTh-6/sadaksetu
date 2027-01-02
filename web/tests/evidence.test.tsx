@@ -69,6 +69,7 @@ function submission(changes: Partial<OpenSubmission> = {}): OpenSubmission {
     receivedAt: "2027-01-20T05:10:00.000Z",
     contractor: "Krishna Roadworks",
     note: "Hot mix",
+    lateArrival: null,
     decidedAt: null,
     decisionReason: null,
     decidedFinding: null,
@@ -484,6 +485,40 @@ test("the Admin's list shows the wait and the finding", async () => {
     "href",
     "/repairs/1",
   );
+});
+
+test("a repair that was photographed in time shows both times", async () => {
+  const lateArrival = {
+    takenAt: "2027-01-18T10:30:00.000Z",
+    receivedAt: "2027-01-20T05:10:00.000Z",
+    deadline: "2027-01-19",
+  };
+  const text =
+    /^Photographed 18 Jan 2027.*received 20 Jan 2027.*deadline was 19 Jan 2027, so it counts as late/;
+  getJson.mockResolvedValue({
+    repairs: [{ ...row, ...row.waiting, finding: "REPAIRED", lateArrival }],
+  });
+  const { unmount } = render(<DecisionQueue />);
+  expect(await screen.findByText(text)).toBeVisible();
+  unmount();
+
+  await open(issue({ submissions: [submission({ lateArrival })] }), "ADMIN");
+  expect(screen.getByText(text)).toBeVisible();
+});
+
+test("a corrected time is shown next to the one of the phone", async () => {
+  const wrong = {
+    ...photo("clock"),
+    capturedAt: "2027-01-15T04:30:00.000Z",
+    takenAt: "2027-01-20T04:30:00.000Z",
+  };
+  await open(
+    issue({ submissions: [submission({ photos: [wrong] })] }),
+    "ADMIN",
+  );
+  expect(
+    screen.getByText(/^20 Jan 2027.*with the clock corrected$/),
+  ).toBeVisible();
 });
 
 test("an Officer marks each photo on its own as safe", async () => {

@@ -26,7 +26,14 @@ interface WaitingRepair extends RepairIssue, Waiting {
   submittedAt: string;
 }
 
+export interface LateArrival {
+  takenAt: string;
+  receivedAt: string;
+  deadline: string;
+}
+
 export interface RepairToDecide extends WaitingRepair {
+  lateArrival: LateArrival | null;
   finding: Finding;
 }
 
@@ -38,7 +45,9 @@ export interface RepairPhoto {
   id: number;
   // null if it can never be public, missing on photos about a dispute.
   isPublic?: boolean | null;
+  // By the phone, and corrected by the difference of its clock.
   capturedAt: string | null;
+  takenAt?: string | null;
   receivedAt: string;
   latitude: number | null;
   longitude: number | null;
@@ -80,6 +89,7 @@ export interface OpenSubmission extends SubmissionBase {
   isHidden: false;
   contractor: string;
   note: string | null;
+  lateArrival: LateArrival | null;
   decidedAt: string | null;
   decisionReason: string | null;
   decidedFinding: Finding | null;

@@ -15,6 +15,7 @@ import {
 import { formatDateTime, formatDay } from "@/lib/format";
 import { messages } from "@/messages";
 import type { ActionProps } from "../../ActionDialog";
+import { StartTimes } from "../../StartTimes";
 import styles from "../Assign.module.css";
 import { clockText } from "../clockText";
 import { ClockForm } from "./ClockForm";
@@ -42,7 +43,7 @@ export function CurrentJob({ job, ...actions }: Props) {
           {formatDateTime(job.assignedAt)}
         </Detail>
         <Detail label={assign.workStarted}>
-          {job.startedAt ? formatDateTime(job.startedAt) : assign.notStarted}
+          <StartTimes {...job} />
         </Detail>
         {job.instructions && (
           <Detail label={assign.instructions}>

@@ -5,6 +5,7 @@ import { formatDateTime, formatDay } from "@/lib/format";
 import type { OpenJob } from "@/lib/overview";
 import { messages } from "@/messages";
 import { clockText } from "../assign/clockText";
+import { LateArrival } from "../LateArrival";
 import styles from "../evidence/Evidence.module.css";
 
 const { lists } = messages;
@@ -35,6 +36,7 @@ const COLUMNS: Column<OpenJob>[] = [
       <>
         <p>{formatDay(job.deadline)}</p>
         <p>{clockText(job)}</p>
+        <LateArrival times={job.lateArrival} />
       </>
     ),
   },
