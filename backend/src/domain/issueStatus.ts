@@ -80,9 +80,14 @@ const TRANSITIONS: Transition[] = [
   },
 ];
 
-const CLOSABLE: IssueStatus[] = ["REPORTED", "ACKNOWLEDGED"];
+const CLOSING: Record<Closure["type"], { role: Role; from: IssueStatus[] }> = {
+  REJECTED: { role: "OFFICER", from: ["REPORTED", "ACKNOWLEDGED"] },
+  DUPLICATE: { role: "OFFICER", from: ["REPORTED", "ACKNOWLEDGED"] },
+  // By the citizen who sent it, until an Officer has accepted it.
+  WITHDRAWN: { role: "CITIZEN", from: ["REPORTED"] },
+};
 
-// A rejected or duplicate issue keeps its status, so the closure counts too.
+// A closed issue keeps its status, so the closure counts too.
 export function isActive(issue: Pick<Issue, "status" | "closure">): boolean {
   return issue.status !== "RESOLVED" && issue.closure === null;
 }
@@ -109,13 +114,15 @@ export function checkStatusChange(request: StatusRequest): void {
 export function checkClosing(
   actor: Actor,
   issue: Pick<Issue, "status" | "closure">,
+  type: Closure["type"],
   reason: string,
 ): void {
-  if (actor.role !== "OFFICER") {
-    throw new HttpError(403, "Only an Officer may close an issue.");
+  const { role, from } = CLOSING[type];
+  if (actor.role !== role) {
+    throw new HttpError(403, `Your role may not close an issue as ${type}.`);
   }
   refuseClosed(issue);
-  if (!CLOSABLE.includes(issue.status)) {
+  if (!from.includes(issue.status)) {
     throw new HttpError(
       409,
       `An issue that is ${issue.status} cannot be closed.`,
@@ -173,7 +180,7 @@ export async function closeIssue(
   evidenceRefs?: string,
 ): Promise<Issue> {
   const issue = await lockExistingIssue(connection, issueId);
-  checkClosing(actor, issue, reason);
+  checkClosing(actor, issue, type, reason);
 
   await updateClosure(connection, issueId, type, reason, actor.id);
   await insertAuditEntry(connection, {

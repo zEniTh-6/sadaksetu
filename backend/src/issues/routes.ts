@@ -23,6 +23,7 @@ import { sendImage } from "./sendImage";
 import { submitReport } from "./reports";
 import { saveSupport } from "./supports";
 import { nearbyView, ownReportView, reporterView, staffView } from "./views";
+import { withdrawForm, withdrawReport } from "./withdraw";
 
 const AROUND_M = 2000;
 const MAX_AROUND = 500;
@@ -55,6 +56,7 @@ export function issueRoutes(config: {
     sendNewPhoto(config.reports),
   );
   router.post("/:id/keep-photo", citizenOnly, sendKeepPhoto);
+  router.post("/:id/withdraw", citizenOnly, sendWithdraw);
   router.post("/:id/support", citizenOnly, supportIssue);
   router.use("/:id/feedback", feedbackRoutes(config.reports));
   return router;
@@ -95,6 +97,13 @@ function sendNewPhoto(config: ReportConfig): RequestHandler {
 const sendKeepPhoto: RequestHandler = async (req, res) => {
   const id = parseInput(idField, req.params.id);
   await keepPhoto(currentUser(req), id);
+  res.json({ issue: await loadReport(id) });
+};
+
+const sendWithdraw: RequestHandler = async (req, res) => {
+  const id = parseInput(idField, req.params.id);
+  const reason = parseInput(withdrawForm, req.body ?? {});
+  await withdrawReport(currentUser(req), id, reason);
   res.json({ issue: await loadReport(id) });
 };
 
