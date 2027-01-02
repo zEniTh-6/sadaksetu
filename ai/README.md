@@ -24,7 +24,7 @@ Copy-Item .env.example .env
 notepad .env
 ```
 
-`download_models.py` needs the internet once, loads 608 MB and checks every file against the checksum in `models.json`. For `AI_KEY`, paste the output of this command, and put the same value in `backend/.env` with `AI_URL=http://127.0.0.1:8001`:
+`download_models.py` needs the internet once, loads 608 MB and checks every file against the checksum in `models.json`. If the connection is lost, run it again and it continues where it stopped. For `AI_KEY`, paste the output of this command, and put the same value in `backend/.env` with `AI_URL=http://127.0.0.1:8001`:
 
 ```powershell
 .venv\Scripts\python -c "import secrets; print(secrets.token_hex(32))"
