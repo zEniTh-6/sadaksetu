@@ -255,6 +255,17 @@ export async function insertTextScores(
   }
 }
 
+// After a description has changed.
+export async function deleteTextScores(
+  connection: Connection,
+  issueId: number,
+): Promise<void> {
+  await connection.execute(
+    "DELETE FROM text_scores WHERE issue_id = :id OR other_issue_id = :id",
+    { id: issueId },
+  );
+}
+
 // The later report is compared with the earlier ones, so a score can be stored
 // with either of the two.
 export async function findTextScores(

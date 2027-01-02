@@ -88,6 +88,10 @@ const envSchema = z
     FIXED_RECENTLY_DAYS: z.coerce.number().int().min(1).max(365).default(30),
     SITE_CHECK_LIMIT_DAYS: workingDays.default(2),
     DETAIL_WINDOW_DAYS: z.coerce.number().int().min(1).max(365).default(14),
+    VOICE_ENABLED: z.enum(["true", "false"]).default("false"),
+    VOICE_MAX_SECONDS: z.coerce.number().int().min(5).max(60).default(60),
+    VOICE_WAIT_SECONDS: z.coerce.number().min(1).max(60).default(10),
+    VOICE_TEXTS_PER_HOUR: z.coerce.number().int().min(1).default(30),
     TRACK_RECORD_MONTHS: z.coerce.number().int().min(1).max(120).default(12),
     TRACK_RECORD_MIN_CASES: z.coerce.number().int().min(1).default(5),
     ROUTE_LOCATION_AGE_MINUTES: z.coerce.number().min(1).max(1440).default(10),
@@ -142,7 +146,16 @@ export interface AuthConfig {
   refreshTokenDays: number;
 }
 
+export interface VoiceConfig {
+  isOn: boolean;
+  maxSeconds: number;
+  // How long the citizen waits for the text of a recording.
+  waitMs: number;
+  textsPerHour: number;
+}
+
 export interface ReportConfig {
+  voice: VoiceConfig;
   maxPhotoBytes: number;
   reportsPerHour: number;
   duplicateRadiusM: number;
@@ -266,6 +279,12 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       boundaryMarginM: values.BOUNDARY_MARGIN_M,
       jobMaxAttempts: values.JOB_MAX_ATTEMPTS,
       aiJobAttempts: values.AI_JOB_ATTEMPTS,
+      voice: {
+        isOn: values.VOICE_ENABLED === "true",
+        maxSeconds: values.VOICE_MAX_SECONDS,
+        waitMs: values.VOICE_WAIT_SECONDS * 1000,
+        textsPerHour: values.VOICE_TEXTS_PER_HOUR,
+      },
       duplicates: {
         textFrom: values.DUPLICATE_TEXT_FROM,
         photoBits: values.DUPLICATE_PHOTO_BITS,

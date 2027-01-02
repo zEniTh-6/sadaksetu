@@ -13,6 +13,7 @@ import type { PriorityConfig } from "../domain/priority";
 import { HttpError } from "../errors";
 import { causeForm, recordRecurrenceCause } from "../trackRecord/causes";
 import { idField, pageQuery, parseInput } from "../validation";
+import { checkDescription, descriptionForm } from "./description";
 import { assignmentRoutes } from "./assignmentRoutes";
 import { needsPriority, setPriority } from "./priorities";
 import { publicationRoutes } from "./publicationRoutes";
@@ -101,6 +102,12 @@ export function officerRoutes(
     res
       .status(201)
       .json({ issue: await loadReview(id, currentUser(req), reports) });
+  });
+  router.post("/issues/:id/description", async (req, res) => {
+    const { description } = parseInput(descriptionForm, req.body ?? {});
+    const id = parseInput(idField, req.params.id);
+    await checkDescription(currentUser(req), id, description, reports);
+    res.json({ issue: await loadReview(id, currentUser(req), reports) });
   });
   router.post("/issues/:id/site-check", async (req, res) => {
     const form = parseInput(siteCheckForm, req.body ?? {});

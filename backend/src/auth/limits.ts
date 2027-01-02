@@ -4,7 +4,9 @@ import {
   rateLimit,
   type RateLimitRequestHandler,
 } from "express-rate-limit";
+import type { Request } from "express";
 import { HttpError } from "../errors";
+import { currentUser } from "./middleware";
 
 const MINUTE = 60 * 1000;
 
@@ -34,9 +36,14 @@ export function limitByPhone(limit: Limit): RateLimitRequestHandler {
   return createLimiter(limit, (req) => req.body.phone);
 }
 
+// Runs after the login was checked.
+export function limitByUser(limit: Limit): RateLimitRequestHandler {
+  return createLimiter(limit, (req) => String(currentUser(req).id));
+}
+
 function createLimiter(
   { limit, windowMs }: Limit,
-  keyGenerator?: (req: { body: { phone: string } }) => string,
+  keyGenerator?: (req: Request) => string,
 ): RateLimitRequestHandler {
   return rateLimit({
     limit,

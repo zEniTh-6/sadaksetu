@@ -26,6 +26,7 @@ The first slice works from end to end: a citizen reports a pothole in the mobile
 - Checking a repair: the visit of an Officer, and the decision of an Admin.
 - Feedback after the repair, disputes and reopening, see [Feedback and disputes](#feedback-and-disputes).
 - The track record of contractors, see [Track record of a contractor](#track-record-of-a-contractor).
+- Voice messages in reports, see [Voice messages](#voice-messages).
 - Deadline alerts, reminders and the notification lists in both apps, see [Late work](#late-work).
 - Admins manage contractors and the working calendar through the API only. Prompt 16 must add web pages for both, including a calendar page.
 - In the mobile app, the citizen's screens for sign-in, Home, the map, reporting and My reports, the contractor's screens for jobs, progress photos and repair photos, and the Officer's list of visits and visit screen, and an inbox for all three. Admins see a placeholder.
@@ -241,6 +242,23 @@ repair_causes
   unique (issue_id)
   unique (dispute_id)
   check (exactly one of issue_id and dispute_id is filled in)
+
+issue_recordings
+  id                 NUMBER(12) identity
+  issue_id           NUMBER(12) -> issues
+  language           VARCHAR2(5) : mr, hi, en, OTHER
+  content            BLOB null, empty after the recording was deleted
+  size_bytes         NUMBER(10)
+  duration_ms        NUMBER(8)
+  text_state         VARCHAR2(15) : CITIZEN, WAITING, UNCHECKED, NOT_TRANSCRIBED, OFFICER
+  original_text      VARCHAR2(1000 CHAR) null, what the service wrote
+  model_name         VARCHAR2(60) null
+  model_version      VARCHAR2(40) null
+  checked_by         NUMBER(12) null -> users
+  checked_at         TSTZ null
+  created_at         TSTZ
+  deleted_at         TSTZ null
+  unique (issue_id)
 
 site_checks
   issue_id           NUMBER(12) -> issues
@@ -555,11 +573,14 @@ A wrong role gets 403. A record the user may not see gets 404, so that ids revea
 | `GET /officer/queue`                                                                                             | yes   |     |     | yes |       | REPORTED issues, oldest first, paginated                                                                                     |
 | `GET /officer/issues/:id`                                                                                        | yes   |     |     | yes |       | Everything for the review screen                                                                                             |
 | `GET /issues/:id`                                                                                                | yes   | yes |     | yes | yes   | C: own only for now. Contractors use `/contractor/jobs`.                                                                     |
+| `GET /issues/:id/recording`                                                                                      | yes   |     |     | yes | yes   | Not cached                                                                                                                   |
+| `POST /issues/speech-to-text`                                                                                    | yes   | yes |     |     |       | `VOICE_TEXTS_PER_HOUR` per citizen, nothing stored                                                                           |
 | `GET /issues/:id/photo`                                                                                          | yes   | yes |     | yes | yes   | The report photo. C: own only.                                                                                               |
 | `GET /issues/:id/thumbnail`                                                                                      | yes   | yes |     | yes | yes   | C: own only                                                                                                                  |
 | `POST /issues/:id/withdraw`                                                                                      | yes   | yes |     |     |       | Own REPORTED issue, no other report linked to it                                                                             |
 | `POST /issues/:id/details`                                                                                       | yes   | yes |     |     |       | Own report: a question that is open, or a rejection. Once each.                                                              |
 | `POST /officer/issues/:id/site-check`                                                                            | yes   |     |     | yes |       | REPORTED, no open check                                                                                                      |
+| `POST /officer/issues/:id/description`                                                                           | yes   |     |     | yes |       | Voice message whose text the citizen has not read                                                                            |
 | `POST /officer/issues/:id/recurrence-cause`                                                                      | yes   |     |     | yes |       | Open RECURRING flag, no cause yet                                                                                            |
 | `GET /officer/site-checks`, `/:id`, `POST .../photos`, `/finding`                                                | yes   |     |     | yes |       | Any Officer, while the check is open                                                                                         |
 | `GET /admin/rejections`, `/:issueId`, `POST .../undo`, `/keep`                                                   | yes   |     |     |     | yes   | Rejected reports with new details                                                                                            |
@@ -640,19 +661,21 @@ Officers often share office computers, so the dashboard ends a session in three 
 
 A separate worker process (`npm run worker`) polls `jobs` every 5 seconds.
 
-| Job type           | Created by                                                 | What it does                                                                                                           | State |
-| ------------------ | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----- |
-| `LOCATION_CHECK`   | New report                                                 | Compares the chosen place with the phone location. Raises `LOCATION_MISMATCH` and `SUSPICIOUS`.                        | built |
-| `PHOTO_HASH_CHECK` | New report                                                 | Raises `PHOTO_REUSED` if an earlier report from any account has exactly the same photo                                 | built |
-| `AI_CHECK`         | New report or new photo for it                             | Asks the AI service about the photo, its risk and its fingerprint, and raises `AI_INVALID` or `AI_UNCERTAIN` if needed | built |
-| `COMPARE_TEXTS`    | New report                                                 | Compares the description with those of the nearby issues                                                               | built |
-| `DAMAGE_CHECK`     | Repair photos, and site photos with the finding "Repaired" | Raises `DAMAGE_VISIBLE` if a pothole is found                                                                          | built |
-| `FIND_RELATED`     | New report                                                 | Raises `RECURRING` if there was an approved repair here                                                                | built |
-| `CHECK_DEADLINES`  | Worker, every 15 minutes                                   | Raises `ESCALATED` for jobs past their deadline, and alerts staff about these and about repairs that wait too long     | built |
-| `SEND_REMINDERS`   | Worker, every 15 minutes                                   | Sends each person at most one summary of late work per working day                                                     | built |
-| `CLOSE_FEEDBACK`   | Worker, every 15 minutes                                   | Stores `NO_RESPONSE` for people who gave no answer in time                                                             | built |
-| `CHECK_PROGRESS`   | Worker, every evening                                      | Raises `MISSED_PROGRESS` for jobs without a photo that day and alerts the Officer                                      | built |
-| `DELETE_OLD_ROWS`  | Worker, daily                                              | Deletes finished jobs, idempotency keys and expired refresh tokens older than 30 days                                  | later |
+| Job type            | Created by                                                 | What it does                                                                                                           | State |
+| ------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----- |
+| `LOCATION_CHECK`    | New report                                                 | Compares the chosen place with the phone location. Raises `LOCATION_MISMATCH` and `SUSPICIOUS`.                        | built |
+| `PHOTO_HASH_CHECK`  | New report                                                 | Raises `PHOTO_REUSED` if an earlier report from any account has exactly the same photo                                 | built |
+| `AI_CHECK`          | New report or new photo for it                             | Asks the AI service about the photo, its risk and its fingerprint, and raises `AI_INVALID` or `AI_UNCERTAIN` if needed | built |
+| `COMPARE_TEXTS`     | New report                                                 | Compares the description with those of the nearby issues                                                               | built |
+| `DAMAGE_CHECK`      | Repair photos, and site photos with the finding "Repaired" | Raises `DAMAGE_VISIBLE` if a pothole is found                                                                          | built |
+| `FIND_RELATED`      | New report                                                 | Raises `RECURRING` if there was an approved repair here                                                                | built |
+| `WRITE_OUT`         | New report with a recording and no description             | Adds the text, see [Voice messages](#voice-messages)                                                                   | built |
+| `DELETE_RECORDINGS` | Every `DEADLINE_CHECK_MINUTES`                             | Deletes recordings of finished reports                                                                                 | built |
+| `CHECK_DEADLINES`   | Worker, every 15 minutes                                   | Raises `ESCALATED` for jobs past their deadline, and alerts staff about these and about repairs that wait too long     | built |
+| `SEND_REMINDERS`    | Worker, every 15 minutes                                   | Sends each person at most one summary of late work per working day                                                     | built |
+| `CLOSE_FEEDBACK`    | Worker, every 15 minutes                                   | Stores `NO_RESPONSE` for people who gave no answer in time                                                             | built |
+| `CHECK_PROGRESS`    | Worker, every evening                                      | Raises `MISSED_PROGRESS` for jobs without a photo that day and alerts the Officer                                      | built |
+| `DELETE_OLD_ROWS`   | Worker, daily                                              | Deletes finished jobs, idempotency keys and expired refresh tokens older than 30 days                                  | later |
 
 Scheduled jobs use a `dedupe_key` such as `CHECK_PROGRESS:20270104`, so each run is created only once. For the jobs that run every few minutes, the number is the time in minutes since 1970. Runs that were missed while the worker was stopped are not caught up, because the next one finds the same late work.
 
@@ -668,7 +691,7 @@ The worker takes only job types it has a handler for, so the others stay queued.
 
 A check raises its flag once per issue. If a person cleared the flag, it stays cleared.
 
-The three AI jobs have a loop of their own in the worker, so a slow AI service never holds up the other jobs. No database connection is kept while the worker waits for the answer. Without `AI_URL` these jobs stay queued.
+The three AI jobs for photos and texts have a loop of their own in the worker, so a slow AI service never holds up the other jobs. No database connection is kept while the worker waits for the answer. Without `AI_URL` these jobs stay queued.
 
 ### AI checks
 
@@ -749,6 +772,32 @@ The mobile app saves reports, "I face this too", starts of work, progress and re
 - A progress photo counts for the day of its corrected time, but not before the day of the official start and not in the future. It closes the alert `MISSED_PROGRESS` of that day. With `TIME_MISMATCH` the alert stays open, and the photo does not count in the evening check until an Officer has cleared the flag.
 - Work starts when the server receives the start. Officers and Admins also see the time of the phone.
 - A deadline is judged by the time of arrival. If a repair was photographed in time and arrived late, Officers who may see the repair, and Admins on "Repairs to approve" and on the page of an overdue job, see both times.
+
+### Voice messages
+
+A citizen can say the description of a report in Marathi, Hindi or English, for at most `VOICE_MAX_SECONDS`. The recording is a WAV file with one channel, so no decoder is needed. A minute has about 1.9 MB.
+
+- **Before sending.** The app sends the recording to `POST /issues/speech-to-text`, puts the text into the description, and the citizen corrects it. The server stores nothing of this. After `VOICE_WAIT_SECONDS`, or if the service does not answer, the app goes on with the recording only.
+- **Sending.** A report needs a description or a recording. With a description, the text counts as read by the citizen (`CITIZEN`).
+- **Later.** Without a description, a `WRITE_OUT` job asks the service and stores the text as `UNCHECKED`. It does this only while the text is still `WAITING`, so it never replaces what a person wrote. No status, priority or flag changes.
+- **Not understood.** For another language, and when the model is unsure, the state is `NOT_TRANSCRIBED`, and the Officer listens.
+- **The check of an Officer.** The Officer listens and confirms or corrects the text (`OFFICER`). The first text stays in `original_text`. What a citizen wrote or read cannot be changed. The contractor sees a description only when a person has checked it.
+- **Duplicates.** Only checked texts are compared. Without one, distance and photo decide, and the other report stays a suggestion.
+- **Who can listen.** Officers and Admins, in the dashboard. The API checks each playback and forbids caching. The text and the recording are in no log, and the audit log says only that a description was confirmed or changed.
+- **Load.** The worker has a loop of its own for recordings. The service writes out one at a time and answers "busy" when `AI_SPEECH_WAITING` more are waiting, so photo checks go on.
+- **Switch.** `VOICE_ENABLED=false` hides voice in the app. A report that waited on a phone with a recording is still accepted, and staff can still listen to what was sent.
+
+**Deleting recordings (SMKC to confirm).** The worker deletes a recording when nobody needs it anymore. The text stays.
+
+| Report           | Deleted                                                                   |
+| ---------------- | ------------------------------------------------------------------------- |
+| Resolved         | When the time for feedback is over and no dispute is open                 |
+| Rejected         | `DETAIL_WINDOW_DAYS` after the rejection, if no details wait for an Admin |
+| Withdrawn        | At once                                                                   |
+| Linked duplicate | With its main issue                                                       |
+| Open             | Not                                                                       |
+
+Backups of the database still have a deleted recording for as long as SMKC keeps them.
 
 ### Duplicates and recurrences
 
@@ -1078,6 +1127,8 @@ SMKC has not decided these, so we use the defaults below. All of them are enviro
 | How far back to look for a recurrence                                              | `RECURRENCE_WINDOW_DAYS`                               | 90 days, SMKC to confirm                                                                                        |
 | How many months of approved repairs count in a track record                        | `TRACK_RECORD_MONTHS`                                  | 12, SMKC to confirm                                                                                             |
 | How many cases a figure of a track record needs                                    | `TRACK_RECORD_MIN_CASES`                               | 5, SMKC to confirm                                                                                              |
+| Whether citizens can send voice messages, and how long                             | `VOICE_ENABLED`, `VOICE_MAX_SECONDS`                   | on, 60 seconds                                                                                                  |
+| How long the app waits for the text, and how often a citizen can ask               | `VOICE_WAIT_SECONDS`, `VOICE_TEXTS_PER_HOUR`           | 10 seconds, 30                                                                                                  |
 | SLA duration per priority                                                          | `SLA_WORKING_DAYS_HIGH`, `_NORMAL`, `_LOW`             | 2, 7 and 15 working days (proposed, SMKC to confirm)                                                            |
 | Days of the week without work                                                      | `WEEKLY_DAYS_OFF`                                      | Sunday (proposed, SMKC to confirm)                                                                              |
 | Names of the priorities                                                            | `PRIORITY_NAME_HIGH`, `_NORMAL`, `_LOW`                | High, Normal and Low. The database and the API always use `HIGH`, `NORMAL` and `LOW`.                           |
@@ -1150,7 +1201,7 @@ The rules do not list these, but the code needs a value for them too:
 13. **One account per contractor company** means the audit log shows which company acted, not which person. _Decision: accepted._
 14. **The first Admin.** Only an Admin can create an Admin. _Decision: a command-line script on the server creates the first one. It is not written yet, and `npm run seed` refuses to run in production._
 15. **Forgotten passwords and phone checks.** Verifying a phone number needs an SMS service, which the rules do not allow. _Decision: numbers are not verified. An Admin can reset staff and contractor passwords. Citizens have no reset for now. The person must choose a new password at the next login: this is not built yet, in the API or the apps, and has to be built before real use. Until then the temporary password, and the first password that an Admin types, keep working and are known to the Admin._
-16. **Audio** is mentioned as a stored file type, but no feature uses it. _Decision: not planned._
+16. **Audio** is mentioned as a stored file type without a feature. _Decision: voice messages of citizens, see [Voice messages](#voice-messages)._
 17. **Priority names** are not given. _Decision: HIGH, NORMAL and LOW. What people see is a setting._
 18. **Officers have no area or ward.** _Decision: every Officer sees every issue._
 

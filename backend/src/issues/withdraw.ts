@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { insertAuditEntry } from "../db/auditLog";
 import { hasDuplicates } from "../db/issueLinks";
 import { lockIssue } from "../db/issues";
 import { withTransaction } from "../db/pool";
+import { deleteRecording } from "../db/recordings";
 import type { User } from "../db/users";
 import { closeIssue } from "../domain/issueStatus";
 import { HttpError } from "../errors";
@@ -64,5 +66,13 @@ export async function withdrawReport(
       );
     }
     await closeIssue(connection, citizen, issueId, "WITHDRAWN", reason);
+    if (await deleteRecording(connection, issueId)) {
+      await insertAuditEntry(connection, {
+        action: "RECORDING_DELETED",
+        entityType: "ISSUE",
+        entityId: issueId,
+        issueId,
+      });
+    }
   });
 }

@@ -28,5 +28,9 @@ Before you start: run the migrations, then start the API, the worker and Expo. O
 | 14  | With an item waiting, press Delete.                                                                                                                                   | It asks first. "Keep it" keeps it.                                                                              |                   |
 | 15  | With an item waiting, sign out. Sign in as someone else.                                                                                                              | A warning before. The sign-in page names the last digits of the number. The other person does not see the item. |                   |
 | 16  | Turn the signal on and off quickly while photos are sent.                                                                                                             | Nothing is there twice.                                                                                         |                   |
+| 17 | Citizen. Record a voice message in Marathi near traffic. Correct the text and send. | The text appears within 10 seconds. In the dashboard, the recording plays and the text is the corrected one. | |
+| 18 | Airplane mode on. Record a voice message and send the report without a text. Airplane mode off. | "The text could not be written now". Later the text is in My reports, marked as not checked. | |
+| 19 | Refuse the microphone when the phone asks. | "The microphone is not allowed", and typing still works. | |
+| 20 | Start recording and switch to another app. | The recording stops and is kept. | |
 
 Also seen on this phone in airplane mode: the map was blurred after zooming in, as described above. In one try the location was not found, and the pin had to be placed by hand. Whether that was outside is not known. With airplane mode off, the location is found.

@@ -48,7 +48,7 @@ function visiblePhotoView({ id, issueId, kind, description }: VisiblePhoto) {
     issueId,
     reference: issueReference(issueId),
     kind,
-    description,
+    description: description ?? "Voice message",
     thumbnailUrl:
       kind === "REPORT"
         ? `/issues/${issueId}/thumbnail`

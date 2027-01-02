@@ -31,6 +31,12 @@ test("reads the settings from the environment", () => {
       boundaryMarginM: 500,
       jobMaxAttempts: 5,
       aiJobAttempts: 20,
+      voice: {
+        isOn: false,
+        maxSeconds: 60,
+        waitMs: 10_000,
+        textsPerHour: 30,
+      },
       duplicates: { textFrom: 0.6, photoBits: 10, minTextLength: 15 },
       recurrence: { radiusM: 50, windowDays: 90 },
       phoneTime: { clockLimitMinutes: 10, ageLimitHours: 72 },

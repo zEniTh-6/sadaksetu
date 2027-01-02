@@ -4,9 +4,11 @@ import { findOpenFlags, type OpenFlag } from "../db/issueFlags";
 import { findReplacedPhotos, findReportPhotoDetails } from "../db/issuePhotos";
 import { findStatusChanges, type Issue } from "../db/issues";
 import { withConnection } from "../db/pool";
+import { findRecordingDetails } from "../db/recordings";
 import { findCause } from "../db/repairCauses";
 import { findUserById, type User } from "../db/users";
 import { boxAround, distanceM, type Location } from "../domain/geo";
+import { shownText } from "../domain/recordings";
 import { repairsBefore, type RecurrenceConfig } from "../domain/recurrence";
 
 export function issueSummary(issue: Issue) {
@@ -14,7 +16,8 @@ export function issueSummary(issue: Issue) {
     id: issue.id,
     reference: issueReference(issue.id),
     status: issue.status,
-    description: issue.description,
+    description: shownText(issue),
+    voice: issue.voice,
     latitude: issue.latitude,
     longitude: issue.longitude,
     supportCount: issue.supportCount,
@@ -66,6 +69,9 @@ export async function staffView(
     })),
     aiCheck: await findAiCheck(issue.id),
     recurrence: await recurrenceView(issue, flags, recurrence),
+    recording: issue.voice
+      ? { ...issue.voice, ...(await findRecordingDetails(issue.id)) }
+      : null,
     flags,
   };
 }

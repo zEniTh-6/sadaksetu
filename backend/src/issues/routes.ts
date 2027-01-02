@@ -1,6 +1,7 @@
 import { Router, type RequestHandler } from "express";
 import { currentUser, requireAuth, requireRole } from "../auth/middleware";
-import type { AuthConfig, ReportConfig } from "../config";
+import { limitByUser } from "../auth/limits";
+import type { AiConfig, AuthConfig, ReportConfig } from "../config";
 import { readReportPhoto, readReportThumbnail } from "../db/issuePhotos";
 import {
   findIssue,
@@ -10,6 +11,7 @@ import {
 } from "../db/issues";
 import { withConnection } from "../db/pool";
 import { findPublicPhotos } from "../db/publicPhotos";
+import { readRecording } from "../db/recordings";
 import { findOpenCheckOf } from "../db/siteChecks";
 import type { User } from "../db/users";
 import { boxAround, distanceM } from "../domain/geo";
@@ -18,23 +20,29 @@ import { idField, parseInput } from "../validation";
 import { addDetails, addedDetailsView, detailForm } from "./addedDetails";
 import { feedbackRoutes } from "./feedbackRoutes";
 import { findActiveIssuesNear } from "./nearby";
-import { uploadPhoto } from "./photo";
+import { readFiles, uploadPhoto, uploadRecording, uploadReport } from "./photo";
 import { keepPhoto, photoCheckView, replacePhoto } from "./photoDoubt";
 import { nearbyQuery, newPhotoForm, reportForm } from "./reportForm";
-import { sendImage } from "./sendImage";
+import { maxRecordingBytes } from "./recording";
+import { sendImage, sendUncached } from "./sendImage";
+import { speechToText } from "./speechToText";
 import { submitReport } from "./reports";
 import { saveSupport } from "./supports";
 import { nearbyView, ownReportView, reporterView, staffView } from "./views";
 import { withdrawForm, withdrawReport } from "./withdraw";
 
+const HOUR_MS = 60 * 60 * 1000;
 const AROUND_M = 2000;
 const MAX_AROUND = 500;
 
 export function issueRoutes(config: {
   auth: AuthConfig;
   reports: ReportConfig;
+  ai: AiConfig | null;
 }): Router {
   const router = Router();
+  const { voice } = config.reports;
+  const maxRecording = maxRecordingBytes(voice.maxSeconds);
   const citizenOnly = requireRole("CITIZEN");
   const citizenOrStaff = requireRole("CITIZEN", "OFFICER", "ADMIN");
 
@@ -42,13 +50,21 @@ export function issueRoutes(config: {
   router.post(
     "/",
     citizenOnly,
-    uploadPhoto(config.reports.maxPhotoBytes),
+    uploadReport(config.reports.maxPhotoBytes, maxRecording),
     createReport(config.reports),
+  );
+  router.post(
+    "/speech-to-text",
+    citizenOnly,
+    limitByUser({ limit: voice.textsPerHour, windowMs: HOUR_MS }),
+    uploadRecording(maxRecording),
+    speechToText(voice, config.ai),
   );
   router.get("/nearby", citizenOnly, listNearby(config.reports));
   router.get("/around", citizenOnly, listAround(config.reports));
   router.get("/mine", citizenOnly, listMine);
   router.get("/:id", citizenOrStaff, getIssue(config.reports));
+  router.get("/:id/recording", requireRole("OFFICER", "ADMIN"), getRecording);
   router.get("/:id/photo", citizenOrStaff, getPhoto);
   router.get("/:id/thumbnail", citizenOrStaff, getThumbnail);
   router.post(
@@ -78,7 +94,7 @@ function createReport(config: ReportConfig): RequestHandler {
     const { issueId, isNew } = await submitReport(
       citizen,
       form,
-      req.file?.buffer,
+      readFiles(req),
       receivedAt,
       config,
     );
@@ -215,6 +231,15 @@ const getPhoto: RequestHandler = async (req, res) => {
     throw new HttpError(404, "Not found");
   }
   sendImage(res, photo.content, photo.mimeType);
+};
+
+// Never kept by a browser or proxy, so that every playback is checked here.
+const getRecording: RequestHandler = async (req, res) => {
+  const recording = await readRecording(parseInput(idField, req.params.id));
+  if (!recording) {
+    throw new HttpError(404, "There is no recording anymore.");
+  }
+  sendUncached(res, recording.content, "audio/wav");
 };
 
 const getThumbnail: RequestHandler = async (req, res) => {

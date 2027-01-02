@@ -76,7 +76,7 @@ async function reportIssue(
       client_request_id: randomUUID(),
       ...changes,
     },
-    photo ?? (await createPhoto(200)),
+    { photo: photo ?? (await createPhoto(200)) },
     new Date(),
     config.reports,
   );

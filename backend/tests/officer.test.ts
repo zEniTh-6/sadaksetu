@@ -77,7 +77,7 @@ async function reportIssue(
       client_request_id: randomUUID(),
       ...changes,
     },
-    photo,
+    { photo },
     new Date(),
     { ...loadTestConfig().reports, reportsPerHour: 100 },
   );

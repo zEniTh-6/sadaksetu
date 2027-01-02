@@ -5,6 +5,7 @@ import { findEntityByRequestId, insertRequestId } from "../db/idempotencyKeys";
 import { insertPhoto } from "../db/issuePhotos";
 import { findReportAges, insertStatusChange, insertIssue } from "../db/issues";
 import { insertJob } from "../db/jobs";
+import { insertRecording, type NewRecording } from "../db/recordings";
 import { withConnection, withTransaction } from "../db/pool";
 import { lockUser, type User } from "../db/users";
 import { metresOutsideCity } from "../domain/cityBoundary";
@@ -12,7 +13,8 @@ import { FIRST_STATUS } from "../domain/issueStatus";
 import { findTimeProblem } from "../domain/phoneTime";
 import { findWard } from "../domain/wards";
 import { HttpError } from "../errors";
-import { checkPhoto, type CheckedPhoto } from "./photo";
+import { checkPhoto, type CheckedPhoto, type ReportFiles } from "./photo";
+import { checkRecording } from "./recording";
 import type { NewPhotoForm, ReportForm } from "./reportForm";
 import { raiseSystemFlag } from "./systemFlags";
 
@@ -26,7 +28,7 @@ export interface ReportResult {
 export async function submitReport(
   citizen: User,
   form: ReportForm,
-  upload: Buffer | undefined,
+  files: ReportFiles,
   receivedAt: Date,
   config: ReportConfig,
 ): Promise<ReportResult> {
@@ -56,7 +58,8 @@ export async function submitReport(
   await withConnection((connection) =>
     checkReportLimit(connection, citizen, config),
   );
-  const photo = await checkPhoto(upload);
+  const photo = await checkPhoto(files.photo);
+  const recording = checkVoice(form, files.recording, config);
 
   return withTransaction(async (connection) => {
     // Two copies of the same request wait for each other here, so the checks
@@ -78,6 +81,7 @@ export async function submitReport(
       citizen,
       form,
       photo,
+      recording,
       receivedAt,
       config,
     );
@@ -98,6 +102,32 @@ export async function submitReport(
     await flagPhotoTime(connection, issueId, form, receivedAt, config);
     return { issueId, isNew: true };
   });
+}
+
+type Recording = Omit<NewRecording, "issueId">;
+
+// A recording is taken even while voice is switched off, because the report may
+// have waited on the phone.
+function checkVoice(
+  { description, voice_language: language }: ReportForm,
+  file: Buffer | undefined,
+  { voice }: ReportConfig,
+): Recording | undefined {
+  if (!file) {
+    if (!description) {
+      throw new HttpError(400, "description: Describe the problem");
+    }
+    return undefined;
+  }
+  if (!language) {
+    throw new HttpError(400, "voice_language: Choose the language");
+  }
+  const textState = description
+    ? "CITIZEN"
+    : language === "OTHER"
+      ? "NOT_TRANSCRIBED"
+      : "WAITING";
+  return { ...checkRecording(file, voice.maxSeconds), language, textState };
 }
 
 // For a new report, and for a new photo of it.
@@ -149,6 +179,7 @@ async function saveReport(
   citizen: User,
   form: ReportForm,
   photo: CheckedPhoto,
+  recording: Recording | undefined,
   receivedAt: Date,
   config: ReportConfig,
 ): Promise<number> {
@@ -188,6 +219,12 @@ async function saveReport(
   const { jobMaxAttempts, aiJobAttempts } = config;
   await insertJob(connection, "FIND_RELATED", issueId, jobMaxAttempts);
   await insertJob(connection, "COMPARE_TEXTS", issueId, aiJobAttempts);
+  if (recording) {
+    await insertRecording(connection, { issueId, ...recording });
+    if (recording.textState === "WAITING") {
+      await insertJob(connection, "WRITE_OUT", issueId, aiJobAttempts);
+    }
+  }
   await insertAuditEntry(connection, {
     actor: citizen,
     action: "ISSUE_REPORTED",

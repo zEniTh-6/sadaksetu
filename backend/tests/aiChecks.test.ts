@@ -110,6 +110,7 @@ beforeEach(async () => {
       fingerprint: "0f35"[hash++ % 4].repeat(16),
       model,
     })),
+    writeOut: jest.fn(),
     compareTexts: jest.fn(async (_text, others: string[]) => ({
       similarities: others.map(() => 0.9),
       model,

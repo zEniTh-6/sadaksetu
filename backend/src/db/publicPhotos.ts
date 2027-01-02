@@ -133,7 +133,7 @@ export interface VisiblePhoto {
   id: number;
   issueId: number;
   kind: PhotoToMark["kind"];
-  description: string;
+  description: string | null;
 }
 
 // The newest photos first.

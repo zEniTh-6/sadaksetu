@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { RequestHandler } from "express";
+import type { Request, RequestHandler } from "express";
 import multer from "multer";
 import sharp from "sharp";
 import { HttpError } from "../errors";
@@ -23,6 +23,81 @@ export function uploadPhoto(maxBytes: number): RequestHandler {
     "Send one photo and only the listed fields.",
   );
 }
+
+const REPORT_FILES = [
+  { name: "photo", maxCount: 1 },
+  { name: "recording", maxCount: 1 },
+];
+
+export interface ReportFiles {
+  photo?: Buffer;
+  recording?: Buffer;
+}
+
+// The photo of a report with or without a recording.
+export function uploadReport(
+  maxPhotoBytes: number,
+  maxRecordingBytes: number,
+): RequestHandler {
+  const largest = Math.max(maxPhotoBytes, maxRecordingBytes);
+  const upload = createUpload(largest, 2).fields(REPORT_FILES);
+  return (req, res, next) => {
+    void upload(req, res, (error: unknown) => {
+      const tooLarge =
+        (error instanceof multer.MulterError &&
+          error.code === "LIMIT_FILE_SIZE") ||
+        (readFiles(req).photo?.length ?? 0) > maxPhotoBytes;
+      if (error instanceof multer.MulterError && error.field === "recording") {
+        next(recordingTooLong());
+      } else if (tooLarge) {
+        next(photoTooLarge(maxPhotoBytes));
+      } else {
+        next(
+          error &&
+            toHttpError(
+              error,
+              maxPhotoBytes,
+              "Send one photo and only the listed fields.",
+            ),
+        );
+      }
+    });
+  };
+}
+
+export function readFiles(req: Request): ReportFiles {
+  const files = req.files as Record<string, Express.Multer.File[]> | undefined;
+  return {
+    photo: files?.photo?.[0].buffer,
+    recording: files?.recording?.[0].buffer,
+  };
+}
+
+export function uploadRecording(maxBytes: number): RequestHandler {
+  const upload = createUpload(maxBytes, 1).single("recording");
+  return (req, res, next) => {
+    void upload(req, res, (error: unknown) => {
+      if (
+        error instanceof multer.MulterError &&
+        error.code === "LIMIT_FILE_SIZE"
+      ) {
+        next(recordingTooLong());
+      } else {
+        next(
+          error &&
+            toHttpError(
+              error,
+              maxBytes,
+              "Send one recording and only the listed fields.",
+            ),
+        );
+      }
+    });
+  };
+}
+
+const recordingTooLong = () =>
+  new HttpError(413, "The recording is too long.", "RECORDING_INVALID");
 
 export function uploadPhotos(maxBytes: number, maxPhotos: number) {
   return handleUpload(
@@ -60,14 +135,18 @@ function toHttpError(
     return new HttpError(400, "The upload could not be read. Try again.");
   }
   if (error.code === "LIMIT_FILE_SIZE") {
-    const megabytes = Number((maxBytes / 1024 / 1024).toFixed(1));
-    return new HttpError(
-      413,
-      `The photo is too large. The limit is ${megabytes} MB.`,
-      "PHOTO_TOO_LARGE",
-    );
+    return photoTooLarge(maxBytes);
   }
   return new HttpError(400, wrongFields);
+}
+
+function photoTooLarge(maxBytes: number): HttpError {
+  const megabytes = Number((maxBytes / 1024 / 1024).toFixed(1));
+  return new HttpError(
+    413,
+    `The photo is too large. The limit is ${megabytes} MB.`,
+    "PHOTO_TOO_LARGE",
+  );
 }
 
 export async function checkPhoto(

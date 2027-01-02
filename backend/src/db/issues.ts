@@ -2,6 +2,7 @@ import oracledb, { type BindParameter, type Connection } from "oracledb";
 import type { Box, Location } from "../domain/geo";
 import type { IssueStatus } from "../domain/issueStatus";
 import type { Priority } from "../domain/priority";
+import type { TextState, VoiceLanguage } from "../domain/recordings";
 import { idList, query, queryOn } from "./pool";
 import { NEEDS_AFTER_PHOTO } from "./publicPhotos";
 import type { User } from "./users";
@@ -12,12 +13,21 @@ export interface Closure {
   closedAt: Date;
 }
 
+export interface Voice {
+  language: VoiceLanguage;
+  textState: TextState;
+  // False after the recording was deleted.
+  isKept: boolean;
+}
+
 export interface Issue {
   id: number;
   reporterId: number;
   status: IssueStatus;
   priority: Priority | null;
-  description: string;
+  // Null while a voice message has no text. See domain/recordings.ts.
+  description: string | null;
+  voice: Voice | null;
   latitude: number;
   longitude: number;
   closure: Closure | null;
@@ -35,7 +45,7 @@ export interface Issue {
 export interface NewIssue {
   reporterId: number;
   status: IssueStatus;
-  description: string;
+  description?: string;
   latitude: number;
   longitude: number;
   wardNumber?: number | null;
@@ -52,7 +62,10 @@ interface IssueRow {
   REPORTER_ID: number;
   STATUS: IssueStatus;
   PRIORITY: Priority | null;
-  DESCRIPTION: string;
+  DESCRIPTION: string | null;
+  VOICE_LANGUAGE: VoiceLanguage | null;
+  VOICE_TEXT_STATE: TextState | null;
+  IS_VOICE_KEPT: number;
   LATITUDE: number;
   LONGITUDE: number;
   CLOSURE_TYPE: Closure["type"] | null;
@@ -75,6 +88,12 @@ const SELECT_ISSUE = `
          i.latitude, i.longitude, i.closure_type, i.closure_reason, i.closed_at, i.repair_round,
          i.feedback_until, i.created_at, i.ward_number,
          CASE WHEN ${IS_BEING_CHECKED} THEN 1 ELSE 0 END AS is_being_checked,
+         (SELECT r.language FROM issue_recordings r WHERE r.issue_id = i.id)
+           AS voice_language,
+         (SELECT r.text_state FROM issue_recordings r WHERE r.issue_id = i.id)
+           AS voice_text_state,
+         (SELECT COUNT(*) FROM issue_recordings r
+          WHERE r.issue_id = i.id AND r.content IS NOT NULL) AS is_voice_kept,
          (SELECT COUNT(*) FROM issue_supports s WHERE s.issue_id = i.id)
            AS support_count,
          (SELECT MAX(h.created_at) FROM issue_status_history h
@@ -88,6 +107,11 @@ function toIssue(row: IssueRow): Issue {
     status: row.STATUS,
     priority: row.PRIORITY,
     description: row.DESCRIPTION,
+    voice: row.VOICE_LANGUAGE && {
+      language: row.VOICE_LANGUAGE,
+      textState: row.VOICE_TEXT_STATE!,
+      isKept: row.IS_VOICE_KEPT === 1,
+    },
     latitude: row.LATITUDE,
     longitude: row.LONGITUDE,
     closure: row.CLOSURE_TYPE && {
@@ -525,7 +549,10 @@ export async function insertIssue(
     {
       reporter_id: issue.reporterId,
       status: issue.status,
-      description: issue.description,
+      description: {
+        val: issue.description ?? null,
+        type: oracledb.STRING,
+      },
       latitude: issue.latitude,
       longitude: issue.longitude,
       ward_number: { val: issue.wardNumber ?? null, type: oracledb.NUMBER },

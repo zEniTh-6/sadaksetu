@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { AiConfig } from "../config";
+import type { SpeechLanguage } from "../domain/recordings";
 
 const share = z.number().min(0).max(1);
 
@@ -41,6 +42,12 @@ const fingerprint = z.object({
   model,
 });
 
+const speechText = z.object({
+  // Null when nothing was understood.
+  text: z.string().trim().min(1).nullable(),
+  model,
+});
+
 const textSimilarity = z.object({ similarities: z.array(share), model });
 
 export type AiModel = z.infer<typeof model>;
@@ -48,6 +55,7 @@ export type PhotoVerdict = z.infer<typeof photoVerdict>;
 export type PhotoRisk = z.infer<typeof photoRisk>;
 export type Fingerprint = z.infer<typeof fingerprint>;
 export type TextSimilarity = z.infer<typeof textSimilarity>;
+export type SpeechText = z.infer<typeof speechText>;
 
 // The only way to the AI service. Photos are small copies without EXIF data.
 export interface AiClient {
@@ -57,6 +65,7 @@ export interface AiClient {
   fingerprint(photo: Buffer): Promise<Fingerprint>;
   // One similarity for each of the others, in the same order.
   compareTexts(text: string, others: string[]): Promise<TextSimilarity>;
+  writeOut(recording: Buffer, language: SpeechLanguage): Promise<SpeechText>;
 }
 
 // The service is down, slow, busy or not set up correctly.
@@ -121,6 +130,13 @@ export function createAiClient({ url, key, timeoutMs }: AiConfig): AiClient {
     validatePhoto: (photo) => sendPhoto("/validate-photo", photo, photoVerdict),
     rateRisk: (photo) => sendPhoto("/risk", photo, photoRisk),
     fingerprint: (photo) => sendPhoto("/fingerprint", photo, fingerprint),
+    writeOut: (recording, language) =>
+      post(
+        `/speech-to-text/${language}`,
+        "audio/wav",
+        new Uint8Array(recording),
+        speechText,
+      ),
     compareTexts: async (text, others) => {
       const result = await post(
         "/text-similarity",

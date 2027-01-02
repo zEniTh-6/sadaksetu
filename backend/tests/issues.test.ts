@@ -158,6 +158,7 @@ describe("POST /issues", () => {
       description: "बस स्थानकाजवळ मोठा खड्डा",
       latitude: SANGLI.lat,
       longitude: SANGLI.lng,
+      voice: null,
       supportCount: 0,
       closure: null,
       photoUrl: `/issues/${issue.id}/photo`,

@@ -121,16 +121,18 @@ These need an access token. A citizen gets 404 for an issue they may not read, t
 
 Citizen only. Sent as `multipart/form-data`:
 
-| Field                      | Required | Notes                                                                     |
-| -------------------------- | -------- | ------------------------------------------------------------------------- |
-| `photo`                    | yes      | JPEG or PNG, checked by content, 5 MB at most                             |
-| `description`              | yes      | 1000 characters at most                                                   |
-| `lat`, `lng`               | yes      | Where the pothole is, rounded to 6 decimals                               |
-| `client_request_id`        | yes      | UUID. Use the same one when retrying the same report.                     |
-| `device_lat`, `device_lng` | no       | Where the phone is, both or neither                                       |
-| `device_accuracy_m`        | no       | Accuracy the phone reports                                                |
-| `captured_at`              | no       | When the photo was taken, like `2027-01-04T10:15:00+05:30`                |
-| `device_time`              | no       | The phone's clock when sending. Both times must be between 1970 and 2100. |
+| Field                      | Required         | Notes                                                                     |
+| -------------------------- | ---------------- | ------------------------------------------------------------------------- |
+| `photo`                    | yes              | JPEG or PNG, checked by content, 5 MB at most                             |
+| `description`              | yes              | 1000 characters at most. Can be left out if there is a `recording`.       |
+| `recording`                | no               | WAV with one channel and 16 bits, checked by content, 60 seconds at most  |
+| `voice_language`           | with a recording | `mr`, `hi`, `en` or `OTHER`                                               |
+| `lat`, `lng`               | yes              | Where the pothole is, rounded to 6 decimals                               |
+| `client_request_id`        | yes              | UUID. Use the same one when retrying the same report.                     |
+| `device_lat`, `device_lng` | no               | Where the phone is, both or neither                                       |
+| `device_accuracy_m`        | no               | Accuracy the phone reports                                                |
+| `captured_at`              | no               | When the photo was taken, like `2027-01-04T10:15:00+05:30`                |
+| `device_time`              | no               | The phone's clock when sending. Both times must be between 1970 and 2100. |
 
 Returns 201 with `issue`, or 200 with the issue saved earlier if this citizen already used the `client_request_id`.
 
@@ -143,6 +145,7 @@ Returns 201 with `issue`, or 200 with the issue saved earlier if this citizen al
   "latitude": 16.8524,
   "longitude": 74.5815,
   "supportCount": 0,
+  "voice": null,
   "closure": null,
   "isPhotoBeingChecked": true,
   "photoDoubt": null,
@@ -160,6 +163,8 @@ Returns 201 with `issue`, or 200 with the issue saved earlier if this citizen al
 }
 ```
 
+`voice` is `null` without a voice message. Otherwise it has `language`, `isKept` and `textState`, which says where the description comes from: `CITIZEN`, `WAITING`, `UNCHECKED`, `NOT_TRANSCRIBED` or `OFFICER`. Without a text, `description` says "Voice message, not written out yet" or "not transcribed".
+
 `reference` is the number to show to people. `lastUpdateAt` is the time of the last status change or closure.
 
 For a rejected issue or a duplicate, `closure` holds `type` (`REJECTED`, `DUPLICATE` or `WITHDRAWN`), `reason` and `closedAt`, and `status` stays as it was.
@@ -167,6 +172,12 @@ For a rejected issue or a duplicate, `closure` holds `type` (`REJECTED`, `DUPLIC
 `isPhotoBeingChecked` is `true` until the AI check of the photo has ended or failed for good. `photoDoubt` is there if the photo may not show a road: `reason` (`PERSON`, `SCREEN`, `INDOOR`, `DOCUMENT` or `OBJECT`) and `isConfirmed`. It is `null` again once an Officer has reviewed the report.
 
 Refused with 400 for invalid fields, a photo that is damaged or not a JPEG or PNG, or a place outside the city. 413 means that the photo is too large and 429 that the citizen has sent too many reports in the last hour. `Retry-After` then has the seconds to wait.
+
+### POST /issues/speech-to-text
+
+Citizen only. Writes out a recording before the report is sent. Sent as `multipart/form-data` with `recording` and `language` (`mr`, `hi` or `en`). Returns `text`, or `null` if nothing was understood. Nothing is stored.
+
+Returns 503 with the code `SPEECH_UNAVAILABLE` when voice is switched off or the service does not answer in time. The report can then be sent with the recording only.
 
 ### GET /issues/nearby?lat=&lng=
 
@@ -178,7 +189,7 @@ Citizen only. For the phone to keep. Returns `issues` within about 2 km, closest
 
 ### GET /city
 
-No login. Returns `outline`, pairs of longitude and latitude, and `marginM`, how far outside a report is still accepted.
+No login. Returns `outline`, pairs of longitude and latitude, `marginM`, how far outside a report is still accepted, and `voice` (`maxSeconds`, `waitSeconds`), which is `null` when voice messages are switched off.
 
 ### GET /issues/mine
 
@@ -191,6 +202,7 @@ The reporter, an Officer or an Admin. Returns `issue`. Officers and Admins also 
 | Field           | Meaning                                                                                                                                                                                                                                                          |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `aiCheck`       | `state` is `PENDING`, `FAILED` or `DONE`. `DONE` has `verdict`, `reason`, `confidence`, `model` (`name`, `version`), `checkedAt`, `confirmedAt` ("Submit anyway") and `risk` (`risk`, `level`, `count`, `size`, `confidence`), which is `null` without a pothole |
+| `recording`     | `null`, or `voice` with `originalText`, `checkedBy`, `checkedAt` and `deletedAt`                                                                                                                                                                                 |
 | `earlierPhotos` | Photos that the citizen replaced, each with `id`, `photoUrl` and the times                                                                                                                                                                                       |
 | `recurrence`    | For an open `RECURRING` flag: `issueId`, `reference`, `resolvedAt`, `contractor`, `distanceM`, `radiusM`, `cause` (null until it is recorded) and `repairCount`, the approved repairs within `radiusM`, which may be of different potholes                       |
 
@@ -217,6 +229,10 @@ The reporter only. Form: `details` (1000 characters), `client_request_id`, `info
 ### POST /issues/:id/withdraw
 
 The reporter only. Body: `reason` (`WRONG_PLACE`, `SENT_BY_MISTAKE`, `ALREADY_FIXED` or `OTHER`) and optional `details` (900 characters), which `OTHER` needs. Closes the report as `WITHDRAWN` and returns `issue`. Repeating it changes nothing. Returns 409 with `ISSUE_CHANGED` after the review, and 409 if the report of someone else is linked to it.
+
+### GET /issues/:id/recording
+
+Officer or Admin. The voice message as WAV, with `Cache-Control: no-store`. Returns 404 when there is none or it was deleted.
 
 ### GET /issues/:id/photo
 
@@ -340,6 +356,10 @@ Closes a REPORTED or ACKNOWLEDGED issue as a duplicate, and ends an open job in 
 ### POST /officer/issues/:id/request-info
 
 Body: `message` and `clientRequestId` (UUID). Sends a question to the reporter and raises `PENDING_REVIEW`. The status stays REPORTED. Returns 201, or 200 if the `clientRequestId` was already used. The reporter answers with `POST /issues/:id/details`.
+
+### POST /officer/issues/:id/description
+
+Confirms or corrects the text of a voice message. Body: `description`. Returns `issue`, or 409 if the citizen wrote or read the description, or if the report is closed.
 
 ### POST /officer/issues/:id/site-check
 

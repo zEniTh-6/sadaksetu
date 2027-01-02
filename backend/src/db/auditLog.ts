@@ -65,6 +65,8 @@ export const AUDIT_ACTIONS = [
   "REJECTION_KEPT",
   "CAUSE_RECORDED",
   "CAUSE_CORRECTED",
+  "DESCRIPTION_CHECKED",
+  "RECORDING_DELETED",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

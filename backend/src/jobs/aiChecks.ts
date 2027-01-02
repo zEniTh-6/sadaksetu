@@ -24,6 +24,7 @@ import {
 import { withConnection } from "../db/pool";
 import { findActiveAdmins, lockUser } from "../db/users";
 import { canCompareText } from "../domain/duplicates";
+import { checkedText } from "../domain/recordings";
 import { isActive } from "../domain/issueStatus";
 import { findActiveIssuesNear } from "../issues/nearby";
 import { createAiCopy } from "../issues/publicCopy";
@@ -215,23 +216,31 @@ const compareTexts = async (
   if (!issue) {
     throw new Error("The issue does not exist");
   }
-  if (!isActive(issue) || !canCompareText(issue.description, duplicates)) {
+  const text = checkedText(issue);
+  if (!isActive(issue) || !text || !canCompareText(text, duplicates)) {
     return nothing("not needed");
   }
   const others = (await findActiveIssuesNear(issue, duplicateRadiusM))
+    .map((other) => ({ id: other.id, text: checkedText(other) }))
     .filter(
-      (other) =>
-        other.id !== issueId && canCompareText(other.description, duplicates),
+      (other): other is { id: number; text: string } =>
+        other.id !== issueId &&
+        other.text !== null &&
+        canCompareText(other.text, duplicates),
     )
     .slice(0, MAX_TEXTS);
   if (others.length === 0) {
     return nothing("nothing to compare with");
   }
   const result = await client.compareTexts(
-    issue.description,
-    others.map((other) => other.description),
+    text,
+    others.map((other) => other.text),
   );
   return async (connection: Connection) => {
+    // An Officer may have corrected the text in the meantime.
+    if (checkedText((await lockIssue(connection, issueId))!) !== text) {
+      return "the text has changed";
+    }
     await insertTextScores(connection, issue, others, result);
     return `compared with ${others.length}`;
   };
@@ -246,7 +255,7 @@ function percent(share: number): string {
 }
 
 // Once for each outage: not again until the service has answered.
-async function tellAdmins(
+export async function tellAdmins(
   connection: Connection,
   error: unknown,
 ): Promise<void> {

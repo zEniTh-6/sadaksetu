@@ -18,6 +18,14 @@ export function sendPublicImage(
   send(res, content, mimeType, "no-store");
 }
 
+export function sendUncached(
+  res: Response,
+  content: Buffer,
+  mimeType: string,
+): void {
+  send(res, content, mimeType, "no-store");
+}
+
 function send(
   res: Response,
   content: Buffer,

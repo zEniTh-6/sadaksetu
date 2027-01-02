@@ -2,12 +2,22 @@ import type { RequestHandler } from "express";
 import type { ReportConfig } from "./config";
 import { outline } from "./domain/cityBoundary";
 
-// Needs no login. The app uses it to warn about a pin outside the city, also
-// without signal.
+// Needs no login. The app keeps it, to warn about a pin outside the city and to
+// offer a voice message also without signal.
 export function getCity({
   boundaryMarginM,
-}: Pick<ReportConfig, "boundaryMarginM">): RequestHandler {
+  voice,
+}: Pick<ReportConfig, "boundaryMarginM" | "voice">): RequestHandler {
   return (_req, res) => {
-    res.json({ outline, marginM: boundaryMarginM });
+    res.json({
+      outline,
+      marginM: boundaryMarginM,
+      voice: voice.isOn
+        ? {
+            maxSeconds: voice.maxSeconds,
+            waitSeconds: voice.waitMs / 1000,
+          }
+        : null,
+    });
   };
 }

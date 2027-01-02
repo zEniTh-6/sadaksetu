@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { VOICE_LANGUAGES } from "../domain/recordings";
 
 // Form fields are text, and an empty field means that it was not filled in.
 function blankAsMissing(value: unknown): unknown {
@@ -81,13 +82,19 @@ export function hasWholeLocation(form: {
 
 export const WHOLE_LOCATION = "Send device_lat and device_lng together";
 
+export const MAX_DESCRIPTION = 1000;
+const descriptionText = z
+  .string("Describe the problem")
+  .trim()
+  .max(MAX_DESCRIPTION, `Use at most ${MAX_DESCRIPTION} characters`);
+export const descriptionField = required(descriptionText);
+
 export const reportForm = z
   .strictObject({
-    description: required(
-      z
-        .string("Describe the problem")
-        .trim()
-        .max(1000, "Use at most 1000 characters"),
+    // Left out if there is only a recording.
+    description: optional(descriptionText),
+    voice_language: optional(
+      z.enum(VOICE_LANGUAGES, `Choose one of ${VOICE_LANGUAGES.join(", ")}`),
     ),
     lat: required(latitude),
     lng: required(longitude),

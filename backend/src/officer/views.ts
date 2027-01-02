@@ -17,6 +17,7 @@ import {
 } from "../domain/duplicates";
 import { distanceM } from "../domain/geo";
 import type { PriorityConfig } from "../domain/priority";
+import { checkedText } from "../domain/recordings";
 import { detailsUntil, readReviewState } from "../domain/siteCheck";
 import { findActiveIssuesNear } from "../issues/nearby";
 import { issueSummary, staffView } from "../issues/views";
@@ -144,8 +145,11 @@ async function nearbyIssues(
     ...nearby.map(({ id }) => id),
   ]);
   const scores = await findTextScores(issue.id);
-  const canCompare = ({ description }: Issue) =>
-    canCompareText(description, duplicates);
+  // Without a checked text on both sides, only the distance and the photo count.
+  const canCompare = (one: Issue) => {
+    const text = checkedText(one);
+    return text !== null && canCompareText(text, duplicates);
+  };
   return rankDuplicates(
     nearby.map((other) => ({
       ...issueSummary(other),

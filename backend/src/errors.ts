@@ -4,6 +4,8 @@ export type ErrorCode =
   | "OUTSIDE_CITY"
   | "PHOTO_INVALID"
   | "PHOTO_TOO_LARGE"
+  | "RECORDING_INVALID"
+  | "SPEECH_UNAVAILABLE"
   | "TOO_MANY_REPORTS"
   | "SUGGESTION_CHANGED"
   | "ACCOUNT_DISABLED"
@@ -34,7 +36,7 @@ export function errorHandler(isProduction: boolean): ErrorRequestHandler {
       return;
     }
 
-    const status = clientErrorStatus(error);
+    const status = knownStatus(error);
     if (status) {
       const { code, retryAfterSeconds } =
         error instanceof HttpError ? error : {};
@@ -58,7 +60,10 @@ export function errorHandler(isProduction: boolean): ErrorRequestHandler {
 }
 
 // Express and its body parser also put a 4xx status on errors such as invalid JSON.
-function clientErrorStatus(error: unknown): number | undefined {
+function knownStatus(error: unknown): number | undefined {
+  if (error instanceof HttpError) {
+    return error.status;
+  }
   if (!(error instanceof Error) || !("status" in error)) {
     return undefined;
   }

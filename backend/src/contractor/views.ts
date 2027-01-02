@@ -11,6 +11,7 @@ import { findIssue } from "../db/issues";
 import { isMultiDay } from "../domain/dailyProgress";
 import { readClock } from "../domain/deadlineClock";
 import type { PriorityConfig } from "../domain/priority";
+import { checkedText } from "../domain/recordings";
 import { dayInCity, type WorkCalendar } from "../domain/workingDays";
 import { anonymousAnswers } from "../issues/disputeAnswers";
 import { issueReference } from "../issues/views";
@@ -38,7 +39,9 @@ export async function jobView(
     status: issue.status,
     priority,
     priorityName: priorityNames[priority],
-    description: issue.description,
+    // An unchecked text may be wrong or name people.
+    description:
+      checkedText(issue) ?? "SMKC has not checked the description yet.",
     reportedAt: issue.createdAt,
     latitude: issue.latitude,
     longitude: issue.longitude,
