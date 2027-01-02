@@ -1190,7 +1190,11 @@ export const en = {
     distance: (metres: number) => `${metres} m between the two places`,
   },
   timeline: {
-    closed: { REJECTED: "Not accepted", DUPLICATE: "Same as another report" },
+    closed: {
+      REJECTED: "Not accepted",
+      DUPLICATE: "Same as another report",
+      WITHDRAWN: "Withdrawn by the citizen",
+    },
   },
   actions: {
     accept: "Accept",

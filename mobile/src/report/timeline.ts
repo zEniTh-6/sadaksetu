@@ -1,4 +1,4 @@
-import type { IssueStatus } from "@sadaksetu/tokens";
+import { closurePills, type IssueStatus } from "@sadaksetu/tokens";
 import type { Issue } from "../api/issues";
 
 const STEPS: { status: IssueStatus; title: string; upcoming: string }[] = [
@@ -55,10 +55,27 @@ export function buildTimeline(
   return [
     ...steps.slice(0, reached + 1),
     {
-      title: type === "REJECTED" ? "Not accepted" : "Same as another report",
+      title: closurePills[type].label,
       state: "closed",
       at: closedAt,
       text: reason,
     },
   ];
+}
+
+export function closureText({ type, reason }: NonNullable<Issue["closure"]>): {
+  title: string;
+  message: string;
+} {
+  switch (type) {
+    case "REJECTED":
+      return { title: "Why this report was not accepted", message: reason };
+    case "DUPLICATE":
+      return {
+        title: "This problem was already reported",
+        message: `An SMKC Officer joined your report with an earlier one: ${reason}`,
+      };
+    case "WITHDRAWN":
+      return { title: "You withdrew this report", message: reason };
+  }
 }

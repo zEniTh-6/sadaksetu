@@ -142,3 +142,17 @@ export interface City {
 }
 
 export const findCity = () => callApi<City>("/city");
+
+export type WithdrawReason =
+  "WRONG_PLACE" | "SENT_BY_MISTAKE" | "ALREADY_FIXED" | "OTHER";
+
+export async function withdrawReport(
+  id: number,
+  reason: WithdrawReason,
+  details: string,
+): Promise<void> {
+  await callApi(`/issues/${id}/withdraw`, {
+    method: "POST",
+    json: { reason, details },
+  });
+}

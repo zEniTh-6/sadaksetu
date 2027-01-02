@@ -1,5 +1,5 @@
 import type { StatusChange } from "../src/api/issues";
-import { buildTimeline } from "../src/report/timeline";
+import { buildTimeline, closureText } from "../src/report/timeline";
 
 const reported: StatusChange = {
   status: "REPORTED",
@@ -48,6 +48,27 @@ test("ends a rejected report with the reason", () => {
     ["Not accepted", "closed"],
   ]);
   expect(steps[1].text).toBe("This is a private road.");
+});
+
+test("ends a withdrawn report", () => {
+  const closure = {
+    type: "WITHDRAWN" as const,
+    reason: "Sent by mistake",
+    closedAt: "2027-01-07T06:30:00.000Z",
+  };
+  const steps = buildTimeline({
+    status: "REPORTED",
+    closure,
+    timeline: [reported],
+  });
+  expect(outline(steps)).toEqual([
+    ["Reported", "done"],
+    ["Withdrawn", "closed"],
+  ]);
+  expect(closureText(closure)).toEqual({
+    title: "You withdrew this report",
+    message: "Sent by mistake",
+  });
 });
 
 test("uses the latest change after a reopening", () => {
