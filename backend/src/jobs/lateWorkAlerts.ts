@@ -17,6 +17,7 @@ import {
   insertReminder,
   type LateCounts,
 } from "../db/notifications";
+import { findOpenChecks } from "../db/siteChecks";
 import { findSubmissionVisits } from "../db/siteInspections";
 import { findActiveAdmins, findActiveOfficers, lockUser } from "../db/users";
 import { isOverdueNow, isStartedLate } from "../domain/deadlineClock";
@@ -229,6 +230,7 @@ async function sendReminders(
     ...(await findOverdueItems(connection, now)),
     ...(await findWaitingItems(connection, settings, now, calendar)),
     ...(await findDisputeItems(connection, settings, now, calendar)),
+    ...(await findSiteCheckItems(connection, settings, now, calendar)),
   ];
   const userIds = [...new Set(items.flatMap((item) => item.userIds))];
   userIds.sort((a, b) => a - b);
@@ -253,6 +255,7 @@ async function sendReminders(
         decisions: count("decisions"),
         disputes: count("disputes"),
         reinspections: count("reinspections"),
+        siteChecks: count("siteChecks"),
       });
       sent++;
     }
@@ -325,4 +328,19 @@ async function findDisputeItems(
     }
   }
   return items;
+}
+
+// Only the reminder tells about these, so there is no message before it.
+async function findSiteCheckItems(
+  connection: Connection,
+  { alerts }: Settings,
+  now: Date,
+  calendar: WorkCalendar,
+): Promise<LateItem[]> {
+  const userIds = await findActiveOfficers(connection);
+  return (await findOpenChecks(connection))
+    .filter(({ requestedAt }) =>
+      isWaitTooLong(requestedAt, now, alerts.siteCheckLimitDays, calendar),
+    )
+    .map(() => ({ kind: "siteChecks", alertedAt: null, userIds }));
 }

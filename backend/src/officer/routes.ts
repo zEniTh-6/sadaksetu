@@ -31,6 +31,9 @@ import {
   priorityForm,
   rejectForm,
 } from "./reviewForms";
+import { siteCheckForm } from "./siteCheckForms";
+import { siteCheckRoutes } from "./siteCheckRoutes";
+import { requestSiteCheck } from "./siteChecks";
 import { verificationRoutes } from "./verificationRoutes";
 import { priorityView, queueView, reviewView } from "./views";
 
@@ -49,7 +52,7 @@ export function officerRoutes(
   const { reports } = config;
 
   router.use(requireAuth(config.auth), requireRole("OFFICER"));
-  router.get("/queue", getQueue);
+  router.get("/queue", getQueue(reports));
   router.get("/priorities", getPriorities(config));
   router.get("/issues/:id", async (req, res) => {
     res.json({
@@ -87,6 +90,14 @@ export function officerRoutes(
       .status(isNew ? 201 : 200)
       .json({ issue: await loadReview(id, currentUser(req), reports) });
   });
+  router.post("/issues/:id/site-check", async (req, res) => {
+    const form = parseInput(siteCheckForm, req.body ?? {});
+    const id = parseInput(idField, req.params.id);
+    await requestSiteCheck(currentUser(req), id, form);
+    res
+      .status(201)
+      .json({ issue: await loadReview(id, currentUser(req), reports) });
+  });
   router.post("/issues/:id/flags/:flagId/clear", async (req, res) => {
     const { reason } = parseInput(flagForm, req.body ?? {});
     const id = parseInput(idField, req.params.id);
@@ -115,19 +126,22 @@ export function officerRoutes(
   router.use(verificationRoutes(config));
   router.use(publicationRoutes());
   router.use("/reinspections", reinspectionRoutes(config));
+  router.use("/site-checks", siteCheckRoutes(config));
   return router;
 }
 
-const getQueue: RequestHandler = async (req, res) => {
-  const { page, pageSize } = parseInput(pageQuery, req.query);
-  const issues = await findReviewQueue((page - 1) * pageSize, pageSize);
-  res.json({
-    issues: await queueView(issues),
-    page,
-    pageSize,
-    total: await countReviewQueue(),
-  });
-};
+function getQueue(config: ReportConfig): RequestHandler {
+  return async (req, res) => {
+    const { page, pageSize } = parseInput(pageQuery, req.query);
+    const issues = await findReviewQueue((page - 1) * pageSize, pageSize);
+    res.json({
+      issues: await queueView(issues, config),
+      page,
+      pageSize,
+      total: await countReviewQueue(),
+    });
+  };
+}
 
 interface PrioritySettings {
   priority: PriorityConfig;

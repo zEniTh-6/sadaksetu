@@ -151,30 +151,43 @@ export async function insertVisit(
     submissionId?: number;
     revisitOf?: number | null;
     reinspectionId?: number;
+    siteCheckId?: number;
   },
 ): Promise<number> {
   const result = await connection.execute<{ id: number[] }>(
     `INSERT INTO site_inspections (issue_id, inspection_type, submission_id,
-                                   reinspection_id, revisit_of, officer_id, is_far_away,
+                                   reinspection_id, revisit_of, site_check_id, officer_id, is_far_away,
                                    is_location_missing, created_at)
      VALUES (:issue_id, :inspection_type, :submission_id, :reinspection_id, :revisit_of,
+             :site_check_id,
              :officer_id, 0, 0,
              SYSTIMESTAMP AT TIME ZONE 'UTC')
      RETURNING id INTO :id`,
     {
       issue_id: visit.issueId,
-      inspection_type: visit.reinspectionId ? "DISPUTE_CHECK" : "REPAIR_VERIFY",
+      inspection_type: typeOf(visit),
       submission_id: { val: visit.submissionId ?? null, type: oracledb.NUMBER },
       reinspection_id: {
         val: visit.reinspectionId ?? null,
         type: oracledb.NUMBER,
       },
       revisit_of: { val: visit.revisitOf ?? null, type: oracledb.NUMBER },
+      site_check_id: {
+        val: visit.siteCheckId ?? null,
+        type: oracledb.NUMBER,
+      },
       officer_id: visit.officerId,
       id: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
     },
   );
   return result.outBinds!.id[0];
+}
+
+function typeOf(visit: { reinspectionId?: number; siteCheckId?: number }) {
+  if (visit.siteCheckId) {
+    return "REPORT_CHECK";
+  }
+  return visit.reinspectionId ? "DISPUTE_CHECK" : "REPAIR_VERIFY";
 }
 
 export async function markUncertainPlace(

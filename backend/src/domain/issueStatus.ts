@@ -9,6 +9,7 @@ import { findApprovedRepair } from "../db/evidence";
 import {
   insertStatusChange,
   lockIssue,
+  removeClosure,
   updateClosure,
   updateStatus,
   type Closure,
@@ -17,6 +18,7 @@ import {
 import { insertNotification } from "../db/notifications";
 import type { Role, User } from "../db/users";
 import { HttpError } from "../errors";
+import { endReview } from "../issues/endReview";
 import { clearEscalation } from "../issues/systemFlags";
 
 export const ISSUE_STATUSES = [
@@ -167,6 +169,9 @@ export async function changeStatus(
     newValue: to,
     reason,
   });
+  if (issue.status === "REPORTED") {
+    await endReview(connection, actor, issueId, "The report was accepted");
+  }
   return issue;
 }
 
@@ -194,8 +199,44 @@ export async function closeIssue(
     reason,
     evidenceRefs,
   });
+  await endReview(connection, actor, issueId, CLOSED_TEXTS[type]);
   await cancelJob(connection, actor, issueId, reason);
   return issue;
+}
+
+const CLOSED_TEXTS: Record<Closure["type"], string> = {
+  REJECTED: "The report was rejected",
+  DUPLICATE: "The report was linked to another one",
+  WITHDRAWN: "The citizen withdrew the report",
+};
+
+// The issue returns to the status it had. A job that ended with the rejection
+// does not come back.
+export async function undoRejection(
+  connection: Connection,
+  admin: User,
+  issueId: number,
+  reason: string,
+): Promise<void> {
+  const { status, closure } = await lockExistingIssue(connection, issueId);
+  if (admin.role !== "ADMIN") {
+    throw new HttpError(403, "Only an Admin may undo a rejection.");
+  }
+  if (closure?.type !== "REJECTED") {
+    throw new HttpError(409, "This issue is not rejected.");
+  }
+  requireReason(reason);
+  await removeClosure(connection, issueId);
+  await insertAuditEntry(connection, {
+    actor: admin,
+    action: "REJECTION_UNDONE",
+    entityType: "ISSUE",
+    entityId: issueId,
+    issueId,
+    oldValue: closure.type,
+    newValue: status,
+    reason,
+  });
 }
 
 async function cancelJob(

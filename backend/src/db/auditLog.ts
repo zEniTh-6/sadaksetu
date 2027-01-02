@@ -58,6 +58,11 @@ export const AUDIT_ACTIONS = [
   "PHOTO_UNPUBLISHED",
   "PHOTO_KEPT",
   "PHOTO_REPLACED",
+  "SITE_CHECK_ASKED",
+  "SITE_CHECK_CANCELLED",
+  "DETAIL_ADDED",
+  "REJECTION_UNDONE",
+  "REJECTION_KEPT",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -72,6 +77,8 @@ export interface AuditEntry {
     | "ISSUE_FLAG"
     | "ISSUE_PHOTO"
     | "INFO_REQUEST"
+    | "SITE_CHECK"
+    | "ADDED_DETAIL"
     | "PRIORITY_DECISION"
     | "CONTRACTOR"
     | "CALENDAR_PERIOD"

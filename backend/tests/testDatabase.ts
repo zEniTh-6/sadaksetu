@@ -93,11 +93,12 @@ export async function deleteTestData(): Promise<void> {
     await connection.execute("DELETE FROM issue_links");
     await connection.execute("DELETE FROM text_scores");
     await connection.execute("DELETE FROM ai_results");
-    await connection.execute("DELETE FROM info_requests");
     await connection.execute("DELETE FROM issue_supports");
     await connection.execute("DELETE FROM issue_status_history");
     await connection.execute("DELETE FROM issue_flags");
     await connection.execute("DELETE FROM issue_photos");
+    await connection.execute("DELETE FROM added_details");
+    await connection.execute("DELETE FROM info_requests");
     await connection.execute("DELETE FROM feedback_answers");
     await connection.execute("DELETE FROM feedback");
     await connection.execute("DELETE FROM progress_updates");
@@ -105,6 +106,7 @@ export async function deleteTestData(): Promise<void> {
       "UPDATE repair_submissions SET decided_visit_id = NULL",
     );
     await connection.execute("DELETE FROM site_inspections");
+    await connection.execute("DELETE FROM site_checks");
     await connection.execute("DELETE FROM reinspections");
     await connection.execute("DELETE FROM disputes");
     await connection.execute("DELETE FROM repair_submissions");

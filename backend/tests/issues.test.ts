@@ -166,6 +166,9 @@ describe("POST /issues", () => {
       lastUpdateAt: issue.timeline[0].changedAt,
       isPhotoBeingChecked: true,
       photoDoubt: null,
+      isSiteCheckPlanned: false,
+      questions: [],
+      rejection: null,
       timeline: [
         { status: "REPORTED", reason: null, changedAt: expect.any(String) },
       ],
