@@ -1,6 +1,6 @@
 import { spacing } from "@sadaksetu/tokens";
-import { useRouter } from "expo-router";
-import { useMemo } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { messageOf } from "../../../api/client";
 import type { VisitToMake } from "../../../api/visits";
@@ -14,6 +14,7 @@ import {
   Screen,
   SectionTitle,
 } from "../../../components";
+import { refreshWhileInUse } from "../../../inbox/refreshWhileInUse";
 import { loadOrSaved } from "../../../lib/savedCopy";
 import { useLoad } from "../../../lib/useLoad";
 import { useQueue } from "../../../offline/queue";
@@ -27,6 +28,8 @@ const loadList = () => loadOrSaved("daily-visits", loadVisits);
 
 export default function TodaysVisitsScreen() {
   const { data: loaded, error, isLoading, reload } = useLoad(loadList);
+  const [isPulled, setPulled] = useState(false);
+  useFocusEffect(useCallback(() => refreshWhileInUse(reload), [reload]));
   const data = loaded?.data;
   const items = useQueue();
   const stops = useMemo(
@@ -34,11 +37,18 @@ export default function TodaysVisitsScreen() {
     [data, items],
   );
   const visited = data?.visits.filter((visit) => !isToVisit(visit));
+
+  async function pull() {
+    setPulled(true);
+    await reload();
+    setPulled(false);
+  }
+
   return (
     <Screen
       header={<Header />}
-      isRefreshing={isLoading && data !== undefined}
-      onRefresh={reload}
+      isRefreshing={isPulled}
+      onRefresh={() => void pull()}
     >
       <View style={styles.content}>
         <SectionTitle

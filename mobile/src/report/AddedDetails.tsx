@@ -19,7 +19,7 @@ export function AddedDetails({ issue }: { issue: Issue }) {
           message="You will read here what SMKC decides."
         />
       )}
-      {questions.toReversed().map((entry) => (
+      {[...questions].reverse().map((entry) => (
         <Card key={entry.id}>
           <View style={styles.section}>
             <SectionTitle

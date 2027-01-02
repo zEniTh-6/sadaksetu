@@ -246,7 +246,7 @@ function insertStop(order: Stop[], stop: Stop): Stop[] {
   ) {
     index++;
   }
-  return order.toSpliced(index, 0, stop);
+  return [...order.slice(0, index), stop, ...order.slice(index)];
 }
 
 // Takes out what is finished, and adds what is new.
@@ -266,7 +266,7 @@ export function updatePlan(
   );
   // From the last to the first, so that the most urgent one ends at the top.
   const order = suggestOrder(added)
-    .toReversed()
+    .reverse()
     .filter(({ level }) => level !== "NORMAL")
     .reduce(insertStop, known);
   const normal = suggestOrder(added).filter(({ level }) => level === "NORMAL");
@@ -283,11 +283,9 @@ export function moveStop(plan: RoutePlan, key: string, by: -1 | 1): RoutePlan {
   if (from < 0 || to < 0 || to >= plan.order.length) {
     return plan;
   }
-  return {
-    ...plan,
-    order: plan.order.toSpliced(from, 1).toSpliced(to, 0, key),
-    isChanged: true,
-  };
+  const order = [...plan.order];
+  [order[from], order[to]] = [order[to], order[from]];
+  return { ...plan, order, isChanged: true };
 }
 
 export function skipStop(plan: RoutePlan, key: string): RoutePlan {
