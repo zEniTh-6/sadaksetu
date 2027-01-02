@@ -25,6 +25,11 @@ export default function AccountScreen() {
         </Card>
         <Button
           kind="secondary"
+          label="My track record"
+          onPress={() => router.push("/track-record")}
+        />
+        <Button
+          kind="secondary"
           label="Terms and privacy"
           onPress={() => router.push("/privacy")}
         />
