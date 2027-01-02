@@ -115,7 +115,14 @@ const reminder = (
     eventType: "REMINDER",
     issueId: null,
     issue: null,
-    lateCounts: { overdue, visits, decisions, disputes, reinspections },
+    lateCounts: {
+      overdue,
+      visits,
+      decisions,
+      disputes,
+      reinspections,
+      siteChecks: 0,
+    },
   });
 
 const links = () =>

@@ -2,9 +2,12 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ReportReview } from "@/app/(staff)/review/[id]/ReportReview";
 import { PublicPhotoList } from "@/app/(staff)/public-photos/PublicPhotoList";
+import { RejectionReview } from "@/app/(staff)/rejections/[id]/RejectionReview";
+import { RejectionList } from "@/app/(staff)/rejections/RejectionList";
 import { ReviewQueue } from "@/app/(staff)/review/ReviewQueue";
 import * as api from "@/lib/api";
 import type { ReviewIssue } from "@/lib/issues";
+import type { SiteCheck } from "@/lib/siteChecks";
 import { DEFAULT_MAP_TILES } from "@/lib/mapTiles";
 
 jest.mock("@/lib/api", () => ({
@@ -60,6 +63,8 @@ function report(changes: Partial<ReviewIssue> = {}): ReviewIssue {
     duplicateOf: null,
     duplicates: [],
     infoRequests: [],
+    siteChecks: [],
+    rejectionDetails: [],
     flags: [flag(5, "LOCATION_MISMATCH"), flag(6, "VALIDATION_PENDING")],
     possibleDuplicates: [
       {
@@ -511,4 +516,192 @@ test("a withdrawn report says so and has nothing to decide", async () => {
   expect(screen.getByText("Sent by mistake")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
+});
+
+describe("a site check", () => {
+  const check = (changes: Partial<SiteCheck> = {}): SiteCheck => ({
+    siteCheckId: 4,
+    reason: "The report looks suspicious",
+    note: "Third today",
+    requestedBy: "Sunita Patil",
+    requestedAt: summary.createdAt,
+    state: "FINISHED",
+    cancelReason: null,
+    visits: [
+      {
+        id: 1,
+        officer: "Ravi Kale",
+        finding: "NOT_FOUND",
+        size: null,
+        notes: "Both sides",
+        isFarAway: true,
+        isLocationMissing: false,
+        startedAt: summary.createdAt,
+        finishedAt: summary.createdAt,
+        photos: [],
+      },
+    ],
+    ...changes,
+  });
+  const buttons = () =>
+    screen.getAllByRole("button").map((button) => button.textContent);
+
+  test("can be requested with a reason", async () => {
+    const user = await open(report());
+    postJson.mockResolvedValue({
+      issue: report({ siteChecks: [check({ state: "OPEN", visits: [] })] }),
+    });
+    await user.click(
+      screen.getByRole("button", { name: "Request site check" }),
+    );
+    const dialog = within(screen.getByRole("dialog"));
+    await user.click(
+      dialog.getByRole("button", { name: "Request site check" }),
+    );
+    expect(postJson).not.toHaveBeenCalled();
+    await user.selectOptions(dialog.getByRole("combobox"), "HIGH_RISK");
+    await user.click(
+      dialog.getByRole("button", { name: "Request site check" }),
+    );
+
+    expect(postJson).toHaveBeenCalledWith("/officer/issues/1/site-check", {
+      reason: "HIGH_RISK",
+      note: "",
+    });
+    expect(
+      await screen.findByText(/You can still decide now/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Accept" })).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: "Request site check" }),
+    ).toBeNull();
+  });
+
+  test("that found nothing offers the question first", async () => {
+    await open(report({ siteChecks: [check()] }));
+    const names = buttons();
+    expect(names.indexOf("Request more info")).toBeLessThan(
+      names.indexOf("Accept"),
+    );
+    expect(names.indexOf("Request more info")).toBeLessThan(
+      names.indexOf("Reject"),
+    );
+    expect(screen.getByText(/before you reject the report/)).toBeVisible();
+    expect(
+      screen.getByText("A site photo was taken far from the pin"),
+    ).toBeVisible();
+    expect(screen.getByText("Both sides")).toBeVisible();
+  });
+
+  test("that confirmed it shows what the size means", async () => {
+    const [visit] = check().visits;
+    await open(
+      report({
+        siteChecks: [
+          check({
+            visits: [{ ...visit, finding: "CONFIRMED", size: "LARGE" }],
+          }),
+        ],
+      }),
+    );
+    expect(screen.getByText("Large, over 1 m across")).toBeVisible();
+    expect(buttons().indexOf("Accept")).toBeLessThan(
+      buttons().indexOf("Request more info"),
+    );
+  });
+});
+
+test("a question that nobody answered says so", async () => {
+  const question = {
+    id: 1,
+    question: "Where exactly is it?",
+    createdAt: summary.createdAt,
+    answer: null,
+    answeredAt: null,
+    photo: null,
+  };
+  await open(report({ infoRequests: [{ ...question, isUnanswered: true }] }));
+  expect(screen.getByText("No answer")).toBeVisible();
+});
+
+describe("rejected reports with new details", () => {
+  const rejected = {
+    ...summary,
+    id: 1,
+    reference: "SMKC-000001",
+    description: "Deep pothole",
+    closure: {
+      type: "REJECTED" as const,
+      reason: "The photo is not clear enough",
+      closedAt: summary.createdAt,
+    },
+  };
+  const details = "It is behind the tea stall";
+
+  test("are listed with the wait", async () => {
+    getJson.mockResolvedValue({
+      rejections: [{ ...rejected, details, waitingSince: summary.createdAt }],
+    });
+    render(<RejectionList />);
+    expect(await screen.findByText(details)).toBeVisible();
+    expect(screen.getByText(/^4 Jan 2027/)).toBeVisible();
+    expect(screen.getByRole("link", { name: /SMKC-000001/ })).toHaveAttribute(
+      "href",
+      "/rejections/1",
+    );
+  });
+
+  test("an Admin undoes or keeps the rejection, with a reason", async () => {
+    const issue = {
+      ...rejected,
+      rejectedBy: "Sunita Patil",
+      questions: [],
+      siteChecks: [],
+      detail: {
+        id: 9,
+        details,
+        sentAt: summary.createdAt,
+        photo: null,
+        decision: null,
+        decisionReason: null,
+        decidedAt: null,
+      },
+    };
+    getJson.mockResolvedValue({ issue });
+    postJson.mockResolvedValue({
+      issue: {
+        ...issue,
+        detail: {
+          ...issue.detail,
+          decision: "KEPT",
+          decisionReason: "Still not clear",
+        },
+      },
+    });
+    const user = userEvent.setup();
+    render(<RejectionReview id={1} />);
+    expect(await screen.findByText(details)).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Undo the rejection" }),
+    ).toBeVisible();
+
+    await user.click(
+      screen.getByRole("button", { name: "Keep the rejection" }),
+    );
+    const dialog = within(screen.getByRole("dialog"));
+    const keep = dialog.getByRole("button", { name: "Keep the rejection" });
+    await user.click(keep);
+    expect(postJson).not.toHaveBeenCalled();
+    await user.type(dialog.getByRole("textbox"), "Still not clear");
+    await user.click(keep);
+
+    expect(postJson).toHaveBeenCalledWith("/admin/rejections/1/keep", {
+      detailId: 9,
+      reason: "Still not clear",
+    });
+    expect(await screen.findByText("Still not clear")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Undo the rejection" }),
+    ).toBeNull();
+  });
 });

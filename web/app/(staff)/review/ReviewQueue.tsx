@@ -51,6 +51,10 @@ const COLUMNS: Column<QueueIssue>[] = [
     ),
   },
   {
+    heading: queue.columns.state,
+    cell: ({ reviewState }) => queue.states[reviewState],
+  },
+  {
     heading: queue.columns.flags,
     cell: ({ flags }) =>
       flags.length === 0 ? (

@@ -1,6 +1,7 @@
 import type { ClosureType, FlagType, IssueStatus } from "@sadaksetu/tokens";
 import type { messages } from "@/messages";
 import { getJson, postJson } from "./api";
+import type { CheckReason, SiteCheck } from "./siteChecks";
 
 export interface Flag {
   id: number;
@@ -30,8 +31,22 @@ export interface Support {
   lastSupportAt: string | null;
 }
 
+export type ReviewState = keyof typeof messages.queue.states;
+
 export interface QueueIssue extends IssueSummary, Support {
   flags: Flag[];
+  reviewState: ReviewState;
+}
+
+export interface Question {
+  id: number;
+  question: string;
+  createdAt: string;
+  answer: string | null;
+  answeredAt: string | null;
+  // The time to answer is over. Nothing happens by itself.
+  isUnanswered?: boolean;
+  photo: { photoUrl: string } | null;
 }
 
 export interface NearbyReport extends IssueSummary {
@@ -71,7 +86,8 @@ export type AiCheck =
       risk: AiRisk | null;
     };
 
-export interface ReviewIssue extends QueueIssue {
+export interface ReviewIssue extends IssueSummary, Support {
+  flags: Flag[];
   timeline: { status: IssueStatus; reason: string | null; changedAt: string }[];
   reporter: { fullName: string; phone: string };
   photo: {
@@ -87,11 +103,16 @@ export interface ReviewIssue extends QueueIssue {
   deviceDistanceM: number | null;
   duplicateOf: number | null;
   duplicates: number[];
-  infoRequests: {
+  infoRequests: Question[];
+  siteChecks: SiteCheck[];
+  // What the citizen added after a rejection, and what an Admin decided.
+  rejectionDetails: {
     id: number;
-    question: string;
-    answer: string | null;
-    createdAt: string;
+    details: string;
+    sentAt: string;
+    decision: "UNDONE" | "KEPT" | null;
+    decisionReason: string | null;
+    photo: { photoUrl: string } | null;
   }[];
   aiCheck: AiCheck;
   // Photos that the citizen has replaced with a new one.
@@ -152,6 +173,12 @@ export const requestInfo = (
   message: string,
   clientRequestId: string,
 ) => act(id, "request-info", { message, clientRequestId });
+
+export const requestSiteCheck = (
+  id: number,
+  reason: CheckReason,
+  note: string,
+) => act(id, "site-check", { reason, note });
 
 export const reviewFlag = (
   id: number,

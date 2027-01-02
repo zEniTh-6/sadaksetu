@@ -12,6 +12,9 @@ import type { MapTiles } from "@/lib/mapTiles";
 import { useLoad } from "@/lib/useLoad";
 import { messages } from "@/messages";
 import { PhotoPublishing } from "../../PhotoPublishing";
+import { Questions } from "../../Questions";
+import { SiteChecks } from "../../SiteChecks";
+import { AddedLater } from "./AddedLater";
 import { DuplicateList } from "./DuplicateList";
 import { EarlierRepair } from "./EarlierRepair";
 import { FlagList } from "./FlagList";
@@ -99,6 +102,9 @@ export function ReportReview({
             />
           </div>
         </Card>
+        <AddedLater details={issue.rejectionDetails} />
+        <SiteChecks checks={issue.siteChecks} />
+        <Questions questions={issue.infoRequests} />
         <PhotoCheck issue={issue} />
         {issue.recurrence && <EarlierRepair recurrence={issue.recurrence} />}
         <DuplicateList
