@@ -695,6 +695,17 @@ Only for reports that need it: suspicious, the photo check is unsure, high risk 
 
 **After a rejection**, the details wait for an Admin on the page "Rejected, new details", the longest wait first. The Admin undoes the rejection, and the report returns to the status it had, or keeps it. The citizen and the Officer who rejected it read the reason. A linked or withdrawn report cannot come back this way.
 
+### Daily route of an Officer
+
+"Today's visits" in the app is one list with the repairs to check, the reports to check and the disputed repairs. The app suggests an order, and the Officer can change it. It is worked out on the phone, so it also works without signal.
+
+- Order: what the Officer has started, then the dangerous visits (high priority, or a site check for "high risk"), then those that wait longer than their limit, then the others. In each group the nearest comes first, seen from the one before, in a straight line to the place of the report. Where the contractor took photos is never used.
+- Without a good location of the phone, each group is ordered by priority, deadline and wait. An old or inaccurate location counts as none.
+- The Officer can move visits and skip them for the day. This changes only the own list: the wait, the reminders and the lists of others go on. A skipped visit keeps its label and is back the next day.
+- A new visit does not change the order of the Officer. A dangerous one goes to the top, but below what was started. A late one also stays below the dangerous ones there.
+- When another Officer has a site photo of today and no finding yet, the visit says so with the time, without a name. It blocks nobody and is forgotten at the end of the day.
+- The order is stored on the phone for one day and is deleted when signing out. The location is used once and not stored. Nothing about the route is sent to the server.
+
 ### Without signal
 
 The mobile app saves reports, "I face this too", starts of work, progress and repair photos, site photos and findings on the phone first, and then sends them. The checklist for a phone is in [offline-test.md](offline-test.md).
@@ -705,7 +716,7 @@ The mobile app saves reports, "I face this too", starts of work, progress and re
 - Items are sent oldest first, while the app is open: when it opens, when the connection comes back, and after a wait of 30 seconds that grows to 30 minutes. After the hourly limit, the app waits as long as `Retry-After` says.
 - Items of one job are sent in order, and so are the site photo and the finding of one visit. If a start of work is refused, its photos are not sent and show the same reason.
 - No connection, an error of the server, the hourly limit, an ended login and a disabled account are not refusals. The items stay, and only the same person can see and send them.
-- A refused item stays with its reason until the person deletes it. A refused report, or the report that was kept with "I face this too", can be sent as a new one.
+- A refused item stays with its reason until the person deletes it. Only if the form is still open, the reason is shown there instead. A refused report, or the report that was kept with "I face this too", can be sent as a new one.
 - Saved copies for reading: the contractor's jobs, and the Officer's visits and disputed repairs, all with the photo of the report; the citizen's reports, messages and the open issues around; the outline of the city. They are deleted when signing out, except the outline.
 
 **On the server**
@@ -1022,29 +1033,30 @@ A job is on the Escalations page as soon as its deadline passes. The flag and th
 
 SMKC has not decided these, so we use the defaults below. All of them are environment variables and can change without a code change.
 
-| Decision                                                     | Variable                                   | Default                                                                                                         |
-| ------------------------------------------------------------ | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| Duplicate search radius                                      | `DUPLICATE_RADIUS_M`                       | 50 m                                                                                                            |
-| How near an earlier repair has to be for a recurrence        | `RECURRENCE_RADIUS_M`                      | 50 m, SMKC to confirm                                                                                           |
-| How far back to look for a recurrence                        | `RECURRENCE_WINDOW_DAYS`                   | 90 days, SMKC to confirm                                                                                        |
-| SLA duration per priority                                    | `SLA_WORKING_DAYS_HIGH`, `_NORMAL`, `_LOW` | 2, 7 and 15 working days (proposed, SMKC to confirm)                                                            |
-| Days of the week without work                                | `WEEKLY_DAYS_OFF`                          | Sunday (proposed, SMKC to confirm)                                                                              |
-| Names of the priorities                                      | `PRIORITY_NAME_HIGH`, `_NORMAL`, `_LOW`    | High, Normal and Low. The database and the API always use `HIGH`, `NORMAL` and `LOW`.                           |
-| Lowest priority near a sensitive place                       | `SENSITIVE_MIN_PRIORITY`                   | None. An administrator of the server sets it in `backend/.env`.                                                 |
-| Feedback window                                              | `FEEDBACK_WINDOW_DAYS`                     | 14 days, SMKC to confirm. The end date is stored when the issue is resolved, so later changes do not affect it. |
-| How long a repair may wait for a visit                       | `VISIT_LIMIT_DAYS`                         | 2 working days, SMKC to confirm                                                                                 |
-| How long a repair may wait for a decision                    | `DECISION_LIMIT_DAYS`                      | 2 working days, SMKC to confirm                                                                                 |
-| How long a dispute may wait for a decision                   | `DISPUTE_LIMIT_DAYS`                       | 2 working days, SMKC to confirm                                                                                 |
-| How long a report may wait for a site check                  | `SITE_CHECK_LIMIT_DAYS`                    | 2 working days without Sundays and holidays. RESTRICTED periods do not count as free. SMKC to confirm.          |
-| How long a citizen can answer, or add details to a rejection | `DETAIL_WINDOW_DAYS`                       | 14 days, SMKC to confirm                                                                                        |
-| Sizes in a site check                                        | Not a setting                              | Small under 30 cm, medium 30 cm to 1 m, large over 1 m across. SMKC to confirm.                                 |
-| How long a disputed repair may wait for a check              | `REINSPECTION_LIMIT_DAYS`                  | 2 working days, SMKC to confirm                                                                                 |
-| Working days between two reminders                           | `REMINDER_REPEAT_DAYS`                     | 1, SMKC to confirm                                                                                              |
-| How often the worker looks for late work                     | `DEADLINE_CHECK_MINUTES`                   | 15 minutes, SMKC to confirm                                                                                     |
-| May the assigning Officer also visit the repair?             | `ASSIGNER_MAY_VERIFY`                      | Yes, SMKC to confirm. A small team could otherwise get stuck. The audit log shows when it happens.              |
-| May an Admin extend or reassign a late job?                  | `ADMIN_MAY_CHANGE_JOBS`                    | No, SMKC to confirm                                                                                             |
-| What is public                                               | None                                       | Issues from ACKNOWLEDGED on, see [Home and the map](#home-and-the-map). SMKC to confirm.                        |
-| How long a repair is in Fixed recently                       | `FIXED_RECENTLY_DAYS`                      | 30 days, SMKC to confirm                                                                                        |
+| Decision                                                                           | Variable                                               | Default                                                                                                         |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| Duplicate search radius                                                            | `DUPLICATE_RADIUS_M`                                   | 50 m                                                                                                            |
+| How near an earlier repair has to be for a recurrence                              | `RECURRENCE_RADIUS_M`                                  | 50 m, SMKC to confirm                                                                                           |
+| How far back to look for a recurrence                                              | `RECURRENCE_WINDOW_DAYS`                               | 90 days, SMKC to confirm                                                                                        |
+| SLA duration per priority                                                          | `SLA_WORKING_DAYS_HIGH`, `_NORMAL`, `_LOW`             | 2, 7 and 15 working days (proposed, SMKC to confirm)                                                            |
+| Days of the week without work                                                      | `WEEKLY_DAYS_OFF`                                      | Sunday (proposed, SMKC to confirm)                                                                              |
+| Names of the priorities                                                            | `PRIORITY_NAME_HIGH`, `_NORMAL`, `_LOW`                | High, Normal and Low. The database and the API always use `HIGH`, `NORMAL` and `LOW`.                           |
+| Lowest priority near a sensitive place                                             | `SENSITIVE_MIN_PRIORITY`                               | None. An administrator of the server sets it in `backend/.env`.                                                 |
+| Feedback window                                                                    | `FEEDBACK_WINDOW_DAYS`                                 | 14 days, SMKC to confirm. The end date is stored when the issue is resolved, so later changes do not affect it. |
+| How long a repair may wait for a visit                                             | `VISIT_LIMIT_DAYS`                                     | 2 working days, SMKC to confirm                                                                                 |
+| How long a repair may wait for a decision                                          | `DECISION_LIMIT_DAYS`                                  | 2 working days, SMKC to confirm                                                                                 |
+| How long a dispute may wait for a decision                                         | `DISPUTE_LIMIT_DAYS`                                   | 2 working days, SMKC to confirm                                                                                 |
+| How long a report may wait for a site check                                        | `SITE_CHECK_LIMIT_DAYS`                                | 2 working days without Sundays and holidays. RESTRICTED periods do not count as free. SMKC to confirm.          |
+| When the location of an Officer's phone is good enough to order visits by distance | `ROUTE_LOCATION_AGE_MINUTES`, `ROUTE_LOCATION_ERROR_M` | 10 minutes and 500 m                                                                                            |
+| How long a citizen can answer, or add details to a rejection                       | `DETAIL_WINDOW_DAYS`                                   | 14 days, SMKC to confirm                                                                                        |
+| Sizes in a site check                                                              | Not a setting                                          | Small under 30 cm, medium 30 cm to 1 m, large over 1 m across. SMKC to confirm.                                 |
+| How long a disputed repair may wait for a check                                    | `REINSPECTION_LIMIT_DAYS`                              | 2 working days, SMKC to confirm                                                                                 |
+| Working days between two reminders                                                 | `REMINDER_REPEAT_DAYS`                                 | 1, SMKC to confirm                                                                                              |
+| How often the worker looks for late work                                           | `DEADLINE_CHECK_MINUTES`                               | 15 minutes, SMKC to confirm                                                                                     |
+| May the assigning Officer also visit the repair?                                   | `ASSIGNER_MAY_VERIFY`                                  | Yes, SMKC to confirm. A small team could otherwise get stuck. The audit log shows when it happens.              |
+| May an Admin extend or reassign a late job?                                        | `ADMIN_MAY_CHANGE_JOBS`                                | No, SMKC to confirm                                                                                             |
+| What is public                                                                     | None                                                   | Issues from ACKNOWLEDGED on, see [Home and the map](#home-and-the-map). SMKC to confirm.                        |
+| How long a repair is in Fixed recently                                             | `FIXED_RECENTLY_DAYS`                                  | 30 days, SMKC to confirm                                                                                        |
 
 The rules do not list these, but the code needs a value for them too:
 

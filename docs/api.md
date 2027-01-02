@@ -347,7 +347,7 @@ Body: `reason` (`SUSPICIOUS`, `PHOTO_UNSURE`, `HIGH_RISK`, `LARGE_JOB` or `OTHER
 
 ### GET /officer/site-checks
 
-The open checks, longest wait first. Returns `siteChecks`: the fields of the issue, `siteCheckId`, `reason`, `note`, `requestedAt` and `hasOwnVisit`.
+The open checks, longest wait first. Returns `siteChecks`: the fields of the issue, `siteCheckId`, `reason`, `note`, `requestedAt`, `hasOwnVisit`, `isHighRisk`, `isWaitingLong` and `otherStartedAt`.
 
 ### GET /officer/site-checks/:id
 
@@ -456,7 +456,7 @@ Officers visit the place, and Admins decide. While a repair waits for a decision
 
 ### GET /officer/visits
 
-Returns `visits`: the repairs that wait for a decision, highest priority first and then earliest deadline. Each has the fields of `GET /issues/mine`, `priority`, `priorityName`, `deadline`, `remainingDays`, `isPaused`, `isOverdue`, `submissionId`, `submittedAt`, `ownVisit`, `waitingFor` (`VISIT` or `DECISION`), `waitingSince` and `revisitReason`, the reason if an Admin asked for another visit. `ownVisit` is `NONE`, `STARTED` (there is a photo, but no finding) or `FINISHED`. Visits from before the last request of an Admin do not count.
+Returns `visits`: the repairs that wait for a decision, highest priority first and then earliest deadline. Each has the fields of `GET /issues/mine`, `priority`, `priorityName`, `deadline`, `remainingDays`, `isPaused`, `isOverdue`, `submissionId`, `submittedAt`, `ownVisit`, `waitingFor` (`VISIT` or `DECISION`), `waitingSince` and `revisitReason`, the reason if an Admin asked for another visit. `ownVisit` is `NONE`, `STARTED` (there is a photo, but no finding) or `FINISHED`. `isWaitingLong` says that it waits for a visit longer than its limit, and `otherStartedAt` when another Officer started a visit today that has no finding yet, or `null`. `route` has the limits for the location of the phone: `maxAgeMinutes` and `maxErrorM`. Visits from before the last request of an Admin do not count.
 
 With `ASSIGNER_MAY_VERIFY=false`, the jobs this Officer assigned are left out, and the endpoints below give 403 for them.
 
@@ -511,7 +511,7 @@ Returns `issues`, paginated: RESOLVED issues without a public photo of the repai
 
 ### GET /officer/reinspections
 
-Disputed repairs that an Admin wants to have checked again, longest wait first. Returns `reinspections`: the issue with `reinspectionId`, the `reason` of the Admin and `waitingSince`. Like `GET /officer/visits`, it leaves out repairs that this Officer may not visit.
+Disputed repairs that an Admin wants to have checked again, longest wait first. Returns `reinspections`: the issue with `reinspectionId`, the `reason` of the Admin, `waitingSince`, `priority`, `priorityName`, `hasOwnVisit`, `isWaitingLong` and `otherStartedAt`. Like `GET /officer/visits`, it leaves out repairs that this Officer may not visit.
 
 ### GET /officer/reinspections/:id
 
