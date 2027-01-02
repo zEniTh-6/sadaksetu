@@ -18,7 +18,7 @@ Each part gets its own migrations. Columns that point to a later table are added
 
 The first slice works from end to end: a citizen reports a pothole in the mobile app, the worker checks the report, an Officer accepts it in the web dashboard, and the citizen sees the new status. `backend/tests/e2e/firstSlice.test.ts` runs through it.
 
-- Part 1 of the backend, except checking a report on site, raising a flag by hand, answers to an information request, undoing a closure, reading the audit log and changing a password.
+- Part 1 of the backend, except raising a flag by hand, undoing a duplicate link, reading the audit log and changing a password.
 - Working without signal in the mobile app, see [Without signal](#without-signal).
 - The AI checks of photos, suggested duplicates and recurrences, see [AI checks](#ai-checks) and [Duplicates and recurrences](#duplicates-and-recurrences).
 - Setting a priority, assigning contractors and the deadline clock, from part 2.
@@ -117,6 +117,7 @@ issue_photos
   submission_id      NUMBER(12) null -> repair_submissions
   inspection_id      NUMBER(12) null -> site_inspections
   feedback_answer_id NUMBER(12) null -> feedback_answers
+  added_detail_id    NUMBER(12) null -> added_details
   is_public          NUMBER(1) : 0, 1
   uploaded_by        NUMBER(12) -> users
   content            BLOB
@@ -214,9 +215,30 @@ info_requests
   issue_id           NUMBER(12) -> issues
   requested_by       NUMBER(12) -> users
   question           VARCHAR2(1000 CHAR)
-  answer             VARCHAR2(1000 CHAR) null
-  answered_at        TSTZ null
+  answer, answered_at : not used, see added_details
   index info_requests_issue_ix (issue_id)
+
+added_details
+  issue_id           NUMBER(12) -> issues
+  info_request_id    NUMBER(12) null -> info_requests, unique. Null for details after a rejection
+  user_id            NUMBER(12) -> users
+  details            VARCHAR2(1000 CHAR)
+  decision           VARCHAR2(6) null : UNDONE, KEPT
+  decision_reason    VARCHAR2(1000 CHAR) null
+  decided_by         NUMBER(12) null -> users
+  decided_at         TSTZ null
+  index added_details_issue_ix (issue_id)
+
+site_checks
+  issue_id           NUMBER(12) -> issues
+  reason_code        VARCHAR2(20) : SUSPICIOUS, PHOTO_UNSURE, HIGH_RISK, LARGE_JOB, OTHER
+  note               VARCHAR2(1000 CHAR) null, needed for OTHER
+  requested_by       NUMBER(12) -> users
+  finished_at        TSTZ null
+  cancelled_at       TSTZ null
+  cancel_reason      VARCHAR2(1000 CHAR) null
+  index site_checks_issue_ix (issue_id)
+  unique when open: site_checks_open_ux (issue_id)
 ```
 
 - `issues.latitude` and `longitude` say where the citizen placed the pothole. The device position when a photo was taken is on `issue_photos` and may be missing.
@@ -317,7 +339,9 @@ site_inspections
   reinspection_id     NUMBER(12) null -> reinspections
   revisit_of          NUMBER(12) null -> site_inspections, the visit after which an Admin asked for this one
   officer_id          NUMBER(12) -> users
-  finding             VARCHAR2(20) null : REPAIRED, PARTLY_REPAIRED, NOT_REPAIRED
+  site_check_id       NUMBER(12) null -> site_checks
+  finding             VARCHAR2(20) null : REPAIRED, PARTLY_REPAIRED, NOT_REPAIRED, and for a REPORT_CHECK: CONFIRMED, NOT_FOUND
+  problem_size        VARCHAR2(6) null : SMALL, MEDIUM, LARGE
   difference_reason   VARCHAR2(1000 CHAR) null
   length_m            NUMBER(6,2) null
   width_m             NUMBER(6,2) null
@@ -369,7 +393,7 @@ reinspections
 ```
 
 - Deadline clock: `deadline_events` keeps every change with the deadline after it, see [Deadlines](#deadlines). A submission opens a pause, and a rejection ends it. If the submission is approved, the assignment ends.
-- `site_inspections` has no time or place of its own. Each photo of a visit is a row in `issue_photos` with both. `REPAIR_VERIFY` is for a submitted repair and `DISPUTE_CHECK` for a disputed one. `REPORT_CHECK` is not used yet; it is for checking a report on site.
+- `site_inspections` has no time or place of its own. Each photo of a visit is a row in `issue_photos` with both. `REPAIR_VERIFY` is for a submitted repair and `DISPUTE_CHECK` for a disputed one. `REPORT_CHECK` is for a report that is checked before it is decided.
 - `decided_visit_id` keeps the finding with the decision. A rejected repair that was partly repaired is counted and shown separately from one that was not repaired, also in statistics about contractors.
 - `completed_at` of an assignment is when the approved repair was submitted, not when it was approved.
 - `work_date` is the calendar day in Asia/Kolkata when the server received the photo, because "daily" means the local day. The time the photo was taken, the time of the phone and the time of receipt are separate columns of `issue_photos`.
@@ -447,7 +471,7 @@ Every audit row has actor, role, time, action, old and new status. The table lis
 | REPORTED or ACKNOWLEDGED, closed as rejected  | Officer             | Not closed, reason given. Ends an open assignment.                                                                                                                                    | Reason, site check id                            | Citizens, with the reason in the app. Contractor, if assigned. |
 | REPORTED or ACKNOWLEDGED, closed as duplicate | Officer             | Not closed, reason given, main issue is not closed. Ends an open assignment.                                                                                                          | Reason, main issue id, number of supports copied | Citizens of the duplicate. Contractor, if assigned.            |
 | REPORTED, withdrawn                           | The reporter        | Not closed, reason given, no confirmed duplicate linked to it. A closure too.                                                                                                         |
-| Closure undone                                | Admin               | Issue is closed, reason given. The issue returns to the status it had. An ended assignment is not restored.                                                                           | Reason, earlier closure type and reason          | Citizens, officer who closed it                                |
+| Rejection undone                              | Admin               | Issue is rejected, and its reporter added details after that. Reason given. The issue returns to the status it had. An ended assignment is not restored.                              | Reason, earlier closure type and reason          | Citizens, officer who closed it                                |
 | ACKNOWLEDGED → IN_PROGRESS                    | Assigned contractor | Open assignment belongs to this contractor                                                                                                                                            | Assignment id                                    | Citizens, assigning officer                                    |
 | IN_PROGRESS → RESOLVED                        | Admin               | Submission is `SUBMITTED` and from the current `repair_round`. The latest finished visit of an Officer says `REPAIRED`, and no other visit is asked for.                              | Submission and inspection ids                    | Citizens, contractor, officer who made the visit               |
 | RESOLVED → IN_PROGRESS (reopen)               | Admin               | Open dispute and a reason, last contractor still active. Starts a new round and a new assignment for the same contractor, with the default deadline and the same responsible Officer. | Dispute and submission ids                       | Citizens, contractor, assigning officer                        |
@@ -455,7 +479,7 @@ Every audit row has actor, role, time, action, old and new status. The table lis
 
 Any other change returns 409. A role that may never set the target status gets 403. Open flags never prevent a change. Closing an issue and undoing a closure do not change `status`, so they appear in the audit log but not in `issue_status_history`.
 
-At the moment only the reporter is notified when an issue is accepted, rejected or linked as a duplicate. Starting work notifies the reporter and the assigning Officer. Resolving notifies the reporter, all supporters, the contractor and the Officer who made the visit. An issue can be closed until work starts. Undoing a closure is not built yet either.
+At the moment only the reporter is notified when an issue is accepted, rejected or linked as a duplicate. Starting work notifies the reporter and the assigning Officer. Resolving notifies the reporter, all supporters, the contractor and the Officer who made the visit. An issue can be closed until work starts.
 
 An Officer can clear a flag, which closes it, or confirm it, which records that a person looked and agrees. A confirmed flag stays open and can be cleared later. `VALIDATION_PENDING` can be cleared but not confirmed. Only an Admin decides about `DISPUTED`. The system raises and clears `ESCALATED`, see [Late work](#late-work). `REPAIR_MISMATCH` and `DAMAGE_VISIBLE` close with the decision about the repair.
 
@@ -521,6 +545,10 @@ A wrong role gets 403. A record the user may not see gets 404, so that ids revea
 | `GET /issues/:id/photo`                                                                                          | yes   | yes |     | yes | yes   | The report photo. C: own only.                                                                                               |
 | `GET /issues/:id/thumbnail`                                                                                      | yes   | yes |     | yes | yes   | C: own only                                                                                                                  |
 | `POST /issues/:id/withdraw`                                                                                      | yes   | yes |     |     |       | Own REPORTED issue, no other report linked to it                                                                             |
+| `POST /issues/:id/details`                                                                                       | yes   | yes |     |     |       | Own report: a question that is open, or a rejection. Once each.                                                              |
+| `POST /officer/issues/:id/site-check`                                                                            | yes   |     |     | yes |       | REPORTED, no open check                                                                                                      |
+| `GET /officer/site-checks`, `/:id`, `POST .../photos`, `/finding`                                                | yes   |     |     | yes |       | Any Officer, while the check is open                                                                                         |
+| `GET /admin/rejections`, `/:issueId`, `POST .../undo`, `/keep`                                                   | yes   |     |     |     | yes   | Rejected reports with new details                                                                                            |
 | `GET /issues/around`                                                                                             | yes   | yes |     |     |       | Open issues within 2 km for the phone to keep                                                                                |
 | `GET /city`                                                                                                      |       |     |     |     |       | No login. The outline of the city and the margin.                                                                            |
 | `POST /issues/:id/support`                                                                                       | yes   | yes |     |     |       | From ACKNOWLEDGED on, not on own or closed issues. After a link, it counts for the main issue. Repeating it changes nothing. |
@@ -564,7 +592,6 @@ A wrong role gets 403. A record the user may not see gets 404, so that ids revea
 | `GET /issues/:id/history`                                                                                        |       |     |     | yes | yes   | Status changes and audit rows for one issue                                                                                  |
 | `GET /admin/disputes`, `/decided`, `/:issueId`                                                                   | yes   |     |     |     | yes   | Disputed repairs                                                                                                             |
 | `POST /admin/disputes/:issueId/reopen`, `/reinspect`, `/dismiss`                                                 | yes   |     |     |     | yes   | See [Feedback and disputes](#feedback-and-disputes)                                                                          |
-| `POST /issues/:id/undo-closure`                                                                                  |       |     |     |     | yes   | Rejected or duplicate issues                                                                                                 |
 | `GET /admin/audit-log`, `POST /admin/audit-log/export`                                                           | yes   |     |     |     | yes   | Read-only. The export adds an entry about itself.                                                                            |
 | `GET /admin/users`                                                                                               | yes   |     |     |     | yes   | Officers and Admins                                                                                                          |
 | `POST /admin/users`                                                                                              | yes   |     |     |     | yes   | Officer and Admin                                                                                                            |
@@ -651,6 +678,22 @@ Only `backend/src/ai/AiClient.ts` talks to the service, which is described in [a
 4. `npm run requeue-ai-checks` starts all failed checks again. An Officer can review the issue and clear the flag at any time, because flags never block.
 
 **Repair photos.** The pothole check also runs on the repair photos of the contractor, and on the site photos of an Officer who finds "Repaired". A pothole raises `DAMAGE_VISIBLE`, once per submission or visit. If none is found, nothing is shown or said, because the model misses many potholes. The flag decides nothing, and the contractor is not told. An Officer sees it only after their own site photo. Approving or rejecting the repair closes it, which the audit log records.
+
+### Site check before the decision
+
+Only for reports that need it: suspicious, the photo check is unsure, high risk with a poor photo, or a large job. A clear report is decided without one.
+
+- An Officer requests it with a reason. The report stays REPORTED and has `PENDING_REVIEW`. There is at most one open check for a report, and it blocks nothing: an Officer can accept a dangerous report at once.
+- Any Officer can do it in the app, also without signal. They see the citizen's photo, the pin and the place of the citizen's phone with its accuracy, take a site photo and save Confirmed with a size, or Not found with a note on where they looked.
+- A photo that was taken far from the pin or without a location raises `LOCATION_MISMATCH`, and the page of the report says so.
+- The first finding ends the check. A decision about the report, or its withdrawal, cancels an open check and clears `PENDING_REVIEW`. What arrives later is refused with the reason.
+- The check decides nothing. After Not found, the page offers "Request more info" first.
+- A check that waits longer than `SITE_CHECK_LIMIT_DAYS` is counted in the daily reminder of every Officer. There is no message of its own.
+- The citizen reads that an Officer will check the place. Who did it, the reason, the notes and the site photo are never shown, and the photo can never become public.
+
+**Details from the citizen.** The citizen can answer each question of an Officer once, and add details once after a rejection, both within `DETAIL_WINDOW_DAYS`. A new photo is taken in the app and has the same checks as the photo of a report, but the citizen is not asked about it. If nobody answers, nothing happens, and the review queue says "No answer".
+
+**After a rejection**, the details wait for an Admin on the page "Rejected, new details", the longest wait first. The Admin undoes the rejection, and the report returns to the status it had, or keeps it. The citizen and the Officer who rejected it read the reason. A linked or withdrawn report cannot come back this way.
 
 ### Without signal
 
@@ -979,26 +1022,29 @@ A job is on the Escalations page as soon as its deadline passes. The flag and th
 
 SMKC has not decided these, so we use the defaults below. All of them are environment variables and can change without a code change.
 
-| Decision                                              | Variable                                   | Default                                                                                                         |
-| ----------------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| Duplicate search radius                               | `DUPLICATE_RADIUS_M`                       | 50 m                                                                                                            |
-| How near an earlier repair has to be for a recurrence | `RECURRENCE_RADIUS_M`                      | 50 m, SMKC to confirm                                                                                           |
-| How far back to look for a recurrence                 | `RECURRENCE_WINDOW_DAYS`                   | 90 days, SMKC to confirm                                                                                        |
-| SLA duration per priority                             | `SLA_WORKING_DAYS_HIGH`, `_NORMAL`, `_LOW` | 2, 7 and 15 working days (proposed, SMKC to confirm)                                                            |
-| Days of the week without work                         | `WEEKLY_DAYS_OFF`                          | Sunday (proposed, SMKC to confirm)                                                                              |
-| Names of the priorities                               | `PRIORITY_NAME_HIGH`, `_NORMAL`, `_LOW`    | High, Normal and Low. The database and the API always use `HIGH`, `NORMAL` and `LOW`.                           |
-| Lowest priority near a sensitive place                | `SENSITIVE_MIN_PRIORITY`                   | None. An administrator of the server sets it in `backend/.env`.                                                 |
-| Feedback window                                       | `FEEDBACK_WINDOW_DAYS`                     | 14 days, SMKC to confirm. The end date is stored when the issue is resolved, so later changes do not affect it. |
-| How long a repair may wait for a visit                | `VISIT_LIMIT_DAYS`                         | 2 working days, SMKC to confirm                                                                                 |
-| How long a repair may wait for a decision             | `DECISION_LIMIT_DAYS`                      | 2 working days, SMKC to confirm                                                                                 |
-| How long a dispute may wait for a decision            | `DISPUTE_LIMIT_DAYS`                       | 2 working days, SMKC to confirm                                                                                 |
-| How long a disputed repair may wait for a check       | `REINSPECTION_LIMIT_DAYS`                  | 2 working days, SMKC to confirm                                                                                 |
-| Working days between two reminders                    | `REMINDER_REPEAT_DAYS`                     | 1, SMKC to confirm                                                                                              |
-| How often the worker looks for late work              | `DEADLINE_CHECK_MINUTES`                   | 15 minutes, SMKC to confirm                                                                                     |
-| May the assigning Officer also visit the repair?      | `ASSIGNER_MAY_VERIFY`                      | Yes, SMKC to confirm. A small team could otherwise get stuck. The audit log shows when it happens.              |
-| May an Admin extend or reassign a late job?           | `ADMIN_MAY_CHANGE_JOBS`                    | No, SMKC to confirm                                                                                             |
-| What is public                                        | None                                       | Issues from ACKNOWLEDGED on, see [Home and the map](#home-and-the-map). SMKC to confirm.                        |
-| How long a repair is in Fixed recently                | `FIXED_RECENTLY_DAYS`                      | 30 days, SMKC to confirm                                                                                        |
+| Decision                                                     | Variable                                   | Default                                                                                                         |
+| ------------------------------------------------------------ | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| Duplicate search radius                                      | `DUPLICATE_RADIUS_M`                       | 50 m                                                                                                            |
+| How near an earlier repair has to be for a recurrence        | `RECURRENCE_RADIUS_M`                      | 50 m, SMKC to confirm                                                                                           |
+| How far back to look for a recurrence                        | `RECURRENCE_WINDOW_DAYS`                   | 90 days, SMKC to confirm                                                                                        |
+| SLA duration per priority                                    | `SLA_WORKING_DAYS_HIGH`, `_NORMAL`, `_LOW` | 2, 7 and 15 working days (proposed, SMKC to confirm)                                                            |
+| Days of the week without work                                | `WEEKLY_DAYS_OFF`                          | Sunday (proposed, SMKC to confirm)                                                                              |
+| Names of the priorities                                      | `PRIORITY_NAME_HIGH`, `_NORMAL`, `_LOW`    | High, Normal and Low. The database and the API always use `HIGH`, `NORMAL` and `LOW`.                           |
+| Lowest priority near a sensitive place                       | `SENSITIVE_MIN_PRIORITY`                   | None. An administrator of the server sets it in `backend/.env`.                                                 |
+| Feedback window                                              | `FEEDBACK_WINDOW_DAYS`                     | 14 days, SMKC to confirm. The end date is stored when the issue is resolved, so later changes do not affect it. |
+| How long a repair may wait for a visit                       | `VISIT_LIMIT_DAYS`                         | 2 working days, SMKC to confirm                                                                                 |
+| How long a repair may wait for a decision                    | `DECISION_LIMIT_DAYS`                      | 2 working days, SMKC to confirm                                                                                 |
+| How long a dispute may wait for a decision                   | `DISPUTE_LIMIT_DAYS`                       | 2 working days, SMKC to confirm                                                                                 |
+| How long a report may wait for a site check                  | `SITE_CHECK_LIMIT_DAYS`                    | 2 working days without Sundays and holidays. RESTRICTED periods do not count as free. SMKC to confirm.          |
+| How long a citizen can answer, or add details to a rejection | `DETAIL_WINDOW_DAYS`                       | 14 days, SMKC to confirm                                                                                        |
+| Sizes in a site check                                        | Not a setting                              | Small under 30 cm, medium 30 cm to 1 m, large over 1 m across. SMKC to confirm.                                 |
+| How long a disputed repair may wait for a check              | `REINSPECTION_LIMIT_DAYS`                  | 2 working days, SMKC to confirm                                                                                 |
+| Working days between two reminders                           | `REMINDER_REPEAT_DAYS`                     | 1, SMKC to confirm                                                                                              |
+| How often the worker looks for late work                     | `DEADLINE_CHECK_MINUTES`                   | 15 minutes, SMKC to confirm                                                                                     |
+| May the assigning Officer also visit the repair?             | `ASSIGNER_MAY_VERIFY`                      | Yes, SMKC to confirm. A small team could otherwise get stuck. The audit log shows when it happens.              |
+| May an Admin extend or reassign a late job?                  | `ADMIN_MAY_CHANGE_JOBS`                    | No, SMKC to confirm                                                                                             |
+| What is public                                               | None                                       | Issues from ACKNOWLEDGED on, see [Home and the map](#home-and-the-map). SMKC to confirm.                        |
+| How long a repair is in Fixed recently                       | `FIXED_RECENTLY_DAYS`                      | 30 days, SMKC to confirm                                                                                        |
 
 The rules do not list these, but the code needs a value for them too:
 

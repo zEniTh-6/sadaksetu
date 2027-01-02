@@ -202,6 +202,18 @@ The reporter only, while the issue is REPORTED and `photoDoubt` is not `null`. R
 
 The reporter only, under the same conditions. No body. Records that the report is meant as it is ("Submit anyway"). Returns `issue`.
 
+### POST /issues/:id/details
+
+The reporter only. Form: `details` (1000 characters), `client_request_id`, `info_request_id` to answer a question, and optionally `photo` with `captured_at`, `device_time`, `device_lat`, `device_lng` and `device_accuracy_m`. Returns `issue` with 201, or 200 when repeated. Returns 409 if the question is answered, the time is over, the report has been decided, or details were already added to this rejection.
+
+`GET /issues/:id` has for the reporter:
+
+| Field                | Meaning                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------ |
+| `isSiteCheckPlanned` | An Officer will look at the place                                                          |
+| `questions`          | Each with `id`, `question`, `askedAt`, `answer`, `answerUntil` and `canAnswer`             |
+| `rejection`          | `null`, or `addUntil`, `canAdd` and `detail` with `details`, `sentAt` and `decisionReason` |
+
 ### POST /issues/:id/withdraw
 
 The reporter only. Body: `reason` (`WRONG_PLACE`, `SENT_BY_MISTAKE`, `ALREADY_FIXED` or `OTHER`) and optional `details` (900 characters), which `OTHER` needs. Closes the report as `WITHDRAWN` and returns `issue`. Repeating it changes nothing. Returns 409 with `ISSUE_CHANGED` after the review, and 409 if the report of someone else is linked to it.
@@ -292,6 +304,8 @@ Paginated lists take `page` (from 1) and `pageSize` (20 by default, 100 at most)
 
 Returns `issues`: REPORTED issues that are not closed, oldest first, paginated. Each has the fields of `GET /issues/mine`, the open `flags`, and `supportCount`, `distinctSupporters`, `firstSupportAt` and `lastSupportAt`. The two counts are equal, because a citizen can support an issue only once.
 
+`reviewState` says what an Officer has to know first: `NEW`, `CHECK_WAITING`, `CHECK_DONE`, `ANSWER_WAITING`, `ANSWERED` or `NO_ANSWER`.
+
 ### GET /officer/issues/:id
 
 The same as `GET /issues/:id` for staff, plus:
@@ -302,6 +316,8 @@ The same as `GET /issues/:id` for staff, plus:
 | `possibleDuplicates`                                    | Suggested duplicates among the active issues within 50 m, the most similar first. Each has `distanceM`, `textSimilarity` (0 to 1, or `null` if not compared), `photoDifference` (0 to 64 bits, or `null`) and `isPhotoSimilar` |
 | `otherNearby`                                           | The other active issues within 50 m, closest first, with the same fields                                                                                                                                                       |
 | `duplicateOf`, `duplicates`                             | The id of the main issue, and the ids of the reports linked to this one                                                                                                                                                        |
+| `siteChecks`                                            | Each with `reason`, `note`, `requestedBy`, `state`, `cancelReason` and `visits`                                                                                                                                                |
+| `rejectionDetails`                                      | What the citizen added after a rejection, with the `decision` of an Admin                                                                                                                                                      |
 | `infoRequests`                                          | Questions to the citizen, each with `question`, `answer` and times                                                                                                                                                             |
 | `distinctSupporters`, `firstSupportAt`, `lastSupportAt` | As in the queue                                                                                                                                                                                                                |
 
@@ -323,7 +339,23 @@ Closes a REPORTED or ACKNOWLEDGED issue as a duplicate, and ends an open job in 
 
 ### POST /officer/issues/:id/request-info
 
-Body: `message` and `clientRequestId` (UUID). Sends a question to the reporter and raises `PENDING_REVIEW`. The status stays REPORTED. Returns 201, or 200 if the `clientRequestId` was already used. There is no endpoint for the answer yet.
+Body: `message` and `clientRequestId` (UUID). Sends a question to the reporter and raises `PENDING_REVIEW`. The status stays REPORTED. Returns 201, or 200 if the `clientRequestId` was already used. The reporter answers with `POST /issues/:id/details`.
+
+### POST /officer/issues/:id/site-check
+
+Body: `reason` (`SUSPICIOUS`, `PHOTO_UNSURE`, `HIGH_RISK`, `LARGE_JOB` or `OTHER`) and `note` (1000 characters), which `OTHER` needs. Returns 201 with the `issue`. Returns 409 if the report is not REPORTED, or already waits for a check.
+
+### GET /officer/site-checks
+
+The open checks, longest wait first. Returns `siteChecks`: the fields of the issue, `siteCheckId`, `reason`, `note`, `requestedAt` and `hasOwnVisit`.
+
+### GET /officer/site-checks/:id
+
+Returns `siteCheck` with the same fields and `state` (`OPEN`, `FINISHED` or `CANCELLED`), `cancelReason`, `maxSitePhotos`, `visits`, and `reporterPhone`: `latitude`, `longitude`, `accuracyM` and `distanceM` to the pin, or `null`.
+
+### POST /officer/site-checks/:id/photos and /finding
+
+The photo as for the visit of a submitted repair. The finding is JSON: `clientRequestId`, `finding` (`CONFIRMED` or `NOT_FOUND`), `size` (`SMALL`, `MEDIUM` or `LARGE`, only and always for `CONFIRMED`) and `notes`, which `NOT_FOUND` needs. Both return 409 with `ISSUE_CHANGED` when the check has ended.
 
 ### POST /officer/issues/:id/flags/:flagId/clear
 
@@ -533,6 +565,18 @@ Returns the same `issue` as `GET /admin/repairs/:issueId`, with the last `disput
 | `decision`            | for `/reopen` | `SAME_CONTRACTOR` or `NEW_ASSIGNMENT`                           |
 
 Returns 409 if there is a newer answer or finding, if the dispute is already decided, if the contractor is no longer active, or if a check is pending, except for `/reopen`, which cancels it.
+
+### GET /admin/rejections
+
+Rejected reports whose citizen added details, longest wait first. Returns `rejections`: the fields of the issue, `details` and `waitingSince`.
+
+### GET /admin/rejections/:issueId
+
+Returns `issue` with `rejectedBy`, `questions`, `siteChecks` and `detail`. 404 if nothing was added after a rejection.
+
+### POST /admin/rejections/:issueId/undo and /keep
+
+Body: `detailId`, which the Admin has seen, and `reason`, which the citizen reads. Returns the same `issue`, and 409 if it is already decided.
 
 ## Supervision
 
