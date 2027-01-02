@@ -2,8 +2,10 @@ import { useState } from "react";
 import { SelectField } from "@/components/SelectField";
 import { TextField } from "@/components/TextField";
 import { decideDispute, type DisputeDetails } from "@/lib/disputes";
+import type { Cause } from "@/lib/trackRecord";
 import { messages } from "@/messages";
 import { ActionDialog, type FormProps } from "../../ActionDialog";
+import { CauseFields } from "../../CauseFields";
 
 const { actions, disputes } = messages;
 
@@ -17,14 +19,26 @@ interface Props extends FormProps<DisputeDetails> {
 export function DisputeForm({ issue, action, ...rest }: Props) {
   const [reopenTo, setReopenTo] = useState<ReopenTo | "">("");
   const [reason, setReason] = useState("");
+  const [cause, setCause] = useState<Cause | "">("");
+  const [causeReason, setCauseReason] = useState("");
   const [isChecked, setIsChecked] = useState(false);
   const texts = disputes.forms[action];
   const isReopening = action === "reopen";
 
   function submit() {
     setIsChecked(true);
-    return reason.trim() && (reopenTo || !isReopening)
-      ? decideDispute(issue, action, reason, reopenTo || undefined)
+    if (!reason.trim()) {
+      return null;
+    }
+    if (!isReopening) {
+      return decideDispute(issue, action, reason);
+    }
+    return reopenTo && cause && causeReason.trim()
+      ? decideDispute(issue, action, reason, {
+          decision: reopenTo,
+          cause,
+          causeReason,
+        })
       : null;
   }
 
@@ -64,6 +78,16 @@ export function DisputeForm({ issue, action, ...rest }: Props) {
             }
             disabled={busy}
           />
+          {isReopening && (
+            <CauseFields
+              cause={cause}
+              onCause={setCause}
+              reason={causeReason}
+              onReason={setCauseReason}
+              isChecked={isChecked}
+              disabled={busy}
+            />
+          )}
         </>
       )}
     </ActionDialog>

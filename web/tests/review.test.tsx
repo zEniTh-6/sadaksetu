@@ -152,6 +152,7 @@ test("shows the AI result, the earlier photo and the earlier repair", async () =
         distanceM: 18,
         repairCount: 2,
         radiusM: 60,
+        cause: null,
       },
     }),
   );
@@ -702,6 +703,73 @@ describe("rejected reports with new details", () => {
     expect(await screen.findByText("Still not clear")).toBeVisible();
     expect(
       screen.queryByRole("button", { name: "Undo the rejection" }),
+    ).toBeNull();
+  });
+});
+
+describe("the cause of a recurrence", () => {
+  const recurrence = {
+    issueId: 4,
+    reference: "SMKC-000004",
+    resolvedAt: summary.createdAt,
+    contractor: "Krishna Roadworks",
+    distanceM: 18,
+    repairCount: 1,
+    radiusM: 50,
+    cause: null,
+  };
+
+  test("is recorded with a reason, and warns who reads it", async () => {
+    await open(report({ recurrence }));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Record the cause" }));
+    const form = within(screen.getByRole("dialog"));
+    expect(form.getByText(/The contractor reads this cause/)).toBeVisible();
+    const save = () =>
+      user.click(form.getByRole("button", { name: "Save the cause" }));
+    await save();
+    expect(form.getAllByText("Choose a cause").length).toBeGreaterThan(1);
+    expect(postJson).not.toHaveBeenCalled();
+
+    const cause = {
+      cause: "UTILITY_WORK" as const,
+      reason: "A new pipe",
+      recordedBy: "Suresh Patil",
+      recordedAt: summary.createdAt,
+    };
+    postJson.mockResolvedValue({
+      issue: report({ recurrence: { ...recurrence, cause } }),
+    });
+    await user.selectOptions(form.getByRole("combobox"), "UTILITY_WORK");
+    await user.type(form.getByRole("textbox"), "A new pipe");
+    await save();
+
+    expect(postJson).toHaveBeenCalledWith(
+      "/officer/issues/1/recurrence-cause",
+      { cause: "UTILITY_WORK", reason: "A new pipe" },
+    );
+    expect(
+      await screen.findByText("Utility work: A new pipe"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Record the cause" }),
+    ).toBeNull();
+  });
+
+  test("cannot be recorded for a closed report", async () => {
+    await open(
+      report({
+        recurrence,
+        closure: {
+          type: "REJECTED",
+          reason: "Not a pothole",
+          closedAt: summary.createdAt,
+        },
+      }),
+    );
+    expect(screen.getByText("Cause not recorded")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Record the cause" }),
     ).toBeNull();
   });
 });

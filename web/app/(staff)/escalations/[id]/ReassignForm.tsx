@@ -8,6 +8,7 @@ import { messages } from "@/messages";
 import { ActionDialog, type FormProps } from "../../ActionDialog";
 import { ReasonField } from "../../ReasonField";
 import { deadlineError } from "../../assign/[id]/deadlineError";
+import { RecordLinks } from "../../assign/[id]/RecordLinks";
 
 const { assign, escalations } = messages;
 const { reassign } = escalations;
@@ -62,6 +63,9 @@ export function ReassignForm({ issue: job, change, ...rest }: Props) {
               }
               disabled={busy}
             />
+          )}
+          {change.contractors.length > 0 && (
+            <RecordLinks contractors={change.contractors} />
           )}
           <DateField
             label={assign.deadline}

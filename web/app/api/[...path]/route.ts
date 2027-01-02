@@ -20,6 +20,7 @@ const FORWARDED_ADMIN_PATHS = [
   "audit-log",
   "users",
   "contractors",
+  "causes",
   "calendar",
 ];
 const RETURNED_HEADERS = ["content-type", "cache-control", "retry-after"];

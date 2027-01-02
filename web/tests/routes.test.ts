@@ -98,6 +98,7 @@ describe("the /api pass-through", () => {
     "/me/notifications",
     "/admin/disputes/1",
     "/admin/rejections/1",
+    "/admin/causes/dispute/1",
     "/admin/overview",
     "/admin/issues?list=REPORTED",
     "/admin/jobs?list=OPEN",

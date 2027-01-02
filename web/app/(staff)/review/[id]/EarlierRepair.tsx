@@ -1,16 +1,29 @@
 import Link from "next/link";
+import { useState } from "react";
+import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { SectionTitle } from "@/components/SectionTitle";
 import { Detail } from "@/components/SidePanel";
 import { formatDateTime } from "@/lib/format";
-import type { Recurrence } from "@/lib/issues";
+import {
+  recordRecurrenceCause,
+  type Recurrence,
+  type ReviewIssue,
+} from "@/lib/issues";
 import { messages } from "@/messages";
+import type { ActionProps } from "../../ActionDialog";
+import { CauseForm } from "../../CauseForm";
 import styles from "./ReportReview.module.css";
 
-const { earlierRepair, report } = messages;
+const { earlierRepair, report, trackRecord } = messages;
 
-export function EarlierRepair({ recurrence }: { recurrence: Recurrence }) {
-  const { issueId, reference, resolvedAt, contractor } = recurrence;
+interface Props extends ActionProps<ReviewIssue> {
+  recurrence: Recurrence;
+}
+
+export function EarlierRepair({ recurrence, issue, ...actions }: Props) {
+  const [isOpen, setOpen] = useState(false);
+  const { issueId, reference, resolvedAt, contractor, cause } = recurrence;
   return (
     <Card>
       <div className={styles.section}>
@@ -31,7 +44,43 @@ export function EarlierRepair({ recurrence }: { recurrence: Recurrence }) {
           {recurrence.repairCount}
           <p className={styles.muted}>{earlierRepair.repairsNote}</p>
         </Detail>
+        <Detail label={trackRecord.cause}>
+          {cause ? (
+            <>
+              <p className={styles.text}>
+                {trackRecord.causeIs(
+                  trackRecord.causes[cause.cause],
+                  cause.reason,
+                )}
+              </p>
+              <p className={styles.muted}>
+                {cause.recordedBy}, {formatDateTime(cause.recordedAt)}
+              </p>
+            </>
+          ) : (
+            trackRecord.noCause
+          )}
+        </Detail>
+        {!cause && issue.closure === null && (
+          <div className={styles.buttons}>
+            <Button
+              label={trackRecord.add}
+              kind="secondary"
+              onClick={() => setOpen(true)}
+            />
+          </div>
+        )}
       </div>
+      {isOpen && (
+        <CauseForm
+          {...actions}
+          title={trackRecord.add}
+          onSave={(value, reason) =>
+            recordRecurrenceCause(issue.id, value, reason)
+          }
+          onClose={() => setOpen(false)}
+        />
+      )}
     </Card>
   );
 }

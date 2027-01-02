@@ -2,6 +2,7 @@ import type { ClosureType, FlagType, IssueStatus } from "@sadaksetu/tokens";
 import type { messages } from "@/messages";
 import { getJson, postJson } from "./api";
 import type { CheckReason, SiteCheck } from "./siteChecks";
+import type { Cause } from "./trackRecord";
 
 export interface Flag {
   id: number;
@@ -65,6 +66,13 @@ export interface Recurrence {
   // All approved repairs within the radius, also of other potholes.
   repairCount: number;
   radiusM: number;
+  // Why the repair came back, if an Officer has recorded it.
+  cause: {
+    cause: Cause;
+    reason: string;
+    recordedBy: string;
+    recordedAt: string;
+  } | null;
 }
 
 export interface AiRisk {
@@ -179,6 +187,12 @@ export const requestSiteCheck = (
   reason: CheckReason,
   note: string,
 ) => act(id, "site-check", { reason, note });
+
+export const recordRecurrenceCause = (
+  id: number,
+  cause: Cause,
+  reason: string,
+) => act(id, "recurrence-cause", { cause, reason });
 
 export const reviewFlag = (
   id: number,

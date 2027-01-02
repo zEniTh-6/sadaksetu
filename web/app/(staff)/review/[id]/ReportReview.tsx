@@ -106,7 +106,9 @@ export function ReportReview({
         <SiteChecks checks={issue.siteChecks} />
         <Questions questions={issue.infoRequests} />
         <PhotoCheck issue={issue} />
-        {issue.recurrence && <EarlierRepair recurrence={issue.recurrence} />}
+        {issue.recurrence && (
+          <EarlierRepair {...actions} recurrence={issue.recurrence} />
+        )}
         <DuplicateList
           title={report.duplicates}
           note={report.duplicatesNote}

@@ -1,6 +1,7 @@
 import { getJson, postJson } from "./api";
 import type { IssueSummary } from "./issues";
 import type { RepairDetails, RepairPhoto, Visit } from "./repairs";
+import type { Cause } from "./trackRecord";
 
 export type DisputeDecision =
   "SAME_CONTRACTOR" | "NEW_ASSIGNMENT" | "DISMISSED";
@@ -111,11 +112,15 @@ export async function decideDispute(
   { id, dispute }: DisputeDetails,
   action: "reopen" | "reinspect" | "dismiss",
   reason: string,
-  decision?: Exclude<DisputeDecision, "DISMISSED">,
+  reopening?: {
+    decision: Exclude<DisputeDecision, "DISMISSED">;
+    cause: Cause;
+    causeReason: string;
+  },
 ): Promise<DisputeDetails> {
   const { issue } = await postJson<{ issue: DisputeDetails }>(
     `/admin/disputes/${id}/${action}`,
-    { ...dispute.latest, reason, decision },
+    { ...dispute.latest, reason, ...reopening },
   );
   return issue;
 }
