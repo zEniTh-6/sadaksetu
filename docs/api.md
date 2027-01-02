@@ -141,6 +141,7 @@ Returns 201 with `issue`, or 200 with the issue saved earlier if this citizen al
   "longitude": 74.5815,
   "supportCount": 0,
   "closure": null,
+  "isPhotoBeingChecked": true,
   "photoDoubt": null,
   "photoUrl": "/issues/1/photo",
   "thumbnailUrl": "/issues/1/thumbnail",
@@ -160,7 +161,7 @@ Returns 201 with `issue`, or 200 with the issue saved earlier if this citizen al
 
 For a rejected issue or a duplicate, `closure` holds `type` (`REJECTED` or `DUPLICATE`), `reason` and `closedAt`, and `status` stays as it was.
 
-`photoDoubt` is there if the photo may not show a road: `reason` (`PERSON`, `SCREEN`, `INDOOR`, `DOCUMENT` or `OBJECT`) and `isConfirmed`. It is `null` again once an Officer has reviewed the report.
+`isPhotoBeingChecked` is `true` until the AI check of the photo has ended or failed for good. `photoDoubt` is there if the photo may not show a road: `reason` (`PERSON`, `SCREEN`, `INDOOR`, `DOCUMENT` or `OBJECT`) and `isConfirmed`. It is `null` again once an Officer has reviewed the report.
 
 Refused with 400 for invalid fields, a photo that is damaged or not a JPEG or PNG, or a place outside the city. 413 means that the photo is too large and 429 that the citizen has sent too many reports in the last hour.
 

@@ -11,6 +11,7 @@ import {
   IssueImage,
   Screen,
 } from "../../components";
+import { SentPhotoCheck } from "../../report/SentPhotoCheck";
 
 // Without an id, the person supported a report that was already there.
 export default function ReportSentScreen() {
@@ -50,6 +51,7 @@ export default function ReportSentScreen() {
             )}
           </View>
         </Card>
+        {id && <SentPhotoCheck id={id} />}
         {id && (
           <IssueImage
             path={`/issues/${id}/thumbnail`}

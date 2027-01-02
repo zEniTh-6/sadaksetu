@@ -212,7 +212,10 @@ describe("checking the photo of a report", () => {
 
     await runAll();
 
-    expect(await ownReport(id)).toMatchObject({ status: "REPORTED" });
+    expect(await ownReport(id)).toMatchObject({
+      status: "REPORTED",
+      isPhotoBeingChecked: true,
+    });
     expect(await openFlags(id)).toEqual(["VALIDATION_PENDING"]);
     expect((await review(id)).aiCheck).toEqual({ state: "PENDING" });
     expect(
@@ -292,6 +295,7 @@ describe("checking the photo of a report", () => {
     expect(await ownReport(id)).toMatchObject({
       status: "REPORTED",
       closure: null,
+      isPhotoBeingChecked: false,
       photoDoubt: { reason: "PERSON", isConfirmed: false },
     });
     expect(await ownReport(id)).not.toHaveProperty("aiCheck");
@@ -317,7 +321,10 @@ describe("checking the photo of a report", () => {
       aiCheck: { verdict: "UNCERTAIN", risk: null },
     });
     expect(client.rateRisk).not.toHaveBeenCalled();
-    expect(await ownReport(id)).toMatchObject({ photoDoubt: null });
+    expect(await ownReport(id)).toMatchObject({
+      isPhotoBeingChecked: false,
+      photoDoubt: null,
+    });
     expect(await messages(asha)).toEqual([]);
   });
 
@@ -393,6 +400,7 @@ describe("after the last failed try", () => {
       expect(await openFlags(id)).toEqual(["VALIDATION_PENDING"]);
       expect((await review(id)).aiCheck).toEqual({ state: "FAILED" });
     }
+    expect((await ownReport(first)).isPhotoBeingChecked).toBe(false);
     expect(await messages(boss)).toEqual([["AI_UNAVAILABLE", null]]);
     expect(await messages(patil)).toEqual([]);
 
@@ -495,7 +503,11 @@ describe("when the photo is not a road", () => {
     const again = await retake(asha, requestId);
 
     expect([sent.status, again.status]).toEqual([201, 200]);
-    expect(sent.body.issue).toMatchObject({ id, photoDoubt: null });
+    expect(sent.body.issue).toMatchObject({
+      id,
+      isPhotoBeingChecked: true,
+      photoDoubt: null,
+    });
     expect(await count("SELECT id FROM issues")).toBe(1);
     expect(await query("SELECT kind FROM issue_photos ORDER BY id")).toEqual([
       { KIND: "REPLACED" },

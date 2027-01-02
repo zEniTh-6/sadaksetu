@@ -164,6 +164,7 @@ describe("POST /issues", () => {
       thumbnailUrl: `/issues/${issue.id}/thumbnail`,
       createdAt: expect.any(String),
       lastUpdateAt: issue.timeline[0].changedAt,
+      isPhotoBeingChecked: true,
       photoDoubt: null,
       timeline: [
         { status: "REPORTED", reason: null, changedAt: expect.any(String) },

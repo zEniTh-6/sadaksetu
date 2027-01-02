@@ -26,6 +26,7 @@ export interface IssueSummary {
 
 export interface Issue extends IssueSummary {
   timeline: StatusChange[];
+  isPhotoBeingChecked: boolean;
   // Asks the reporter about the photo, until an Officer has reviewed it.
   photoDoubt: {
     reason: "PERSON" | "SCREEN" | "INDOOR" | "DOCUMENT" | "OBJECT";

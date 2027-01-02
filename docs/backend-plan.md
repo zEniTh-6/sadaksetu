@@ -628,6 +628,7 @@ Only `backend/src/ai/AiClient.ts` talks to the service, which is described in [a
 | INVALID   | `AI_INVALID`, which the Officer sees at once. While the report is REPORTED, the citizen gets the reason and can choose "Submit anyway" or take a new photo. If they do nothing, the report stays as it is as well. |
 
 - Each result is stored with the name and version of the model and its confidence. No answer changes the status, the priority or a closure.
+- After sending a report, the app follows the check for up to 10 seconds and asks at once if the photo is doubted. The report is saved before that. If the check takes longer, the question is only in the Inbox and on the page of the report.
 - "Submit anyway" is stored in `confirmed_at`, and the flag stays open.
 - A new photo belongs to the same report and counts towards the reports per hour. It is checked like the first one. The old photo stays for the staff, and its `AI_INVALID` is closed. Other flags of the old photo stay open. A result for the old photo that arrives later raises nothing.
 - A result for a rejected, linked or resolved issue is stored, without a flag or a message.

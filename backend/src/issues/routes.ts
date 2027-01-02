@@ -19,7 +19,7 @@ import { idField, parseInput } from "../validation";
 import { feedbackRoutes } from "./feedbackRoutes";
 import { findActiveIssuesNear } from "./nearby";
 import { uploadPhoto } from "./photo";
-import { keepPhoto, photoDoubtView, replacePhoto } from "./photoDoubt";
+import { keepPhoto, photoCheckView, replacePhoto } from "./photoDoubt";
 import { nearbyQuery, newPhotoForm, reportForm } from "./reportForm";
 import { sendImage } from "./sendImage";
 import { submitReport } from "./reports";
@@ -95,12 +95,12 @@ const sendKeepPhoto: RequestHandler = async (req, res) => {
   res.json({ issue: await loadReport(id) });
 };
 
-// Only the reporter reads that the photo may not show a road.
+// Only the reporter reads about the check of the photo.
 async function loadReport(issueId: number) {
   const issue = await findExistingIssue(issueId);
   return {
     ...(await reporterView(issue)),
-    photoDoubt: await photoDoubtView(issue),
+    ...(await photoCheckView(issue)),
   };
 }
 

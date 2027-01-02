@@ -23,22 +23,24 @@ import type { NewPhotoForm } from "./reportForm";
 import { checkReportLimit, queuePhotoChecks } from "./reports";
 import { clearReportFlags, raiseSystemFlag } from "./systemFlags";
 
-// What the citizen is asked about the photo, or null. Once the report is
-// reviewed, or an Officer has cleared the flag, there is nothing to choose.
-export async function photoDoubtView(issue: Issue) {
-  const flag =
-    issue.status === "REPORTED" && !issue.closure
-      ? await withConnection((connection) =>
-          findOpenReportFlag(connection, issue.id, "AI_INVALID"),
-        )
-      : undefined;
-  if (flag === undefined) {
-    return null;
+// photoDoubt is what the citizen is asked about the photo, or null. Once the
+// report is reviewed, or an Officer has cleared the flag, there is nothing to
+// choose.
+export async function photoCheckView(issue: Issue) {
+  if (issue.status !== "REPORTED" || issue.closure) {
+    return { isPhotoBeingChecked: false, photoDoubt: null };
   }
   const check = await findAiCheck(issue.id);
-  return check.state === "DONE"
-    ? { reason: check.reason, isConfirmed: check.confirmedAt !== null }
-    : null;
+  const flag = await withConnection((connection) =>
+    findOpenReportFlag(connection, issue.id, "AI_INVALID"),
+  );
+  return {
+    isPhotoBeingChecked: check.state === "PENDING",
+    photoDoubt:
+      check.state === "DONE" && flag !== undefined
+        ? { reason: check.reason, isConfirmed: check.confirmedAt !== null }
+        : null,
+  };
 }
 
 async function lockDoubtedReport(
