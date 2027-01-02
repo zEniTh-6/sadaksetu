@@ -464,6 +464,57 @@ describe("a site check", () => {
   });
 });
 
+describe("the visits of an Officer", () => {
+  const listed = async (who = patil) =>
+    (await get("/officer/site-checks", who)).body.siteChecks;
+
+  test("say when a check is dangerous or waits too long", async () => {
+    await addCheck();
+    const risky = await addIssue();
+    await ask(risky, { reason: "HIGH_RISK" }).expect(201);
+    expect(await listed()).toMatchObject([
+      { isHighRisk: false, isWaitingLong: false },
+      { isHighRisk: true, isWaitingLong: false },
+    ]);
+
+    await change("UPDATE site_checks SET created_at = :at WHERE :one = 1", {
+      at: ago(10 * DAY),
+      one: 1,
+    });
+    expect(await listed()).toMatchObject([
+      { isWaitingLong: true },
+      { isWaitingLong: true },
+    ]);
+  });
+
+  test("tell others when a check was started, without a name, and block nobody", async () => {
+    const { checkId } = await addCheck();
+    await sendPhoto(checkId, AT_SITE, kale).expect(201);
+
+    const seen = await get("/officer/site-checks", patil);
+    expect(seen.body.siteChecks).toMatchObject([
+      { hasOwnVisit: false, otherStartedAt: expect.any(String) },
+    ]);
+    expect(seen.text).not.toMatch(/Ravi Kale/);
+    expect(await listed(kale)).toMatchObject([
+      { hasOwnVisit: true, otherStartedAt: null },
+    ]);
+
+    await visit(checkId, CONFIRMED, patil);
+    expect(await listed(kale)).toEqual([]);
+  });
+
+  test("forget a start of another day", async () => {
+    const { checkId } = await addCheck();
+    await sendPhoto(checkId, AT_SITE, kale).expect(201);
+    await change(
+      "UPDATE site_inspections SET created_at = :at WHERE :one = 1",
+      { at: ago(DAY), one: 1 },
+    );
+    expect(await listed()).toMatchObject([{ otherStartedAt: null }]);
+  });
+});
+
 describe("a late site check", () => {
   // Wednesday 6 January 2027, and a holiday on Thursday the 7th.
   const asked = timeInCity("2027-01-06", 10);

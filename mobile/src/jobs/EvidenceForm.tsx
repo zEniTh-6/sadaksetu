@@ -17,6 +17,7 @@ import {
 } from "../components";
 import type { PhoneLocation, ReportPhoto } from "../report/draft";
 import { NotSavedError } from "../lib/notSaved";
+import { useIsOpen } from "../lib/useIsOpen";
 import { findPhoneLocation } from "../report/phoneLocation";
 
 const MAX_NOTE = 1000;
@@ -32,7 +33,7 @@ interface Props {
   sendLabel: string;
   sendNote: string;
   // Ends when the photos are sent, or saved on the phone for later.
-  send: (evidence: Evidence) => Promise<void>;
+  send: (evidence: Evidence, isOpen: () => boolean) => Promise<void>;
 }
 
 // Takes the photos first, and then shows them with a note before sending.
@@ -48,6 +49,7 @@ export function EvidenceForm({
   send,
 }: Props) {
   const router = useRouter();
+  const isOpen = useIsOpen();
   const [clientRequestId] = useState(randomUUID);
   const [photos, setPhotos] = useState<ReportPhoto[]>([]);
   const [isCameraOpen, setCameraOpen] = useState(true);
@@ -73,8 +75,10 @@ export function EvidenceForm({
     setError(undefined);
     try {
       const phoneLocation = await location.current!;
-      await send({ clientRequestId, photos, note, phoneLocation });
-      router.back();
+      await send({ clientRequestId, photos, note, phoneLocation }, isOpen);
+      if (isOpen()) {
+        router.back();
+      }
     } catch (problem) {
       setError(problem);
       setSending(false);

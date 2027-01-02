@@ -13,13 +13,22 @@ import { repairsView, visitList } from "./verificationViews";
 export function verificationRoutes(
   config: Pick<
     Config,
-    "reports" | "priority" | "deadlines" | "locationCheck" | "verification"
+    | "reports"
+    | "priority"
+    | "deadlines"
+    | "locationCheck"
+    | "verification"
+    | "alerts"
+    | "route"
   >,
 ): Router {
   const router = Router();
 
   router.get("/visits", async (req, res) => {
-    res.json({ visits: await visitList(currentUser(req).id, config) });
+    res.json({
+      visits: await visitList(currentUser(req).id, config),
+      route: config.route,
+    });
   });
   router.get("/issues/:id/repairs", async (req, res) => {
     const id = parseInput(idField, req.params.id);

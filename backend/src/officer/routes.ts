@@ -46,6 +46,8 @@ export function officerRoutes(
     | "deadlines"
     | "locationCheck"
     | "verification"
+    | "alerts"
+    | "route"
   >,
 ): Router {
   const router = Router();

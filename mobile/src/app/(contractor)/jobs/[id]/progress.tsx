@@ -16,11 +16,12 @@ export default function ProgressScreen() {
       noteLabel="What was done today? (optional)"
       sendLabel="Send progress photo"
       sendNote="This does not finish the job. The time and the location of the phone are sent with the photo."
-      send={(evidence) =>
+      send={(evidence, isOpen) =>
         submitEvidence(
           { type: "PROGRESS", issueId: Number(id), jobId: Number(job) },
           about,
           evidence,
+          isOpen,
         )
       }
     />

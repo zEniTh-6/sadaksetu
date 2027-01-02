@@ -69,6 +69,8 @@ export function testConfig(env: NodeJS.ProcessEnv): Config {
     ASSIGNER_MAY_VERIFY: "true",
     ADMIN_MAY_CHANGE_JOBS: "false",
     FEEDBACK_WINDOW_DAYS: "14",
+    ROUTE_LOCATION_AGE_MINUTES: "10",
+    ROUTE_LOCATION_ERROR_M: "500",
     FIXED_RECENTLY_DAYS: "30",
   });
 }

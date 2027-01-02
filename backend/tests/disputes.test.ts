@@ -776,7 +776,15 @@ describe("with the database", () => {
 
       const list = await get("/officer/reinspections", kale);
       expect(list.body.reinspections).toMatchObject([
-        { id, reinspectionId, waitingSince: expect.any(String) },
+        {
+          id,
+          reinspectionId,
+          waitingSince: expect.any(String),
+          priority: expect.any(String),
+          isWaitingLong: false,
+          hasOwnVisit: false,
+          otherStartedAt: null,
+        },
       ]);
       const seen = await get(visitPath(reinspectionId), kale);
       expect(seen.body.reinspection).toMatchObject({
@@ -882,6 +890,10 @@ describe("with the database", () => {
       const reinspectionId = await askReinspection(id);
       expect((await get(visitPath(reinspectionId), patil)).status).toBe(404);
       expect((await get(visitPath(reinspectionId), kale)).status).toBe(200);
+      const listFor = async (who: Account) =>
+        (await get("/officer/reinspections", who)).body.reinspections;
+      expect(await listFor(patil)).toEqual([]);
+      expect(await listFor(kale)).toHaveLength(1);
       expect(await notified(patil)).not.toContain("REINSPECTION_ASKED");
     });
   });

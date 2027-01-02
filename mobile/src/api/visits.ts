@@ -35,6 +35,9 @@ export interface VisitToMake extends RepairIssue, Waiting {
   submissionId: number;
   submittedAt: string;
   ownVisit: "NONE" | "STARTED" | "FINISHED";
+  isWaitingLong: boolean;
+  // When another Officer started a visit today that has no finding yet.
+  otherStartedAt: string | null;
 }
 
 export interface RepairPhoto {
@@ -102,11 +105,17 @@ export interface NewFinding {
 
 export type NewRecheckFinding = Omit<NewFinding, "differenceReason">;
 
-export async function findVisits(): Promise<VisitToMake[]> {
-  const { visits } = await callApi<{ visits: VisitToMake[] }>(
-    "/officer/visits",
-  );
-  return visits;
+// When the location of the phone is good enough to order visits by distance.
+export interface RouteLimits {
+  maxAgeMinutes: number;
+  maxErrorM: number;
+}
+
+export function findVisits(): Promise<{
+  visits: VisitToMake[];
+  route: RouteLimits;
+}> {
+  return callApi("/officer/visits");
 }
 
 export async function findRepairs(issueId: string): Promise<RepairDetails> {

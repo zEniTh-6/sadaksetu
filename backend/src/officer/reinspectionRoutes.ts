@@ -15,7 +15,8 @@ import { reinspectionForm, sitePhotoForm } from "./verificationForms";
 
 // Visits that an Admin asked for because of a dispute.
 export function reinspectionRoutes(
-  config: ReinspectionSettings & Pick<Config, "reports">,
+  config: ReinspectionSettings &
+    Pick<Config, "alerts" | "deadlines" | "priority">,
 ): Router {
   const router = Router();
   router.get("/", async (req, res) => {

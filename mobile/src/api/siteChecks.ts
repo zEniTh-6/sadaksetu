@@ -22,7 +22,11 @@ export interface SiteCheckToMake {
   reason: string;
   note: string | null;
   requestedAt: string;
+  isHighRisk: boolean;
   hasOwnVisit: boolean;
+  isWaitingLong: boolean;
+  // When another Officer started a visit today that has no finding yet.
+  otherStartedAt: string | null;
 }
 
 export interface CheckVisit {
@@ -37,7 +41,10 @@ export interface CheckVisit {
   photos: RepairPhoto[];
 }
 
-export interface SiteCheck extends Omit<SiteCheckToMake, "hasOwnVisit"> {
+export interface SiteCheck extends Omit<
+  SiteCheckToMake,
+  "isHighRisk" | "hasOwnVisit" | "isWaitingLong" | "otherStartedAt"
+> {
   state: "OPEN" | "FINISHED" | "CANCELLED";
   cancelReason: string | null;
   maxSitePhotos: number;

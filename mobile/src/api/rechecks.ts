@@ -1,4 +1,4 @@
-import type { IssueStatus } from "@sadaksetu/tokens";
+import type { IssueStatus, Priority } from "@sadaksetu/tokens";
 import { callApi } from "./client";
 import { evidenceForm, type Evidence, type Reopening } from "./jobs";
 import type { NewRecheckFinding, RepairPhoto, Visit } from "./visits";
@@ -18,9 +18,22 @@ export interface RecheckToMake {
   // Why the Admin asks for it.
   reason: string;
   waitingSince: string;
+  priority: Priority;
+  priorityName: string;
+  hasOwnVisit: boolean;
+  isWaitingLong: boolean;
+  // When another Officer started a visit today that has no finding yet.
+  otherStartedAt: string | null;
 }
 
-export interface Recheck extends RecheckToMake {
+export interface Recheck extends Omit<
+  RecheckToMake,
+  | "priority"
+  | "priorityName"
+  | "hasOwnVisit"
+  | "isWaitingLong"
+  | "otherStartedAt"
+> {
   state: "OPEN" | "FINISHED" | "CANCELLED";
   isOwnVerification: boolean;
   maxSitePhotos: number;

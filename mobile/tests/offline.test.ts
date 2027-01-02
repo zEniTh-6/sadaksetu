@@ -92,8 +92,13 @@ const waiting = () => readItems(1);
 const pass = (seconds: number) => jest.advanceTimersByTimeAsync(seconds * 1000);
 
 // Answers of submit need the timers to go on.
-async function send(...args: Parameters<typeof submit>) {
-  const result = submit(...args).then(
+async function send(
+  action: Action,
+  about: string,
+  photos: (typeof photo)[] = [],
+  isOpen = () => true,
+) {
+  const result = submit(action, about, isOpen, photos).then(
     (sent) => ({ sent, error: undefined }),
     (error: unknown) => ({ sent: undefined, error }),
   );
@@ -221,6 +226,20 @@ describe("what the server says", () => {
     await tryAgain(item);
     await pass(1);
     expect(await waiting()).toEqual([]);
+  });
+
+  test("a refusal stays with its reason if the person has left the form", async () => {
+    fetchMock.mockResolvedValue(
+      refusal("This repair is already approved.", "ISSUE_CHANGED"),
+    );
+
+    const { error } = await send(progress, "SMKC-000012", [photo], () => false);
+
+    expect(error).toBeUndefined();
+    const [item] = await waiting();
+    expect(item.refusal?.message).toBe("This repair is already approved.");
+    expect(item.photos).toHaveLength(1);
+    expect(queueText([item])).toBe("1 not accepted");
   });
 
   test("an error of the server is tried again and holds up nothing else", async () => {

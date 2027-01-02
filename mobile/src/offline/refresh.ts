@@ -29,7 +29,7 @@ const saveJobs = async () => {
 // With the photo of each report, so that the Officer finds the right pothole.
 // What the contractor sent is only in the details once the Officer may see it.
 async function saveVisits(): Promise<void> {
-  const { data } = await loadOrSaved("visit-lists", loadVisits);
+  const { data } = await loadOrSaved("daily-visits", loadVisits);
   const { visits, rechecks, siteChecks } = data;
   for (const { id } of visits) {
     await loadOrSaved(`visit-${id}`, () => findRepairs(String(id)));
@@ -41,17 +41,19 @@ async function saveVisits(): Promise<void> {
     await loadOrSaved(`site-check-${id}`, () => findSiteCheck(String(id)));
   }
   await savePhotos(
-    [...visits, ...rechecks, ...siteChecks].map(({ photoUrl }) => photoUrl),
+    [...visits, ...rechecks, ...siteChecks].flatMap(
+      ({ photoUrl, thumbnailUrl }) => [photoUrl, thumbnailUrl],
+    ),
   );
 }
 
 export async function loadVisits() {
-  const [visits, rechecks, siteChecks] = await Promise.all([
+  const [{ visits, route }, rechecks, siteChecks] = await Promise.all([
     findVisits(),
     findRechecks(),
     findSiteChecks(),
   ]);
-  return { visits, rechecks, siteChecks };
+  return { visits, route, rechecks, siteChecks };
 }
 
 async function saveReports(): Promise<void> {

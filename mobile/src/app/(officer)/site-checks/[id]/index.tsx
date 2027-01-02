@@ -119,10 +119,11 @@ function Visit({ check }: { check: SiteCheck }) {
     (action) => "siteCheckId" in action && action.siteCheckId === siteCheckId,
   );
   const photoCount = (own?.photos.length ?? 0) + queued.photos.length;
-  const save = async (finding: NewCheckFinding) => {
+  const save = async (finding: NewCheckFinding, isOpen: () => boolean) => {
     await submit(
       { type: "CHECK_FINDING", siteCheckId, finding },
       check.reference,
+      isOpen,
     );
   };
   return (

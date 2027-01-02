@@ -10,7 +10,8 @@ export async function submitEvidence(
   target: Target<WithEvidence>,
   about: string,
   { note, phoneLocation, photos }: Omit<Evidence, "clientRequestId">,
+  isOpen: () => boolean,
 ): Promise<void> {
   const action = { ...target, evidence: { note, phoneLocation } } as Action;
-  await submit(action, about, photos);
+  await submit(action, about, isOpen, photos);
 }

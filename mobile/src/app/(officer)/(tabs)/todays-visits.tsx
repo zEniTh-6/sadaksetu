@@ -1,14 +1,11 @@
 import { spacing } from "@sadaksetu/tokens";
 import { useRouter } from "expo-router";
+import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import { messageOf } from "../../../api/client";
-import type { RecheckToMake } from "../../../api/rechecks";
-import type { SiteCheckToMake } from "../../../api/siteChecks";
 import type { VisitToMake } from "../../../api/visits";
 import {
   AppText,
-  Button,
-  Card,
   EmptyState,
   Header,
   JobRow,
@@ -17,18 +14,25 @@ import {
   Screen,
   SectionTitle,
 } from "../../../components";
-import { formatDateTime } from "../../../lib/dates";
 import { loadOrSaved } from "../../../lib/savedCopy";
 import { useLoad } from "../../../lib/useLoad";
+import { useQueue } from "../../../offline/queue";
 import { loadVisits } from "../../../offline/refresh";
+import { DailyRoute } from "../../../visits/DailyRoute";
+import { readStops, withQueuedWork } from "../../../visits/route";
+import { RouteStop } from "../../../visits/RouteStop";
 import { isToVisit, visitState } from "../../../visits/visit";
 
-const loadList = () => loadOrSaved("visit-lists", loadVisits);
+const loadList = () => loadOrSaved("daily-visits", loadVisits);
 
 export default function TodaysVisitsScreen() {
   const { data: loaded, error, isLoading, reload } = useLoad(loadList);
   const data = loaded?.data;
-  const toVisit = data?.visits.filter(isToVisit);
+  const items = useQueue();
+  const stops = useMemo(
+    () => data && withQueuedWork(readStops(data), items),
+    [data, items],
+  );
   const visited = data?.visits.filter((visit) => !isToVisit(visit));
   return (
     <Screen
@@ -39,10 +43,15 @@ export default function TodaysVisitsScreen() {
       <View style={styles.content}>
         <SectionTitle
           title="Today's visits"
-          note="Repairs to check, highest priority first"
+          note="Repairs and reports to check on site"
         />
         {loaded?.savedAt && (
-          <OfflineBanner savedAt={loaded.savedAt} onRetry={reload} />
+          <>
+            <OfflineBanner savedAt={loaded.savedAt} onRetry={reload} />
+            <AppText variant="meta" color="textMuted">
+              Another Officer may have started or finished a visit since then.
+            </AppText>
+          </>
         )}
         {error !== undefined && data && (
           <Message
@@ -50,32 +59,15 @@ export default function TodaysVisitsScreen() {
             message={messageOf(error)}
           />
         )}
-        {toVisit?.map((visit) => (
-          <Row key={visit.id} visit={visit} />
-        ))}
-        {toVisit?.length === 0 && (
-          <EmptyState
-            title="No repairs to check"
-            message="Repairs appear here when a contractor has submitted photos."
-          />
-        )}
-        {data && data.siteChecks.length > 0 && (
+        {data && stops && <DailyRoute stops={stops.open} limits={data.route} />}
+        {stops && stops.finished.length > 0 && (
           <SectionTitle
-            title="Reports to check"
-            note="Before an Officer decides about them, longest wait first"
+            title="Finished, not sent yet"
+            note="Saved on this phone until there is a connection"
           />
         )}
-        {data?.siteChecks.map((check) => (
-          <SiteCheckCard key={check.siteCheckId} check={check} />
-        ))}
-        {data && data.rechecks.length > 0 && (
-          <SectionTitle
-            title="Disputed repairs"
-            note="A citizen says these are not fixed, longest wait first"
-          />
-        )}
-        {data?.rechecks.map((recheck) => (
-          <RecheckCard key={recheck.reinspectionId} recheck={recheck} />
+        {stops?.finished.map((stop) => (
+          <RouteStop key={stop.key} stop={stop} />
         ))}
         {visited && visited.length > 0 && (
           <SectionTitle
@@ -119,57 +111,6 @@ function Row({ visit }: { visit: VisitToMake }) {
   );
 }
 
-function SiteCheckCard({ check }: { check: SiteCheckToMake }) {
-  const router = useRouter();
-  return (
-    <Card>
-      <View style={styles.recheck}>
-        <AppText variant="labelStrong" color="textDark">
-          {check.reference}
-        </AppText>
-        <AppText numberOfLines={2}>{check.description}</AppText>
-        <AppText>{check.reason}</AppText>
-        <AppText variant="meta" color="textMuted">
-          {check.hasOwnVisit
-            ? "Save what you found"
-            : `Waiting since ${formatDateTime(check.requestedAt)}`}
-        </AppText>
-        <Button
-          kind="secondary"
-          icon="pinDrop"
-          label={`Open ${check.reference}`}
-          onPress={() => router.push(`/site-checks/${check.siteCheckId}`)}
-        />
-      </View>
-    </Card>
-  );
-}
-
-function RecheckCard({ recheck }: { recheck: RecheckToMake }) {
-  const router = useRouter();
-  return (
-    <Card>
-      <View style={styles.recheck}>
-        <AppText variant="labelStrong" color="textDark">
-          {recheck.reference}
-        </AppText>
-        <AppText numberOfLines={2}>{recheck.description}</AppText>
-        <AppText>{`The Admin asks: ${recheck.reason}`}</AppText>
-        <AppText variant="meta" color="textMuted">
-          {`Waiting since ${formatDateTime(recheck.waitingSince)}`}
-        </AppText>
-        <Button
-          kind="secondary"
-          icon="pinDrop"
-          label={`Open ${recheck.reference}`}
-          onPress={() => router.push(`/rechecks/${recheck.reinspectionId}`)}
-        />
-      </View>
-    </Card>
-  );
-}
-
 const styles = StyleSheet.create({
   content: { gap: spacing.sm, paddingHorizontal: spacing.md },
-  recheck: { gap: spacing.xs },
 });

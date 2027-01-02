@@ -11,11 +11,12 @@ export default function RecheckPhotoScreen() {
       maxPhotos={1}
       sendLabel="Send site photo"
       sendNote="The time and the location of the phone are sent with the photo."
-      send={(evidence) =>
+      send={(evidence, isOpen) =>
         submitEvidence(
           { type: "RECHECK_PHOTO", reinspectionId: Number(id) },
           about,
           evidence,
+          isOpen,
         )
       }
     />

@@ -106,10 +106,14 @@ function Visit({ recheck }: { recheck: Recheck }) {
   const photoCount = (own?.photos.length ?? 0) + queued.photos.length;
   const takePhoto = () =>
     router.push(`/rechecks/${reinspectionId}/photo?about=${recheck.reference}`);
-  const save = async ({ finding, notes }: NewFinding) => {
+  const save = async (
+    { finding, notes }: NewFinding,
+    isOpen: () => boolean,
+  ) => {
     await submit(
       { type: "RECHECK_FINDING", reinspectionId, finding: { finding, notes } },
       recheck.reference,
+      isOpen,
     );
   };
   return (

@@ -87,6 +87,8 @@ const envSchema = z
     FIXED_RECENTLY_DAYS: z.coerce.number().int().min(1).max(365).default(30),
     SITE_CHECK_LIMIT_DAYS: workingDays.default(2),
     DETAIL_WINDOW_DAYS: z.coerce.number().int().min(1).max(365).default(14),
+    ROUTE_LOCATION_AGE_MINUTES: z.coerce.number().min(1).max(1440).default(10),
+    ROUTE_LOCATION_ERROR_M: z.coerce.number().min(1).max(10_000).default(500),
     FEEDBACK_WINDOW_DAYS: z.coerce.number().int().min(1).max(365).default(14),
     WEEKLY_DAYS_OFF: weekdayList.prefault("SUNDAY"),
     PRIORITY_NAME_HIGH: priorityName.default("High"),
@@ -175,6 +177,13 @@ export interface VerificationConfig {
   feedbackWindowDays: number;
 }
 
+// When the location of an Officer's phone is good enough to order visits by
+// distance. The phone works this out and sends no location.
+export interface RouteConfig {
+  maxAgeMinutes: number;
+  maxErrorM: number;
+}
+
 export interface FeedConfig {
   // How long a repaired issue stays in "Fixed recently".
   fixedRecentlyDays: number;
@@ -209,6 +218,7 @@ export interface Config {
   contractor: ContractorConfig;
   verification: VerificationConfig;
   feed: FeedConfig;
+  route: RouteConfig;
   supervision: SupervisionConfig;
   alerts: AlertConfig;
   // Null while there is no AI service. Its checks then wait.
@@ -310,6 +320,10 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       maxSitePhotos: values.MAX_SITE_PHOTOS,
       assignerMayVerify: values.ASSIGNER_MAY_VERIFY === "true",
       feedbackWindowDays: values.FEEDBACK_WINDOW_DAYS,
+    },
+    route: {
+      maxAgeMinutes: values.ROUTE_LOCATION_AGE_MINUTES,
+      maxErrorM: values.ROUTE_LOCATION_ERROR_M,
     },
     feed: { fixedRecentlyDays: values.FIXED_RECENTLY_DAYS },
     supervision: {

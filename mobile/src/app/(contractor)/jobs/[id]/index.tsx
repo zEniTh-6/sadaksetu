@@ -32,6 +32,7 @@ import {
 } from "../../../../jobs/job";
 import { formatDate, formatDateTime } from "../../../../lib/dates";
 import { loadOrSaved } from "../../../../lib/savedCopy";
+import { useIsOpen } from "../../../../lib/useIsOpen";
 import { useLoad } from "../../../../lib/useLoad";
 import { submit, useQueue } from "../../../../offline/queue";
 
@@ -229,6 +230,7 @@ function RemainingWork({ submission }: { submission: Submission }) {
 }
 
 function StartWork({ job }: { job: Job }) {
+  const isOpen = useIsOpen();
   const [isAsking, setAsking] = useState(false);
   const [isSaving, setSaving] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -245,6 +247,7 @@ function StartWork({ job }: { job: Job }) {
           startedAt: new Date().toISOString(),
         },
         job.reference,
+        isOpen,
       );
     } catch (problem) {
       setError(problem);

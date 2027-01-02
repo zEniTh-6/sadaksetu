@@ -39,13 +39,16 @@ import {
 } from "../db/siteInspections";
 import { findActiveAdmins, lockUser, type User } from "../db/users";
 import { isPending } from "../domain/disputes";
+import { isWaitTooLong } from "../domain/lateWork";
 import { checkLocation } from "../domain/locationCheck";
 import { findTimeProblem } from "../domain/phoneTime";
+import { otherStart } from "../domain/visitStart";
 import { HttpError } from "../errors";
 import { anonymousAnswers } from "../issues/disputeAnswers";
 import { checkPhoto } from "../issues/photo";
 import { raiseJobFlag } from "../issues/systemFlags";
 import { issueSummary } from "../issues/views";
+import { loadCalendar } from "./assignments";
 import { FINDING_NAMES } from "./verification";
 import type { ReinspectionForm, SitePhotoForm } from "./verificationForms";
 import { photoView, visitView } from "./verificationViews";
@@ -81,15 +84,21 @@ async function findOwn(
 // The longest wait comes first.
 export function reinspectionList(
   officer: User,
-  settings: ReinspectionSettings,
+  settings: ReinspectionSettings &
+    Pick<Config, "alerts" | "deadlines" | "priority">,
 ) {
   return withConnection(async (connection) => {
-    const own: OwnReinspection[] = [];
+    const calendar = await loadCalendar(connection, settings.deadlines);
+    const now = new Date();
+    const own: (OwnReinspection & { visits: DisputeVisit[] })[] = [];
     for (const dispute of await findOpenDisputes(connection)) {
       const reinspection = dispute.reinspections.find(isPending);
       const officers = await findReinspectors(connection, dispute, settings);
       if (reinspection && officers.includes(officer.id)) {
-        own.push({ dispute, reinspection });
+        const visits = (
+          await findDisputeVisits(connection, dispute.issueId)
+        ).filter(({ reinspectionId }) => reinspectionId === reinspection.id);
+        own.push({ dispute, reinspection, visits });
       }
     }
     const issues = await findIssuesByIds(
@@ -97,12 +106,25 @@ export function reinspectionList(
       own.map(({ dispute }) => dispute.issueId),
     );
     return own
-      .map(({ dispute, reinspection }) => ({
-        ...issueSummary(issues.get(dispute.issueId)!),
-        reinspectionId: reinspection.id,
-        reason: reinspection.reason,
-        waitingSince: reinspection.askedAt,
-      }))
+      .map(({ dispute, reinspection, visits }) => {
+        const issue = issues.get(dispute.issueId)!;
+        return {
+          ...issueSummary(issue),
+          priority: issue.priority!,
+          priorityName: settings.priority.names[issue.priority!],
+          reinspectionId: reinspection.id,
+          reason: reinspection.reason,
+          waitingSince: reinspection.askedAt,
+          isWaitingLong: isWaitTooLong(
+            reinspection.askedAt,
+            now,
+            settings.alerts.reinspectionLimitDays,
+            calendar,
+          ),
+          hasOwnVisit: visits.some(({ officerId }) => officerId === officer.id),
+          otherStartedAt: otherStart(visits, officer.id, now),
+        };
+      })
       .sort((a, b) => a.waitingSince.getTime() - b.waitingSince.getTime());
   });
 }
