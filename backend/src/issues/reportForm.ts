@@ -96,4 +96,10 @@ export const reportForm = z
   })
   .refine(hasWholeLocation, WHOLE_LOCATION);
 
+// A new photo for a report that was sent before.
+export const newPhotoForm = z
+  .strictObject({ captured_at: optional(time), ...phoneFields })
+  .refine(hasWholeLocation, WHOLE_LOCATION);
+
+export type NewPhotoForm = z.infer<typeof newPhotoForm>;
 export type ReportForm = z.infer<typeof reportForm>;

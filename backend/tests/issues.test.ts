@@ -164,6 +164,8 @@ describe("POST /issues", () => {
       thumbnailUrl: `/issues/${issue.id}/thumbnail`,
       createdAt: expect.any(String),
       lastUpdateAt: issue.timeline[0].changedAt,
+      isPhotoBeingChecked: true,
+      photoDoubt: null,
       timeline: [
         { status: "REPORTED", reason: null, changedAt: expect.any(String) },
       ],
@@ -198,6 +200,7 @@ describe("POST /issues", () => {
       { JOB_TYPE: "PHOTO_HASH_CHECK", STATE: "QUEUED", ATTEMPTS: 0 },
       { JOB_TYPE: "AI_CHECK", STATE: "QUEUED", ATTEMPTS: 0 },
       { JOB_TYPE: "FIND_RELATED", STATE: "QUEUED", ATTEMPTS: 0 },
+      { JOB_TYPE: "COMPARE_TEXTS", STATE: "QUEUED", ATTEMPTS: 0 },
     ]);
     expect(await auditRows("ISSUE_REPORTED")).toEqual([
       {
@@ -361,7 +364,7 @@ describe("POST /issues", () => {
     expect(first.status).toBe(201);
     expect(second.status).toBe(200);
     expect(second.body).toEqual(first.body);
-    expect(await countRows()).toMatchObject({ ISSUES: 1, PHOTOS: 1, JOBS: 4 });
+    expect(await countRows()).toMatchObject({ ISSUES: 1, PHOTOS: 1, JOBS: 5 });
   });
 
   test("creates one issue when a request arrives twice at once", async () => {
@@ -372,7 +375,7 @@ describe("POST /issues", () => {
     expect(responses.map((response) => response.status).sort()).toEqual([
       200, 201,
     ]);
-    expect(await countRows()).toMatchObject({ ISSUES: 1, PHOTOS: 1, JOBS: 4 });
+    expect(await countRows()).toMatchObject({ ISSUES: 1, PHOTOS: 1, JOBS: 5 });
   });
 
   test("two citizens may use the same request id", async () => {

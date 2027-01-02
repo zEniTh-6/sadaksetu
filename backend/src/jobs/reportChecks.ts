@@ -10,7 +10,7 @@ import {
   type LocationCheckConfig,
 } from "../domain/locationCheck";
 import { raiseSystemFlag } from "../issues/systemFlags";
-import type { JobHandlers } from "./runJobs";
+import type { JobHandler, JobHandlers } from "./runJobs";
 
 interface NewFlag {
   type: SystemFlag;
@@ -29,11 +29,10 @@ export function reportChecks(config: LocationCheckConfig): JobHandlers {
       checkLocation(photo.selected, photo.device, photo.accuracyM, config),
     ),
     PHOTO_HASH_CHECK: photoJob(findReusedPhoto),
-    AI_CHECK: photoJob(waitForAiService),
   };
 }
 
-function photoJob(check: PhotoCheck): JobHandlers[keyof JobHandlers] {
+function photoJob(check: PhotoCheck): JobHandler {
   return async (connection, photoId) => {
     const photo = await findPhotoToCheck(connection, photoId);
     if (!photo) {
@@ -43,13 +42,10 @@ function photoJob(check: PhotoCheck): JobHandlers[keyof JobHandlers] {
     for (const flag of await check(photo, connection)) {
       const { type, reason, relatedIssueId } = flag;
       if (
-        await raiseSystemFlag(
-          connection,
-          photo.issueId,
-          type,
-          reason,
+        await raiseSystemFlag(connection, photo.issueId, type, reason, {
           relatedIssueId,
-        )
+          photoId,
+        })
       ) {
         raised.push(type);
       }
@@ -71,11 +67,3 @@ const findReusedPhoto: PhotoCheck = async (photo, connection) => {
     },
   ];
 };
-
-// There is no AI service yet. The flag shows that nobody has checked the photo.
-const waitForAiService: PhotoCheck = async () => [
-  {
-    type: "VALIDATION_PENDING",
-    reason: "The photo has not been checked yet",
-  },
-];

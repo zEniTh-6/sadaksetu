@@ -11,6 +11,7 @@ import {
 import { findOpenRepairMismatch } from "../db/issueFlags";
 import { findEvidencePhotos, insertPhoto } from "../db/issuePhotos";
 import { lockIssue, type Issue } from "../db/issues";
+import { insertJob } from "../db/jobs";
 import { insertNotification } from "../db/notifications";
 import { withTransaction } from "../db/pool";
 import {
@@ -29,7 +30,10 @@ import { checkPhoto } from "../issues/photo";
 import { raiseJobFlag } from "../issues/systemFlags";
 import type { FindingForm, SitePhotoForm } from "./verificationForms";
 
-type VerificationSettings = Pick<Config, "verification" | "locationCheck">;
+type VerificationSettings = Pick<
+  Config,
+  "verification" | "locationCheck" | "reports"
+>;
 
 export const FINDING_NAMES: Record<Finding, string> = {
   REPAIRED: "Repaired",
@@ -296,6 +300,15 @@ export async function saveFinding(
     });
     if (form.finding === "NOT_REPAIRED") {
       await raiseMismatch(connection, repair, visitId);
+    }
+    if (form.finding === "REPAIRED") {
+      const photos = await findEvidencePhotos(connection, issue.id);
+      for (const { id, inspectionId } of photos) {
+        if (inspectionId === visitId) {
+          const { aiJobAttempts } = settings.reports;
+          await insertJob(connection, "DAMAGE_CHECK", id, aiJobAttempts);
+        }
+      }
     }
     await notifyAdmins(connection, issue.id, form.finding);
     return issue.id;

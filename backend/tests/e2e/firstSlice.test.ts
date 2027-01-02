@@ -105,8 +105,9 @@ test("a report goes from the citizen to the officer and back", async () => {
   expect(
     await query("SELECT job_type, state FROM jobs ORDER BY job_type"),
   ).toEqual([
-    { JOB_TYPE: "AI_CHECK", STATE: "DONE" },
-    // Nothing handles this job type yet.
+    // The AI service has a loop of its own.
+    { JOB_TYPE: "AI_CHECK", STATE: "QUEUED" },
+    { JOB_TYPE: "COMPARE_TEXTS", STATE: "QUEUED" },
     { JOB_TYPE: "FIND_RELATED", STATE: "QUEUED" },
     { JOB_TYPE: "LOCATION_CHECK", STATE: "DONE" },
     { JOB_TYPE: "PHOTO_HASH_CHECK", STATE: "DONE" },

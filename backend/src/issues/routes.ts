@@ -19,7 +19,8 @@ import { idField, parseInput } from "../validation";
 import { feedbackRoutes } from "./feedbackRoutes";
 import { findActiveIssuesNear } from "./nearby";
 import { uploadPhoto } from "./photo";
-import { nearbyQuery, reportForm } from "./reportForm";
+import { keepPhoto, photoCheckView, replacePhoto } from "./photoDoubt";
+import { nearbyQuery, newPhotoForm, reportForm } from "./reportForm";
 import { sendImage } from "./sendImage";
 import { submitReport } from "./reports";
 import { nearbyView, ownReportView, reporterView, staffView } from "./views";
@@ -41,9 +42,16 @@ export function issueRoutes(config: {
   );
   router.get("/nearby", citizenOnly, listNearby(config.reports));
   router.get("/mine", citizenOnly, listMine);
-  router.get("/:id", citizenOrStaff, getIssue);
+  router.get("/:id", citizenOrStaff, getIssue(config.reports));
   router.get("/:id/photo", citizenOrStaff, getPhoto);
   router.get("/:id/thumbnail", citizenOrStaff, getThumbnail);
+  router.post(
+    "/:id/photo",
+    citizenOnly,
+    uploadPhoto(config.reports.maxPhotoBytes),
+    sendNewPhoto(config.reports),
+  );
+  router.post("/:id/keep-photo", citizenOnly, sendKeepPhoto);
   router.post("/:id/support", citizenOnly, supportIssue);
   router.use("/:id/feedback", feedbackRoutes(config.reports));
   return router;
@@ -61,8 +69,38 @@ function createReport(config: ReportConfig): RequestHandler {
       receivedAt,
       config,
     );
-    const issue = await reporterView(await findExistingIssue(issueId));
-    res.status(isNew ? 201 : 200).json({ issue });
+    res.status(isNew ? 201 : 200).json({ issue: await loadReport(issueId) });
+  };
+}
+
+function sendNewPhoto(config: ReportConfig): RequestHandler {
+  return async (req, res) => {
+    const receivedAt = new Date();
+    const id = parseInput(idField, req.params.id);
+    const isNew = await replacePhoto(
+      currentUser(req),
+      id,
+      parseInput(newPhotoForm, req.body ?? {}),
+      req.file?.buffer,
+      receivedAt,
+      config,
+    );
+    res.status(isNew ? 201 : 200).json({ issue: await loadReport(id) });
+  };
+}
+
+const sendKeepPhoto: RequestHandler = async (req, res) => {
+  const id = parseInput(idField, req.params.id);
+  await keepPhoto(currentUser(req), id);
+  res.json({ issue: await loadReport(id) });
+};
+
+// Only the reporter reads about the check of the photo.
+async function loadReport(issueId: number) {
+  const issue = await findExistingIssue(issueId);
+  return {
+    ...(await reporterView(issue)),
+    ...(await photoCheckView(issue)),
   };
 }
 
@@ -94,13 +132,17 @@ const listMine: RequestHandler = async (req, res) => {
   res.json({ issues: issues.map(ownReportView) });
 };
 
-const getIssue: RequestHandler = async (req, res) => {
-  const user = currentUser(req);
-  const issue = await findReadableIssue(req.params.id, user);
-  res.json({
-    issue: await (isStaff(user) ? staffView(issue, user) : reporterView(issue)),
-  });
-};
+function getIssue({ recurrence }: ReportConfig): RequestHandler {
+  return async (req, res) => {
+    const user = currentUser(req);
+    const issue = await findReadableIssue(req.params.id, user);
+    res.json({
+      issue: await (isStaff(user)
+        ? staffView(issue, user, recurrence)
+        : loadReport(issue.id)),
+    });
+  };
+}
 
 const getPhoto: RequestHandler = async (req, res) => {
   const issue = await findReadableIssue(req.params.id, currentUser(req));

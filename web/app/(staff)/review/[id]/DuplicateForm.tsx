@@ -33,14 +33,16 @@ export function DuplicateForm({ issue, ...rest }: FormProps<ReviewIssue>) {
         <>
           <OptionList
             label={duplicate.choose}
-            options={issue.possibleDuplicates.map((other) => ({
-              id: other.id,
-              content: (
-                <DuplicateSummary issue={other}>
-                  <p>{other.reference}</p>
-                </DuplicateSummary>
-              ),
-            }))}
+            options={[...issue.possibleDuplicates, ...issue.otherNearby].map(
+              (other) => ({
+                id: other.id,
+                content: (
+                  <DuplicateSummary issue={other}>
+                    <p>{other.reference}</p>
+                  </DuplicateSummary>
+                ),
+              }),
+            )}
             selected={mainIssueId}
             onSelect={setMainIssueId}
             error={

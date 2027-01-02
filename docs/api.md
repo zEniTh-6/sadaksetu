@@ -141,6 +141,8 @@ Returns 201 with `issue`, or 200 with the issue saved earlier if this citizen al
   "longitude": 74.5815,
   "supportCount": 0,
   "closure": null,
+  "isPhotoBeingChecked": true,
+  "photoDoubt": null,
   "photoUrl": "/issues/1/photo",
   "thumbnailUrl": "/issues/1/thumbnail",
   "createdAt": "2027-01-04T04:45:10.000Z",
@@ -159,6 +161,8 @@ Returns 201 with `issue`, or 200 with the issue saved earlier if this citizen al
 
 For a rejected issue or a duplicate, `closure` holds `type` (`REJECTED` or `DUPLICATE`), `reason` and `closedAt`, and `status` stays as it was.
 
+`isPhotoBeingChecked` is `true` until the AI check of the photo has ended or failed for good. `photoDoubt` is there if the photo may not show a road: `reason` (`PERSON`, `SCREEN`, `INDOOR`, `DOCUMENT` or `OBJECT`) and `isConfirmed`. It is `null` again once an Officer has reviewed the report.
+
 Refused with 400 for invalid fields, a photo that is damaged or not a JPEG or PNG, or a place outside the city. 413 means that the photo is too large and 429 that the citizen has sent too many reports in the last hour.
 
 ### GET /issues/nearby?lat=&lng=
@@ -171,7 +175,21 @@ Citizen only. Returns `issues`, newest first, without `timeline`. `isBeingChecke
 
 ### GET /issues/:id
 
-The reporter, an Officer or an Admin. Returns `issue`. Officers and Admins also get `reporter`, `photo` (times and phone location) and the open `flags`. A flag has `id`, `type`, `reason`, `raisedAt`, `confirmation` and `relatedIssueId`, which is the issue with the same photo for `PHOTO_REUSED`.
+The reporter, an Officer or an Admin. Returns `issue`. Officers and Admins also get `reporter`, `photo` (times and phone location) and the open `flags`. A flag has `id`, `type`, `reason`, `raisedAt`, `confirmation` and `relatedIssueId`, which is the issue with the same photo for `PHOTO_REUSED` and the repaired issue for `RECURRING`. Only staff get these:
+
+| Field           | Meaning                                                                                                                                                                                                                                                          |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `aiCheck`       | `state` is `PENDING`, `FAILED` or `DONE`. `DONE` has `verdict`, `reason`, `confidence`, `model` (`name`, `version`), `checkedAt`, `confirmedAt` ("Submit anyway") and `risk` (`risk`, `level`, `count`, `size`, `confidence`), which is `null` without a pothole |
+| `earlierPhotos` | Photos that the citizen replaced, each with `id`, `photoUrl` and the times                                                                                                                                                                                       |
+| `recurrence`    | For an open `RECURRING` flag: `issueId`, `reference`, `resolvedAt`, `contractor`, `distanceM`, `radiusM` and `repairCount`, the approved repairs within `radiusM`, which may be of different potholes                                                            |
+
+### POST /issues/:id/photo
+
+The reporter only, while the issue is REPORTED and `photoDoubt` is not `null`. Replaces the photo of the report. Form: `photo`, `client_request_id`, and optionally `captured_at`, `device_time`, `device_lat`, `device_lng` and `device_accuracy_m`, as for a report. Returns `issue` with 201, or 200 if this `client_request_id` was used for it before. Returns 409 if the photo cannot be replaced any more, and 429 as for a report.
+
+### POST /issues/:id/keep-photo
+
+The reporter only, under the same conditions. No body. Records that the report is meant as it is ("Submit anyway"). Returns `issue`.
 
 ### GET /issues/:id/photo
 
@@ -263,13 +281,14 @@ Returns `issues`: REPORTED issues that are not closed, oldest first, paginated. 
 
 The same as `GET /issues/:id` for staff, plus:
 
-| Field                                                   | Meaning                                                                     |
-| ------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `deviceDistanceM`                                       | From the chosen place to the phone, or `null` if the phone sent no location |
-| `possibleDuplicates`                                    | Other active issues within 50 m, closest first, with `distanceM`            |
-| `duplicateOf`, `duplicates`                             | The id of the main issue, and the ids of the reports linked to this one     |
-| `infoRequests`                                          | Questions to the citizen, each with `question`, `answer` and times          |
-| `distinctSupporters`, `firstSupportAt`, `lastSupportAt` | As in the queue                                                             |
+| Field                                                   | Meaning                                                                                                                                                                                                                        |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `deviceDistanceM`                                       | From the chosen place to the phone, or `null` if the phone sent no location                                                                                                                                                    |
+| `possibleDuplicates`                                    | Suggested duplicates among the active issues within 50 m, the most similar first. Each has `distanceM`, `textSimilarity` (0 to 1, or `null` if not compared), `photoDifference` (0 to 64 bits, or `null`) and `isPhotoSimilar` |
+| `otherNearby`                                           | The other active issues within 50 m, closest first, with the same fields                                                                                                                                                       |
+| `duplicateOf`, `duplicates`                             | The id of the main issue, and the ids of the reports linked to this one                                                                                                                                                        |
+| `infoRequests`                                          | Questions to the citizen, each with `question`, `answer` and times                                                                                                                                                             |
+| `distinctSupporters`, `firstSupportAt`, `lastSupportAt` | As in the queue                                                                                                                                                                                                                |
 
 `photo.id` and `photo.isPublic` say whether the photo is marked as safe to publish. The phone location and its accuracy are in `photo`. `photo.accuracyM` belongs next to `deviceDistanceM`: 80 m apart means little if the accuracy is 100 m.
 
@@ -293,7 +312,7 @@ Body: `message` and `clientRequestId` (UUID). Sends a question to the reporter a
 
 ### POST /officer/issues/:id/flags/:flagId/clear
 
-Body: `reason`. Closes the flag. Returns 404 if it is not open, and 403 for `ESCALATED`, `DISPUTED` and `REPAIR_MISMATCH`. The last one closes when an Admin decides about the repair.
+Body: `reason`. Closes the flag. Returns 404 if it is not open, and 403 for `ESCALATED`, `DISPUTED`, `REPAIR_MISMATCH` and `DAMAGE_VISIBLE`. The last two close when an Admin decides about the repair.
 
 ### POST /officer/issues/:id/flags/:flagId/confirm
 
@@ -308,7 +327,7 @@ Returns `issues`: ACKNOWLEDGED issues that are not closed, those without a prior
 | `priority`          | `HIGH`, `NORMAL` or `LOW`                                   |
 | `score`             | The sum of the points of all factors                        |
 | `factors`           | Each with `type`, `value`, `points` and `maxPoints`         |
-| `isWithoutAiRisk`   | There is no AI result, so that factor has 0 points          |
+| `isWithoutAiRisk`   | There is no AI risk, so that factor has 0 points            |
 | `isRaisedToMinimum` | The points gave less than the minimum near sensitive places |
 | `usesPlaceholder`   | The sensitive place is made up                              |
 

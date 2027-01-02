@@ -184,6 +184,9 @@ export function describe(
       links: [{ label: inbox.openStaff, href: "/staff" }],
     };
   }
+  if (eventType === "AI_UNAVAILABLE") {
+    return { icon: "error", title: inbox.aiUnavailable, links: [] };
+  }
   const event = EVENTS[eventType];
   if (!event || !issue || issueId === null) {
     return { icon: "notifications", title: inbox.other, links: [] };

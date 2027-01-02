@@ -10,7 +10,7 @@ SadakSetu is a pothole reporting and repair platform for Sangli-Miraj-Kupwad Cit
 | Web dashboard (officer, admin) | Next.js, TypeScript |
 | Backend | Node.js 24 LTS, Express, TypeScript, REST + JSON |
 | Database | Oracle. Production is **Oracle 12c**. Development uses Oracle XE installed locally. |
-| AI | Separate Python service (OpenCV, YOLO). Only the backend calls it. |
+| AI | Separate Python service (FastAPI, ONNX Runtime, RF-DETR, OpenCV). Only the backend calls it. |
 | Maps | OpenStreetMap tiles + Leaflet (web), react-native-maps or a Leaflet WebView (mobile) |
 | Auth | JWT with role-based access |
 | Hosting | SMKC servers, Windows Server 2016 or newer |

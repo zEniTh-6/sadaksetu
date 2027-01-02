@@ -1,5 +1,5 @@
 import { ApiError } from "../src/api/client";
-import { sendReport } from "../src/api/issues";
+import { keepPhoto, sendNewPhoto, sendReport } from "../src/api/issues";
 import {
   isReady,
   phoneLocationText,
@@ -8,6 +8,7 @@ import {
   type ReadyReport,
 } from "../src/report/draft";
 import { sizeToFit } from "../src/report/preparePhoto";
+import { photoDoubtText } from "../src/report/photoDoubtText";
 import { explainReportError } from "../src/report/problems";
 
 const pin = { latitude: 16.8524, longitude: 74.5815 };
@@ -51,6 +52,50 @@ describe("sending a report", () => {
 
     expect(sentForm(0).get("client_request_id")).toBe(report.clientRequestId);
     expect(sentForm(1).get("client_request_id")).toBe(report.clientRequestId);
+  });
+
+  test("a new photo goes to the same report, also when it is tried again", async () => {
+    fetchMock
+      .mockRejectedValueOnce(new TypeError("Network request failed"))
+      .mockResolvedValueOnce({ ok: true, status: 201, json: async () => ({}) });
+    const evidence = {
+      clientRequestId: report.clientRequestId,
+      photos: [report.photo],
+      note: "",
+      phoneLocation: found,
+    };
+
+    await expect(sendNewPhoto("12", evidence)).rejects.toMatchObject({
+      status: 0,
+    });
+    await sendNewPhoto("12", evidence);
+
+    expect(fetchMock.mock.calls[1][0]).toMatch(/\/issues\/12\/photo$/);
+    const fields = [0, 1].map((call) => Object.fromEntries(sentForm(call)));
+    expect(fields[1]).toMatchObject({
+      client_request_id: report.clientRequestId,
+      captured_at: report.photo.capturedAt,
+      device_lat: "16.8525",
+    });
+    expect(fields[0].client_request_id).toBe(fields[1].client_request_id);
+    expect(fields[1]).not.toHaveProperty("note");
+  });
+
+  test("Submit anyway only confirms the report", async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({}),
+    });
+
+    await keepPhoto(12);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, { method }] = fetchMock.mock.calls[0];
+    expect([method, url]).toEqual([
+      "POST",
+      expect.stringMatching(/\/issues\/12\/keep-photo$/),
+    ]);
   });
 
   test("sends the pin, the phone location and the times", async () => {
@@ -153,4 +198,13 @@ test("makes only large photos smaller, along the longest side", () => {
   expect(sizeToFit(4000, 3000)).toEqual({ width: 1600 });
   expect(sizeToFit(3000, 4000)).toEqual({ height: 1600 });
   expect(sizeToFit(1600, 1200)).toBeUndefined();
+});
+
+test("the question about a photo says why, and that the report is saved", () => {
+  const { message } = photoDoubtText({ reason: "PERSON", isConfirmed: false });
+  expect(message).toMatch(/looks like a person\. It can be wrong/);
+  expect(message).toMatch(/Your report is saved/);
+  expect(photoDoubtText({ reason: "INDOOR", isConfirmed: true })).toEqual(
+    expect.objectContaining({ title: "You confirmed this photo" }),
+  );
 });

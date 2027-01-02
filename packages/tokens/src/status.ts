@@ -97,7 +97,8 @@ export type FlagType =
   | "VALIDATION_PENDING"
   | "OUTSIDE_BOUNDARY"
   | "MISSED_PROGRESS"
-  | "REPAIR_MISMATCH";
+  | "REPAIR_MISMATCH"
+  | "DAMAGE_VISIBLE";
 
 export type FlagTone = "attention" | "waiting";
 
@@ -134,4 +135,5 @@ export const flags: Record<FlagType, { label: string; tone: FlagTone }> = {
   OUTSIDE_BOUNDARY: { label: "Outside city", tone: "attention" },
   MISSED_PROGRESS: { label: "Daily photo missed", tone: "attention" },
   REPAIR_MISMATCH: { label: "Repair not found", tone: "attention" },
+  DAMAGE_VISIBLE: { label: "Damage may be visible", tone: "attention" },
 };

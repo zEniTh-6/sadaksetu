@@ -68,8 +68,14 @@ function report(changes: Partial<ReviewIssue> = {}): ReviewIssue {
         reference: "SMKC-000009",
         description: "Same hole",
         distanceM: 12,
+        textSimilarity: 0.82,
+        isPhotoSimilar: true,
       },
     ],
+    otherNearby: [],
+    aiCheck: { state: "PENDING" },
+    earlierPhotos: [],
+    recurrence: null,
     ...changes,
   };
 }
@@ -106,10 +112,100 @@ test("shows the evidence, flags with reasons and possible duplicates", async () 
   expect(screen.getByText("Why LOCATION_MISMATCH")).toBeInTheDocument();
   expect(screen.getByText(/"accuracyM":10.*"distanceM":801/)).toBeVisible();
   expect(screen.getByText(/12 m away/)).toBeInTheDocument();
+  expect(
+    screen.getByText("Similar photo. Descriptions 82% similar"),
+  ).toBeVisible();
   expect(screen.getByRole("link", { name: "SMKC-000009" })).toHaveAttribute(
     "href",
     "/review/9",
   );
+});
+
+test("shows the AI result, the earlier photo and the earlier repair", async () => {
+  await open(
+    report({
+      aiCheck: {
+        state: "DONE",
+        reason: "POTHOLE",
+        confidence: 0.81,
+        model: { name: "a-model", version: "1.2" },
+        confirmedAt: null,
+        risk: { level: "HIGH", count: 2, size: 0.12, confidence: 0.81 },
+      },
+      earlierPhotos: [
+        {
+          id: 3,
+          photoUrl: "/officer/issues/1/photos/3",
+          receivedAt: summary.createdAt,
+        },
+      ],
+      recurrence: {
+        issueId: 4,
+        reference: "SMKC-000004",
+        resolvedAt: summary.createdAt,
+        contractor: "Krishna Roadworks",
+        distanceM: 18,
+        repairCount: 2,
+        radiusM: 60,
+      },
+    }),
+  );
+
+  expect(screen.getByText("A pothole was found")).toBeVisible();
+  expect(
+    screen.getByText(
+      "2 potholes, the largest covers 12% of the photo, 81% sure",
+    ),
+  ).toBeVisible();
+  expect(screen.getByText("a-model 1.2, confidence 81%")).toBeVisible();
+  expect(api.getPhoto).toHaveBeenCalledWith("/officer/issues/1/photos/3");
+  expect(screen.getByText("Krishna Roadworks")).toBeVisible();
+  expect(screen.getByText("Approved repairs within 60 m")).toBeVisible();
+  expect(screen.getByText("They may be different potholes.")).toBeVisible();
+});
+
+test.each([
+  ["PENDING", "The photo has not been checked yet."],
+  ["FAILED", "AI check failed"],
+] as const)("a %s check says so", async (state, text) => {
+  await open(report({ aiCheck: { state } }));
+  expect(screen.getByText(text)).toBeVisible();
+  expect(button("Accept")).toBeEnabled();
+});
+
+test("says that the citizen confirmed a doubted photo", async () => {
+  await open(
+    report({
+      aiCheck: {
+        state: "DONE",
+        reason: "PERSON",
+        confidence: 0.99,
+        model: { name: "a-model", version: "1.2" },
+        confirmedAt: summary.createdAt,
+        risk: null,
+      },
+    }),
+  );
+  expect(screen.getByText("Looks like a person, not a road")).toBeVisible();
+  expect(screen.getByText("The citizen confirmed this report")).toBeVisible();
+});
+
+test("a report that was not suggested can still be linked", async () => {
+  const [near] = report().possibleDuplicates;
+  const user = await open(
+    report({
+      possibleDuplicates: [],
+      otherNearby: [{ ...near, textSimilarity: 0.3, isPhotoSimilar: false }],
+    }),
+  );
+  expect(
+    screen.getByText("No nearby report looks like this one."),
+  ).toBeVisible();
+  expect(screen.getByText("Descriptions 30% similar")).toBeVisible();
+
+  await user.click(button("Link as duplicate"));
+
+  expect(inDialog().getByText("SMKC-000009")).toBeVisible();
 });
 
 test("a double click accepts only once", async () => {
@@ -244,12 +340,15 @@ test("clears and confirms flags with a reason", async () => {
   ]);
 });
 
-test("leaves flags for the Admin alone", async () => {
-  await open(report({ flags: [flag(7, "ESCALATED")] }));
+test.each(["ESCALATED", "DAMAGE_VISIBLE"] as const)(
+  "leaves the flag %s for the Admin",
+  async (type) => {
+    await open(report({ flags: [flag(7, type)] }));
 
-  expect(screen.getByText(/Only an Admin decides/)).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: /flag/ })).toBeNull();
-});
+    expect(screen.getByText(/Only an Admin decides/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /flag/ })).toBeNull();
+  },
+);
 
 test("offers to load the report again after a conflict", async () => {
   const user = await open();

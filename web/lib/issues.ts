@@ -34,9 +34,42 @@ export interface QueueIssue extends IssueSummary, Support {
   flags: Flag[];
 }
 
-export interface PossibleDuplicate extends IssueSummary {
+export interface NearbyReport extends IssueSummary {
   distanceM: number;
+  // Null if the descriptions were not compared.
+  textSimilarity: number | null;
+  isPhotoSimilar: boolean;
 }
+
+export interface Recurrence {
+  issueId: number;
+  reference: string;
+  resolvedAt: string;
+  contractor: string;
+  distanceM: number;
+  // All approved repairs within the radius, also of other potholes.
+  repairCount: number;
+  radiusM: number;
+}
+
+export interface AiRisk {
+  level: keyof typeof messages.photoCheck.levels;
+  count: number;
+  size: number;
+  confidence: number;
+}
+
+export type AiCheck =
+  | { state: "PENDING" | "FAILED" }
+  | {
+      state: "DONE";
+      reason: keyof typeof messages.photoCheck.reasons;
+      confidence: number;
+      model: { name: string; version: string };
+      // When the citizen chose "Submit anyway".
+      confirmedAt: string | null;
+      risk: AiRisk | null;
+    };
 
 export interface ReviewIssue extends QueueIssue {
   timeline: { status: IssueStatus; reason: string | null; changedAt: string }[];
@@ -60,7 +93,12 @@ export interface ReviewIssue extends QueueIssue {
     answer: string | null;
     createdAt: string;
   }[];
-  possibleDuplicates: PossibleDuplicate[];
+  aiCheck: AiCheck;
+  // Photos that the citizen has replaced with a new one.
+  earlierPhotos: { id: number; photoUrl: string; receivedAt: string }[];
+  recurrence: Recurrence | null;
+  possibleDuplicates: NearbyReport[];
+  otherNearby: NearbyReport[];
 }
 
 export interface Queue {

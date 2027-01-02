@@ -3,6 +3,7 @@ import { queryOn } from "./pool";
 
 type EntityType =
   | "ISSUE"
+  | "REPORT_PHOTO"
   | "INFO_REQUEST"
   | "PROGRESS_UPDATE"
   | "REPAIR_SUBMISSION"

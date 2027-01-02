@@ -43,6 +43,13 @@ export function testConfig(env: NodeJS.ProcessEnv): Config {
     MAX_PHOTO_MB: "1",
     REPORTS_PER_HOUR: "5",
     DUPLICATE_RADIUS_M: "50",
+    DUPLICATE_TEXT_FROM: "0.6",
+    DUPLICATE_PHOTO_BITS: "10",
+    DUPLICATE_MIN_TEXT: "15",
+    RECURRENCE_RADIUS_M: "50",
+    RECURRENCE_WINDOW_DAYS: "90",
+    AI_URL: "",
+    AI_JOB_ATTEMPTS: "3",
     BOUNDARY_MARGIN_M: "500",
     JOB_MAX_ATTEMPTS: "3",
     LOCATION_MISMATCH_M: "100",
@@ -81,6 +88,8 @@ export async function deleteTestData(): Promise<void> {
     await connection.execute("DELETE FROM calendar_periods");
     await connection.execute("DELETE FROM priority_decisions");
     await connection.execute("DELETE FROM issue_links");
+    await connection.execute("DELETE FROM text_scores");
+    await connection.execute("DELETE FROM ai_results");
     await connection.execute("DELETE FROM info_requests");
     await connection.execute("DELETE FROM issue_supports");
     await connection.execute("DELETE FROM issue_status_history");

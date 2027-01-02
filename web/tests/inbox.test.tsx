@@ -354,3 +354,19 @@ test("tells an Admin that the password of another Admin was reset", async () => 
   await screen.findByText("The password of an Admin was reset");
   expect(links()).toEqual([["Staff accounts", "/staff"]]);
 });
+
+test("tells an Admin about an outage of the AI service", async () => {
+  role = "ADMIN";
+  list = [
+    notification({
+      eventType: "AI_UNAVAILABLE",
+      issueId: null,
+      issue: null,
+    }),
+  ];
+  open();
+  await screen.findByText(
+    "The AI checks of photos have failed. Check the AI service.",
+  );
+  expect(within(screen.getByRole("article")).queryByRole("link")).toBeNull();
+});

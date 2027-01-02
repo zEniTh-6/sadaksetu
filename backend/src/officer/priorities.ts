@@ -1,5 +1,6 @@
 import type { Connection } from "oracledb";
 import { findOpenAssignment } from "../db/assignments";
+import { findRisks } from "../db/aiResults";
 import { insertAuditEntry } from "../db/auditLog";
 import { findIssuesWithOpenFlag } from "../db/issueFlags";
 import { lockIssue, updatePriority, type Issue } from "../db/issues";
@@ -28,14 +29,14 @@ export async function findSuggestions(
     ids,
     config.newAccountDays,
   );
+  const risks = await findRisks(connection, ids);
   const recurring = await findIssuesWithOpenFlag(connection, ids, "RECURRING");
   return new Map(
     issues.map((issue) => [
       issue.id,
       suggestPriority(
         {
-          // There is no AI service yet.
-          aiRisk: null,
+          aiRisk: risks.get(issue.id) ?? null,
           support: support.get(issue.id)!,
           sensitivePlace: findSensitivePlace(issue, config.sensitiveRadiusM),
           isRecurring: recurring.has(issue.id),

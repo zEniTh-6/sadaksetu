@@ -220,31 +220,6 @@ describe("PHOTO_HASH_CHECK", () => {
   });
 });
 
-describe("AI_CHECK", () => {
-  const pending = () =>
-    query<{ CLEARED: number }>(
-      `SELECT CASE WHEN cleared_at IS NULL THEN 0 ELSE 1 END AS cleared
-       FROM issue_flags WHERE flag_type = 'VALIDATION_PENDING'`,
-    );
-
-  test("leaves the report marked as not checked yet", async () => {
-    await reportIssue(asha);
-
-    await runAll();
-
-    expect(await pending()).toEqual([{ CLEARED: 0 }]);
-  });
-
-  test("does not raise the flag again after an officer cleared it", async () => {
-    await reportIssue(asha);
-    await change("UPDATE issue_flags SET cleared_at = SYSTIMESTAMP");
-
-    await runAll();
-
-    expect(await pending()).toEqual([{ CLEARED: 1 }]);
-  });
-});
-
 describe("running jobs", () => {
   test("finishes the checks and leaves jobs without a handler", async () => {
     await reportIssue(asha);
@@ -255,8 +230,9 @@ describe("running jobs", () => {
     expect(states).toEqual([
       ["LOCATION_CHECK", "DONE"],
       ["PHOTO_HASH_CHECK", "DONE"],
-      ["AI_CHECK", "DONE"],
+      ["AI_CHECK", "QUEUED"],
       ["FIND_RELATED", "QUEUED"],
+      ["COMPARE_TEXTS", "QUEUED"],
     ]);
   });
 
@@ -266,7 +242,7 @@ describe("running jobs", () => {
     await runAll();
 
     const lines = log.mock.calls.map(([line]) => line as string);
-    expect(lines).toHaveLength(3);
+    expect(lines).toHaveLength(2);
     expect(lines[0]).toMatch(
       /^job \d+ LOCATION_CHECK, attempt 1 of 3: DONE, raised LOCATION_MISMATCH, SUSPICIOUS$/,
     );
@@ -320,7 +296,7 @@ describe("running jobs", () => {
     });
 
     const states = (await jobRows()).map((job) => job.STATE);
-    expect(states).toEqual(["QUEUED", "DONE", "DONE", "QUEUED"]);
+    expect(states).toEqual(["QUEUED", "DONE", "QUEUED", "QUEUED", "QUEUED"]);
   });
 
   test("waits longer after each failure, up to 6 hours", () => {

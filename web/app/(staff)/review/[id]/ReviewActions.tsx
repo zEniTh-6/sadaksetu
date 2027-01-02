@@ -33,6 +33,8 @@ export function ReviewActions({
   const isNew = !issue.closure && issue.status === "REPORTED";
   const canClose =
     !issue.closure && ["REPORTED", "ACKNOWLEDGED"].includes(issue.status);
+  const hasNearby =
+    issue.possibleDuplicates.length + issue.otherNearby.length > 0;
   const Form = open && FORMS[open];
 
   return (
@@ -79,7 +81,7 @@ export function ReviewActions({
               <Button
                 label={actions.duplicate}
                 kind="secondary"
-                disabled={busy || issue.possibleDuplicates.length === 0}
+                disabled={busy || !hasNearby}
                 onClick={() => setOpen("duplicate")}
               />
               <Button
@@ -91,8 +93,8 @@ export function ReviewActions({
             </>
           )}
         </div>
-        {canClose && issue.possibleDuplicates.length === 0 && (
-          <p className={styles.muted}>{report.noDuplicates}</p>
+        {canClose && !hasNearby && (
+          <p className={styles.muted}>{report.noneNearby}</p>
         )}
         {error && <ActionFailed error={error} onReload={onReload} />}
       </div>

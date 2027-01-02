@@ -12,7 +12,7 @@ import { findEscalations } from "../db/issueFlags";
 import { lockIssue } from "../db/issues";
 import {
   findLastNotification,
-  findLastReminder,
+  findLastNotificationOf,
   insertNotification,
   insertReminder,
   type LateCounts,
@@ -239,7 +239,7 @@ async function sendReminders(
     await lockUser(connection, userId);
     const isDue = isReminderDue(
       own.map(({ alertedAt }) => alertedAt),
-      await findLastReminder(connection, userId),
+      await findLastNotificationOf(connection, userId, "REMINDER"),
       now,
       settings.alerts.reminderRepeatDays,
       calendar,

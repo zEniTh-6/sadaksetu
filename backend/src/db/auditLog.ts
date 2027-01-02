@@ -56,6 +56,8 @@ export const AUDIT_ACTIONS = [
   "AUDIT_EXPORTED",
   "PHOTO_PUBLISHED",
   "PHOTO_UNPUBLISHED",
+  "PHOTO_KEPT",
+  "PHOTO_REPLACED",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
