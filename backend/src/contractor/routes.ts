@@ -17,6 +17,7 @@ import { HttpError } from "../errors";
 import { uploadPhoto, uploadPhotos } from "../issues/photo";
 import { sendImage } from "../issues/sendImage";
 import { loadCalendar } from "../officer/assignments";
+import { trackRecordView } from "../trackRecord/views";
 import { idField, parseInput } from "../validation";
 import { progressForm, startForm, submissionForm } from "./forms";
 import { addProgress, startWork, submitRepair } from "./jobs";
@@ -33,6 +34,7 @@ export function contractorRoutes(
     | "priority"
     | "locationCheck"
     | "contractor"
+    | "trackRecord"
   >,
 ): Router {
   const router = Router();
@@ -48,6 +50,13 @@ export function contractorRoutes(
         a.assignedAt.getTime() - b.assignedAt.getTime(),
     );
     res.json({ jobs, maxRepairPhotos: config.contractor.maxRepairPhotos });
+  });
+  // Only ever the own one, so there is no id to change.
+  router.get("/record", async (req, res) => {
+    const { contractorId } = currentUser(req);
+    res.json({
+      record: await trackRecordView(contractorId!, config, "CONTRACTOR"),
+    });
   });
   router.get("/jobs/:issueId", sendJob);
   router.get("/jobs/:issueId/photo", async (req, res) => {

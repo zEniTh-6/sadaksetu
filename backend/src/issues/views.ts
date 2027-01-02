@@ -4,6 +4,7 @@ import { findOpenFlags, type OpenFlag } from "../db/issueFlags";
 import { findReplacedPhotos, findReportPhotoDetails } from "../db/issuePhotos";
 import { findStatusChanges, type Issue } from "../db/issues";
 import { withConnection } from "../db/pool";
+import { findCause } from "../db/repairCauses";
 import { findUserById, type User } from "../db/users";
 import { boxAround, distanceM, type Location } from "../domain/geo";
 import { repairsBefore, type RecurrenceConfig } from "../domain/recurrence";
@@ -98,6 +99,9 @@ async function recurrenceView(
     distanceM: Math.round(earlier.distanceM),
     // Of any issue this close, so they can be different potholes.
     repairCount: repairs.length,
+    cause: await withConnection((connection) =>
+      findCause(connection, { issueId: issue.id }),
+    ),
     radiusM: config.radiusM,
   };
 }

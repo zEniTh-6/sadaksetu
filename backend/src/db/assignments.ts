@@ -227,6 +227,23 @@ export function findAllOpenAssignments(
   return findAssignments(connection, "a.ended_at IS NULL", {});
 }
 
+// Jobs that went to someone else since then. A job that ended because the report
+// was closed has an entry of its own in the audit log.
+export function findReassignedJobs(
+  connection: Connection,
+  since: Date,
+): Promise<Assignment[]> {
+  return findAssignments(
+    connection,
+    `a.ended_at >= :since AND a.completed_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM audit_log l
+                       WHERE l.issue_id = a.issue_id
+                         AND l.action = 'JOB_CANCELLED'
+                         AND l.entity_id = a.id)`,
+    { since: timeBind(since) },
+  );
+}
+
 // Jobs that a contractor had started and still had at this time.
 export function findStartedJobsAt(
   connection: Connection,

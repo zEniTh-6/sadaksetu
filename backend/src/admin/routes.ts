@@ -9,13 +9,19 @@ import { escalationRoutes } from "./escalations";
 import { overviewRoutes } from "./overview";
 import { rejectionRoutes } from "./rejections";
 import { repairRoutes, type RepairSettings } from "./repairRoutes";
+import { causeRoutes, getTrackRecord } from "../trackRecord/routes";
 import { staffRoutes } from "./staff";
 
 export function adminRoutes(
   config: RepairSettings &
     Pick<
       Config,
-      "auth" | "priority" | "locationCheck" | "supervision" | "reports"
+      | "auth"
+      | "priority"
+      | "locationCheck"
+      | "supervision"
+      | "reports"
+      | "trackRecord"
     >,
 ): Router {
   const router = Router();
@@ -27,6 +33,8 @@ export function adminRoutes(
   router.use("/disputes", disputeRoutes(config));
   router.use("/escalations", escalationRoutes(config));
   router.use("/audit-log", auditLogRoutes());
+  router.get("/contractors/:id/record", getTrackRecord(config));
+  router.use("/causes", causeRoutes());
   router.use("/contractors", contractorRoutes());
   router.use("/calendar", calendarRoutes());
   return router;

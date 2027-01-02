@@ -25,6 +25,7 @@ The first slice works from end to end: a citizen reports a pothole in the mobile
 - The work of the contractor: starting a job, daily progress photos, submitting a repair, and the evening check for missing photos.
 - Checking a repair: the visit of an Officer, and the decision of an Admin.
 - Feedback after the repair, disputes and reopening, see [Feedback and disputes](#feedback-and-disputes).
+- The track record of contractors, see [Track record of a contractor](#track-record-of-a-contractor).
 - Deadline alerts, reminders and the notification lists in both apps, see [Late work](#late-work).
 - Admins manage contractors and the working calendar through the API only. Prompt 16 must add web pages for both, including a calendar page.
 - In the mobile app, the citizen's screens for sign-in, Home, the map, reporting and My reports, the contractor's screens for jobs, progress photos and repair photos, and the Officer's list of visits and visit screen, and an inbox for all three. Admins see a placeholder.
@@ -228,6 +229,18 @@ added_details
   decided_by         NUMBER(12) null -> users
   decided_at         TSTZ null
   index added_details_issue_ix (issue_id)
+
+repair_causes
+  id                 NUMBER(12) identity
+  issue_id           NUMBER(12) null -> issues, the new report
+  dispute_id         NUMBER(12) null -> disputes, after which the issue was reopened
+  cause              VARCHAR2(20) : POOR_REPAIR, UTILITY_WORK, DRAINAGE, HEAVY_TRAFFIC, DIFFERENT_POTHOLE, NOT_KNOWN
+  reason             VARCHAR2(1000 CHAR)
+  recorded_by        NUMBER(12) -> users
+  recorded_at        TSTZ
+  unique (issue_id)
+  unique (dispute_id)
+  check (exactly one of issue_id and dispute_id is filled in)
 
 site_checks
   issue_id           NUMBER(12) -> issues
@@ -547,6 +560,7 @@ A wrong role gets 403. A record the user may not see gets 404, so that ids revea
 | `POST /issues/:id/withdraw`                                                                                      | yes   | yes |     |     |       | Own REPORTED issue, no other report linked to it                                                                             |
 | `POST /issues/:id/details`                                                                                       | yes   | yes |     |     |       | Own report: a question that is open, or a rejection. Once each.                                                              |
 | `POST /officer/issues/:id/site-check`                                                                            | yes   |     |     | yes |       | REPORTED, no open check                                                                                                      |
+| `POST /officer/issues/:id/recurrence-cause`                                                                      | yes   |     |     | yes |       | Open RECURRING flag, no cause yet                                                                                            |
 | `GET /officer/site-checks`, `/:id`, `POST .../photos`, `/finding`                                                | yes   |     |     | yes |       | Any Officer, while the check is open                                                                                         |
 | `GET /admin/rejections`, `/:issueId`, `POST .../undo`, `/keep`                                                   | yes   |     |     |     | yes   | Rejected reports with new details                                                                                            |
 | `GET /issues/around`                                                                                             | yes   | yes |     |     |       | Open issues within 2 km for the phone to keep                                                                                |
@@ -571,6 +585,9 @@ A wrong role gets 403. A record the user may not see gets 404, so that ids revea
 | `POST /officer/issues/:id/assign`, `/reassign`                                                                   | yes   |     |     | yes |       |                                                                                                                              |
 | `POST /officer/issues/:id/deadline`, `/deadline/pause`, `/deadline/resume`                                       | yes   |     |     | yes |       | Open assignment                                                                                                              |
 | `GET /contractor/jobs`, `/:issueId`                                                                              | yes   |     | yes |     |       | Own open jobs, without citizen identity, flags or anything from an earlier contractor                                        |
+| `GET /contractor/record`                                                                                         | yes   |     | yes |     |       | Own track record                                                                                                             |
+| `GET /officer/contractors/:id/record`, `GET /admin/contractors/:id/record`                                       | yes   |     |     | yes | yes   | Track record, each role on its own path                                                                                      |
+| `POST /admin/causes/recurrence/:issueId`, `/dispute/:disputeId`                                                  | yes   |     |     |     | yes   | Adds or corrects a cause                                                                                                     |
 | `GET /contractor/jobs/:issueId/photo`, `/photos/:photoId`, `/thumbnail`                                          | yes   |     | yes |     |       | The report photo, and the photos of the own job                                                                              |
 | `POST /contractor/jobs/:issueId/start`                                                                           | yes   |     | yes |     |       | Own open job. Repeating it changes nothing.                                                                                  |
 | `POST /contractor/jobs/:issueId/progress`                                                                        | yes   |     | yes |     |       | Own started job, no submission waiting                                                                                       |
@@ -981,6 +998,27 @@ A decision names the latest answer and finding that the page showed. If there is
 
 **Before and after photos.** The reporter sees their own report photo. All others see only photos that are marked as safe to publish, and "Photo not available" for the rest.
 
+### Track record of a contractor
+
+An Officer who chooses a contractor sees figures about each one. They are for information only: the contractors stay in the order of their names, and nobody is scored, ranked or blocked. Officers and Admins see every record, and a contractor sees only the own one.
+
+| Figure            | Counted                                                                                                              |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------- |
+| On time           | Approved jobs that were finished by the deadline, without the pauses, and how many of them had an extension          |
+| Jobs sent back    | Approved jobs with a rejected repair. Jobs, not attempts, with "not repaired" and "partly repaired" shown separately |
+| Repairs that held | Repairs that did not come back, out of these and those that came back because of poor repair                         |
+| Disputes upheld   | Reopened repairs with the cause "poor repair"                                                                        |
+| Open jobs         | Now, and how many are overdue                                                                                        |
+| Taken away late   | Jobs given to someone else after the deadline had passed while the clock was running                                 |
+
+- Approved repairs count for `TRACK_RECORD_MONTHS` after the approval, and jobs that were taken away for the same time after that day. Jobs that ended because the report was closed do not count.
+- With fewer than `TRACK_RECORD_MIN_CASES` cases a figure says "Not enough data".
+- A repair is judged when it is older than `RECURRENCE_WINDOW_DAYS`. Before that it is "too early to say", also if it came back already.
+- A repair comes back through a new report with `RECURRING`, or through a dispute after which the issue was reopened. Without a cause, or with "not known", it is shown separately and counts neither way. Utility work, drainage and heavy traffic do not count against the contractor. "A different pothole" means that the repair did not come back.
+- A new report counts only while it is accepted, for the last approved repair before it. If an Officer clears the flag without a cause, it was no recurrence. A recorded cause stays when the flag is cleared.
+- The Officer who reviews the new report records the cause once. An Admin records the cause when reopening an issue, and can add or correct every cause. Each change needs a reason and is in the audit log.
+- The contractor reads the cause and its reason, so the forms warn about that. The own record has only the own old jobs: nothing about the new report, photos, citizens, staff or other contractors. To contest a figure, the contractor contacts SMKC.
+
 ### Late work
 
 These alerts are for staff only. They never change the status, the assignment or anything about the contractor, and the contractor is not told.
@@ -1038,6 +1076,8 @@ SMKC has not decided these, so we use the defaults below. All of them are enviro
 | Duplicate search radius                                                            | `DUPLICATE_RADIUS_M`                                   | 50 m                                                                                                            |
 | How near an earlier repair has to be for a recurrence                              | `RECURRENCE_RADIUS_M`                                  | 50 m, SMKC to confirm                                                                                           |
 | How far back to look for a recurrence                                              | `RECURRENCE_WINDOW_DAYS`                               | 90 days, SMKC to confirm                                                                                        |
+| How many months of approved repairs count in a track record                        | `TRACK_RECORD_MONTHS`                                  | 12, SMKC to confirm                                                                                             |
+| How many cases a figure of a track record needs                                    | `TRACK_RECORD_MIN_CASES`                               | 5, SMKC to confirm                                                                                              |
 | SLA duration per priority                                                          | `SLA_WORKING_DAYS_HIGH`, `_NORMAL`, `_LOW`             | 2, 7 and 15 working days (proposed, SMKC to confirm)                                                            |
 | Days of the week without work                                                      | `WEEKLY_DAYS_OFF`                                      | Sunday (proposed, SMKC to confirm)                                                                              |
 | Names of the priorities                                                            | `PRIORITY_NAME_HIGH`, `_NORMAL`, `_LOW`                | High, Normal and Low. The database and the API always use `HIGH`, `NORMAL` and `LOW`.                           |

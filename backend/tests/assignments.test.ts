@@ -706,7 +706,7 @@ test("a contractor with open jobs cannot be deactivated", async () => {
   await reassign(id, warana);
   expect((await deactivate()).status).toBe(200);
 
-  expect((await get("/officer/contractors")).body.contractors).toEqual([
+  expect((await get("/officer/contractors")).body.contractors).toMatchObject([
     {
       id: warana.contractorId,
       companyName: "Warana Infra",

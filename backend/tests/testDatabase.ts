@@ -69,6 +69,8 @@ export function testConfig(env: NodeJS.ProcessEnv): Config {
     ASSIGNER_MAY_VERIFY: "true",
     ADMIN_MAY_CHANGE_JOBS: "false",
     FEEDBACK_WINDOW_DAYS: "14",
+    TRACK_RECORD_MONTHS: "12",
+    TRACK_RECORD_MIN_CASES: "5",
     ROUTE_LOCATION_AGE_MINUTES: "10",
     ROUTE_LOCATION_ERROR_M: "500",
     FIXED_RECENTLY_DAYS: "30",
@@ -109,6 +111,7 @@ export async function deleteTestData(): Promise<void> {
     );
     await connection.execute("DELETE FROM site_inspections");
     await connection.execute("DELETE FROM site_checks");
+    await connection.execute("DELETE FROM repair_causes");
     await connection.execute("DELETE FROM reinspections");
     await connection.execute("DELETE FROM disputes");
     await connection.execute("DELETE FROM repair_submissions");
