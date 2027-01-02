@@ -31,9 +31,11 @@ import {
   type SeenDispute,
 } from "../domain/disputes";
 import { changeStatus } from "../domain/issueStatus";
+import type { Cause } from "../domain/trackRecord";
 import { HttpError } from "../errors";
 import { reopenJob } from "../officer/assignments";
 import { mayVerify } from "../officer/verification";
+import { saveCause } from "../trackRecord/causes";
 
 type Settings = Pick<Config, "deadlines" | "verification">;
 
@@ -139,8 +141,14 @@ export async function reopenIssue(
   {
     decision,
     reason,
+    cause,
+    causeReason,
     ...seen
-  }: Decision & { decision: Exclude<DisputeDecision, "DISMISSED"> },
+  }: Decision & {
+    decision: Exclude<DisputeDecision, "DISMISSED">;
+    cause: Cause;
+    causeReason: string;
+  },
   settings: Settings,
 ): Promise<void> {
   await withTransaction(async (connection) => {
@@ -158,6 +166,13 @@ export async function reopenIssue(
     // Reopening ends the time to answer.
     await insertNoResponses(connection, issueId, dispute.repairRound);
     await closeDispute(connection, admin, open, decision, reason);
+    await saveCause(
+      connection,
+      admin,
+      issueId,
+      { disputeId: dispute.id },
+      { cause, reason: causeReason },
+    );
     await cancelReinspection(connection, admin, open);
     await changeStatus(
       connection,

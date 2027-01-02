@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { AssignReport } from "@/app/(staff)/assign/[id]/AssignReport";
 import { AssignQueue } from "@/app/(staff)/assign/AssignQueue";
 import * as api from "@/lib/api";
+import { figures, fewFigures } from "./trackRecordData";
 import type { AssignIssue, Job } from "@/lib/assignments";
 
 jest.mock("@/lib/api", () => ({
@@ -96,12 +97,14 @@ function answer(loaded: AssignIssue) {
               companyName: "Krishna Roadworks",
               contactPhone: null,
               openJobs: 1,
+              figures: figures(),
             },
             {
               id: 8,
               companyName: "Warana Infra",
               contactPhone: null,
               openJobs: 0,
+              figures: fewFigures,
             },
           ],
         }
@@ -138,10 +141,32 @@ describe("assigning", () => {
       screen.getByText("Default: 1 Feb 2027, 7 working days after today"),
     ).toBeInTheDocument();
     expect(screen.getByText("Republic Day (26 Jan 2027)")).toBeInTheDocument();
-    expect(
-      screen.getByLabelText(/Krishna Roadworks.*1 open job/),
-    ).toBeEnabled();
+    expect(screen.getByLabelText(/Krishna Roadworks/)).toBeEnabled();
     expect(screen.queryByLabelText("Reason")).toBeNull();
+  });
+
+  test("shows the figures of each contractor and blocks nobody", async () => {
+    const user = await open();
+    const krishna = within(field(/Krishna/).closest("label")!);
+    for (const text of [
+      "9 of 12, 4 of them after an extension",
+      "3 of 12, not repaired: 2, partly repaired: 1",
+      "6 of 7, came back, cause not known: 2, came back for another cause: 1, too early to say: 2",
+      "1 of 12, cause not recorded: 1",
+      "4, 2 overdue",
+    ]) {
+      expect(krishna.getByText(text)).toBeInTheDocument();
+    }
+    const warana = within(field(/Warana/).closest("label")!);
+    expect(warana.getAllByText("Not enough data (2 cases)")).toHaveLength(4);
+    expect(
+      screen.getByRole("link", { name: "Track record of Krishna Roadworks" }),
+    ).toHaveAttribute("href", "/contractors/7/record");
+
+    postJson.mockResolvedValue({ issue: issue({ job: job() }) });
+    await user.click(field(/Krishna/));
+    await user.click(button("Assign and notify"));
+    expect(postJson).toHaveBeenCalledTimes(1);
   });
 
   test("needs a contractor and sends the job once", async () => {

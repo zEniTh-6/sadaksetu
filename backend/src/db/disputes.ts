@@ -178,6 +178,13 @@ export async function insertDispute(
   return result.outBinds!.id[0];
 }
 
+export async function findDisputeById(
+  connection: Connection,
+  id: number,
+): Promise<Dispute | undefined> {
+  return (await findDisputes(connection, "d.id = :id", { id }))[0];
+}
+
 export async function decideDispute(
   connection: Connection,
   id: number,

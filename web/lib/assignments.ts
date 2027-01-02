@@ -1,6 +1,7 @@
 import { getJson, postJson } from "./api";
 import type { IssueSummary } from "./issues";
 import type { Priority, PriorityNames } from "./priorities";
+import type { Figures } from "./trackRecord";
 
 export interface CalendarPeriod {
   id: number;
@@ -68,6 +69,7 @@ export interface Contractor {
   companyName: string;
   contactPhone: string | null;
   openJobs: number;
+  figures: Figures;
 }
 
 export interface AssignQueue {

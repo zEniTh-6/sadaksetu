@@ -1,7 +1,7 @@
 .list {
   display: grid;
   gap: var(--space-xs);
-  max-height: 260px;
+  max-height: 60vh;
   margin: 0;
   padding: 2px;
   overflow-y: auto;

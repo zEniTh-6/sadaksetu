@@ -28,7 +28,7 @@ import styles from "../../evidence/Evidence.module.css";
 import { EditForm } from "./EditForm";
 import { Sessions } from "./Sessions";
 
-const { contractors: texts, staff } = messages;
+const { contractors: texts, staff, trackRecord } = messages;
 
 export function ContractorDetails({ id }: { id: number }) {
   const load = useCallback(
@@ -150,6 +150,11 @@ function Facts({ contractor }: { contractor: ContractorAccount }) {
               {texts.seeJobs}
             </Link>
           )}
+          <p>
+            <Link href={`/contractors/${id}/record`} className={styles.strong}>
+              {trackRecord.title}
+            </Link>
+          </p>
         </Detail>
       </div>
     </div>

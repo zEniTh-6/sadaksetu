@@ -4,6 +4,7 @@ import { currentUser } from "../auth/middleware";
 import { findIssue } from "../db/issues";
 import { HttpError } from "../errors";
 import { reasonField } from "../officer/reviewForms";
+import { causeField } from "../trackRecord/causes";
 import { idField, MAX_ID, pageQuery, parseInput } from "../validation";
 import {
   askForReinspection,
@@ -41,6 +42,9 @@ const reopenForm = z.strictObject({
     ["SAME_CONTRACTOR", "NEW_ASSIGNMENT"],
     "Choose SAME_CONTRACTOR or NEW_ASSIGNMENT",
   ),
+  cause: causeField,
+  // The contractor reads this, and citizens read the other reason.
+  causeReason: reasonField,
 });
 
 // The address has the id of the issue, and means its last dispute.

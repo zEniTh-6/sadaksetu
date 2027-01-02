@@ -192,7 +192,7 @@ The reporter, an Officer or an Admin. Returns `issue`. Officers and Admins also 
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `aiCheck`       | `state` is `PENDING`, `FAILED` or `DONE`. `DONE` has `verdict`, `reason`, `confidence`, `model` (`name`, `version`), `checkedAt`, `confirmedAt` ("Submit anyway") and `risk` (`risk`, `level`, `count`, `size`, `confidence`), which is `null` without a pothole |
 | `earlierPhotos` | Photos that the citizen replaced, each with `id`, `photoUrl` and the times                                                                                                                                                                                       |
-| `recurrence`    | For an open `RECURRING` flag: `issueId`, `reference`, `resolvedAt`, `contractor`, `distanceM`, `radiusM` and `repairCount`, the approved repairs within `radiusM`, which may be of different potholes                                                            |
+| `recurrence`    | For an open `RECURRING` flag: `issueId`, `reference`, `resolvedAt`, `contractor`, `distanceM`, `radiusM`, `cause` (null until it is recorded) and `repairCount`, the approved repairs within `radiusM`, which may be of different potholes                       |
 
 ### POST /issues/:id/photo
 
@@ -417,7 +417,24 @@ Returns `issues` and `priorityNames`, paginated: ACKNOWLEDGED issues with a prio
 
 ### GET /officer/contractors
 
-Returns the active `contractors` with `id`, `companyName`, `contactPhone` and `openJobs`.
+Returns the active `contractors` by name, with `id`, `companyName`, `contactPhone`, `openJobs` and the `figures` of their track record.
+
+### GET /officer/contractors/:id/record and /admin/contractors/:id/record
+
+Returns `record`: `contractor`, `months`, `minCases`, `recurrenceDays`, `figures` and the jobs behind them.
+
+- `figures` has `onTime`, `sentBack`, `held`, `disputes`, `openJobs` and `takenAwayLate`. The first four have `total` and `isEnough`, which is false with fewer than `minCases` cases.
+- `approved`: `issueId`, `reference`, `approvedAt`, `completedAt`, `deadline`, `isOnTime`, `isExtended`, `rejections`, `outcome` (`HELD`, `POOR`, `OTHER`, `UNKNOWN`, `EARLY`) and `returns`. A return has `type` (`RECURRENCE` or `DISPUTE`), `cause`, `reason`, `at`, `newReference` and `aboutId`, the id for correcting the cause.
+- `open`: `issueId`, `reference`, `deadline` and `isOverdue`.
+- `takenAwayLate`: `issueId`, `reference`, `deadline`, `endedAt` and `reason`.
+
+### POST /officer/issues/:id/recurrence-cause
+
+Records why the repair came back. Body: `cause` (`POOR_REPAIR`, `UTILITY_WORK`, `DRAINAGE`, `HEAVY_TRAFFIC`, `DIFFERENT_POTHOLE`, `NOT_KNOWN`) and `reason`, which the contractor reads. Returns 201 with the `issue`, or 409 if the report is closed or not marked as recurring, or if the cause is already recorded.
+
+### POST /admin/causes/recurrence/:issueId and /admin/causes/dispute/:disputeId
+
+Admin only. Adds or corrects a cause, with the same body. Returns 204.
 
 ### GET /officer/issues/:id/assignment
 
@@ -558,11 +575,13 @@ Returns the same `issue` as `GET /admin/repairs/:issueId`, with the last `disput
 
 ### POST /admin/disputes/:issueId/reopen, /reinspect and /dismiss
 
-| Field                 | Required      | Meaning                                                         |
-| --------------------- | ------------- | --------------------------------------------------------------- |
-| `answerId`, `visitId` | yes           | The values of `latest` that were seen. `visitId` can be `null`. |
-| `reason`              | yes           | Up to 1000 characters. Citizens read it.                        |
-| `decision`            | for `/reopen` | `SAME_CONTRACTOR` or `NEW_ASSIGNMENT`                           |
+| Field                 | Required      | Meaning                                                                     |
+| --------------------- | ------------- | --------------------------------------------------------------------------- |
+| `answerId`, `visitId` | yes           | The values of `latest` that were seen. `visitId` can be `null`.             |
+| `reason`              | yes           | Up to 1000 characters. Citizens read it.                                    |
+| `decision`            | for `/reopen` | `SAME_CONTRACTOR` or `NEW_ASSIGNMENT`                                       |
+| `cause`               | for `/reopen` | Why the repair came back, as in `POST /officer/issues/:id/recurrence-cause` |
+| `causeReason`         | for `/reopen` | The reason for the cause. The contractor reads it, and citizens do not.     |
 
 Returns 409 if there is a newer answer or finding, if the dispute is already decided, if the contractor is no longer active, or if a check is pending, except for `/reopen`, which cancels it.
 
@@ -646,6 +665,10 @@ Returns `jobs`, the open jobs of the own company, earliest deadline first.
 | `submissions`                                                                          | The same, with `state` (`SUBMITTED`, `APPROVED`, `REJECTED`), `decidedAt`, `decisionReason`, `isPartlyRepaired` and `sitePhotos`                   |
 
 `isPartlyRepaired` is `true` for a repair that was sent back to be finished. Only then `sitePhotos` has the photos of the Officer.
+
+### GET /contractor/record
+
+Returns the own `record` like `GET /officer/contractors/:id/record`, but without `issueId`, and a return has only `type`, `cause` and `reason`.
 
 ### GET /contractor/jobs/:issueId
 

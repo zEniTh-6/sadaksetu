@@ -267,7 +267,6 @@ describe("deciding", () => {
       answerId: 7,
       visitId: null,
       reason: "Shadow on the photo",
-      decision: undefined,
     });
     expect(
       await screen.findByText("The dispute is dismissed."),
@@ -281,18 +280,40 @@ describe("deciding", () => {
     await user.click(button("Reopen the issue"));
     const submit = () =>
       user.click(dialog().getByRole("button", { name: "Reopen the issue" }));
-    await user.type(dialog().getByRole("textbox"), "Still broken");
+    expect(
+      dialog().getByText(/The contractor reads this cause/),
+    ).toBeInTheDocument();
+    await user.type(
+      dialog().getByRole("textbox", { name: "Reason" }),
+      "Still broken",
+    );
     await submit();
     expect(postJson).not.toHaveBeenCalled();
 
     postJson.mockResolvedValue({ issue: issue() });
-    await user.selectOptions(dialog().getByRole("combobox"), "NEW_ASSIGNMENT");
+    await user.selectOptions(
+      dialog().getByRole("combobox", { name: "Who repairs it?" }),
+      "NEW_ASSIGNMENT",
+    );
+    await submit();
+    expect(postJson).not.toHaveBeenCalled();
+
+    await user.selectOptions(
+      dialog().getByRole("combobox", { name: "Why the repair came back" }),
+      "POOR_REPAIR",
+    );
+    await user.type(
+      dialog().getByRole("textbox", { name: "Reason for this cause" }),
+      "The filling sank",
+    );
     await submit();
     expect(postJson).toHaveBeenCalledWith("/admin/disputes/1/reopen", {
       answerId: 7,
       visitId: null,
       reason: "Still broken",
       decision: "NEW_ASSIGNMENT",
+      cause: "POOR_REPAIR",
+      causeReason: "The filling sank",
     });
   });
 

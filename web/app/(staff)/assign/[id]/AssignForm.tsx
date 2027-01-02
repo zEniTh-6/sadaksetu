@@ -16,8 +16,10 @@ import { formatDay, formatPeriod } from "@/lib/format";
 import { useAction } from "@/lib/useAction";
 import { messages } from "@/messages";
 import { ActionFailed } from "../../ActionFailed";
+import { RecordFigures } from "../../RecordFigures";
 import styles from "../Assign.module.css";
 import { deadlineError } from "./deadlineError";
+import { RecordLinks } from "./RecordLinks";
 import { RestrictedNote } from "./RestrictedNote";
 
 const { actions, assign: texts } = messages;
@@ -87,13 +89,12 @@ export function AssignForm({
             options={choices.map((contractor) => ({
               id: contractor.id,
               content: (
-                <span>
+                <div className={styles.section}>
                   <span className={styles.strong}>
                     {contractor.companyName}
                   </span>
-                  <br />
-                  {texts.openJobs(contractor.openJobs)}
-                </span>
+                  <RecordFigures figures={contractor.figures} />
+                </div>
               ),
             }))}
             selected={contractorId}
@@ -106,6 +107,7 @@ export function AssignForm({
             disabled={busy}
           />
         )}
+        {choices.length > 0 && <RecordLinks contractors={choices} />}
         <DateField
           label={texts.deadline}
           min={issue.today}

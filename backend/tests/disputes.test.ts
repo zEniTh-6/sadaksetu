@@ -256,6 +256,8 @@ describe("with the database", () => {
   const disputeOf = async (id: number, who = boss) =>
     (await get(`/admin/disputes/${id}`, who).expect(200)).body.issue.dispute;
 
+  const CAUSE = { cause: "POOR_REPAIR", causeReason: "The filling sank" };
+
   // Decides on what the Admin sees now, or on the given answer and finding.
   async function decide(
     id: number,
@@ -267,7 +269,7 @@ describe("with the database", () => {
     return post(`/admin/disputes/${id}/${action}`, who).send({
       ...latest,
       reason: "We looked at the photos",
-      ...(action === "reopen" ? { decision: "SAME_CONTRACTOR" } : {}),
+      ...(action === "reopen" ? { decision: "SAME_CONTRACTOR", ...CAUSE } : {}),
       ...body,
     });
   }
@@ -619,6 +621,33 @@ describe("with the database", () => {
   });
 
   describe("reopening", () => {
+    test("records the cause, which the contractor reads and citizens do not", async () => {
+      const id = await addDisputed();
+      for (const body of [{ cause: undefined }, { causeReason: "" }]) {
+        expect((await decide(id, "reopen", body)).status).toBe(400);
+      }
+      expect((await decide(id, "reopen")).status).toBe(200);
+
+      expect(await query("SELECT cause, reason FROM repair_causes")).toEqual([
+        { CAUSE: "POOR_REPAIR", REASON: "The filling sank" },
+      ]);
+      const { record } = (await get("/contractor/record", krishna)).body;
+      expect(record.approved[0].returns).toEqual([
+        {
+          type: "DISPUTE",
+          cause: "POOR_REPAIR",
+          reason: "The filling sank",
+        },
+      ]);
+      for (const path of [
+        `/issues/${id}`,
+        `/issues/${id}/feedback`,
+        "/me/notifications",
+      ]) {
+        expect((await get(path, asha)).text).not.toMatch(/filling sank/);
+      }
+    });
+
     test("gives the same contractor a new job and keeps the history", async () => {
       const id = await addResolved();
       await answerWithPhoto(id, asha).expect(201);
@@ -932,6 +961,7 @@ describe("with the database", () => {
       const results = await Promise.all([
         post(`/admin/disputes/${id}/dismiss`, boss).send(body),
         post(`/admin/disputes/${id}/reopen`, chief).send({
+          ...CAUSE,
           ...body,
           decision: "SAME_CONTRACTOR",
         }),

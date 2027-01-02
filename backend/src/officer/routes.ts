@@ -11,6 +11,7 @@ import {
 import type { User } from "../db/users";
 import type { PriorityConfig } from "../domain/priority";
 import { HttpError } from "../errors";
+import { causeForm, recordRecurrenceCause } from "../trackRecord/causes";
 import { idField, pageQuery, parseInput } from "../validation";
 import { assignmentRoutes } from "./assignmentRoutes";
 import { needsPriority, setPriority } from "./priorities";
@@ -48,6 +49,7 @@ export function officerRoutes(
     | "verification"
     | "alerts"
     | "route"
+    | "trackRecord"
   >,
 ): Router {
   const router = Router();
@@ -92,6 +94,14 @@ export function officerRoutes(
       .status(isNew ? 201 : 200)
       .json({ issue: await loadReview(id, currentUser(req), reports) });
   });
+  router.post("/issues/:id/recurrence-cause", async (req, res) => {
+    const form = parseInput(causeForm, req.body ?? {});
+    const id = parseInput(idField, req.params.id);
+    await recordRecurrenceCause(currentUser(req), id, form);
+    res
+      .status(201)
+      .json({ issue: await loadReview(id, currentUser(req), reports) });
+  });
   router.post("/issues/:id/site-check", async (req, res) => {
     const form = parseInput(siteCheckForm, req.body ?? {});
     const id = parseInput(idField, req.params.id);
@@ -124,7 +134,7 @@ export function officerRoutes(
     await setPriority(currentUser(req), id, choice, config.priority);
     res.json({ issue: await loadPriority(id, config) });
   });
-  router.use(assignmentRoutes(config.deadlines, config.priority.names));
+  router.use(assignmentRoutes(config.deadlines, config.priority.names, config));
   router.use(verificationRoutes(config));
   router.use(publicationRoutes());
   router.use("/reinspections", reinspectionRoutes(config));

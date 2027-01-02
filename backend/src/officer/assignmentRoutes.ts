@@ -12,6 +12,8 @@ import type { User } from "../db/users";
 import type { PriorityConfig } from "../domain/priority";
 import { HttpError } from "../errors";
 import { sendImage } from "../issues/sendImage";
+import { getTrackRecord } from "../trackRecord/routes";
+import { recordFigures, type RecordSettings } from "../trackRecord/views";
 import { idField, pageQuery, parseInput } from "../validation";
 import {
   assignForm,
@@ -32,6 +34,7 @@ import { assignmentQueueView, assignmentView } from "./assignmentViews";
 export function assignmentRoutes(
   deadlines: DeadlineConfig,
   priorityNames: PriorityConfig["names"],
+  recordSettings: RecordSettings,
 ): Router {
   const router = Router();
 
@@ -48,6 +51,7 @@ export function assignmentRoutes(
   });
   router.get("/contractors", async (_req, res) => {
     const contractors = await findContractors();
+    const figuresOf = await recordFigures(recordSettings);
     res.json({
       contractors: contractors
         .filter((contractor) => contractor.isActive)
@@ -56,9 +60,11 @@ export function assignmentRoutes(
           companyName,
           contactPhone,
           openJobs,
+          figures: figuresOf(id),
         })),
     });
   });
+  router.get("/contractors/:id/record", getTrackRecord(recordSettings));
   router.get("/issues/:id/assignment", async (req, res) => {
     res.json(
       await loadAssignment(

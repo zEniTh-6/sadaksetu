@@ -1,0 +1,19 @@
+.list {
+  display: grid;
+  gap: var(--space-xxs);
+  margin: 0;
+}
+
+.list > div {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: var(--space-xs);
+}
+
+.list dt {
+  color: var(--color-text-muted);
+}
+
+.list dd {
+  margin: 0;
+}
