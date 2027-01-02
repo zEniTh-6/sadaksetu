@@ -1,6 +1,6 @@
 import * as SecureStore from "expo-secure-store";
 import { useSyncExternalStore } from "react";
-import { deleteSavedLists } from "./savedLists";
+import { deleteSavedFiles } from "./savedFiles";
 
 export type Role = "CITIZEN" | "CONTRACTOR" | "OFFICER" | "ADMIN";
 
@@ -52,7 +52,7 @@ export async function saveSession(session: Session): Promise<void> {
 
 export async function clearSession(): Promise<void> {
   change(null);
-  deleteSavedLists();
+  deleteSavedFiles();
   await SecureStore.deleteItemAsync(KEY);
 }
 

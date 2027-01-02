@@ -12,6 +12,7 @@ const now = new Date("2027-01-22T06:00:00Z");
 
 const job: Job = {
   issueId: 12,
+  jobId: 4,
   reference: "SMKC-000012",
   status: "IN_PROGRESS",
   priority: "HIGH",
@@ -180,14 +181,17 @@ describe("sending photos", () => {
         json: async () => ({ job }),
       });
 
-    await expect(sendRepair("12", evidence)).rejects.toMatchObject({
+    await expect(
+      sendRepair({ issueId: 12, jobId: 4 }, evidence),
+    ).rejects.toMatchObject({
       status: 0,
     });
-    await sendRepair("12", evidence);
+    await sendRepair({ issueId: 12, jobId: 4 }, evidence);
 
     for (const [url, { body }] of fetchMock.mock.calls) {
       expect(url).toMatch(/\/contractor\/jobs\/12\/submissions$/);
       expect(body.get("client_request_id")).toBe(evidence.clientRequestId);
+      expect(body.get("job_id")).toBe("4");
       expect(body.getAll("captured_at")).toEqual(
         evidence.photos.map(({ capturedAt }) => capturedAt),
       );
@@ -204,11 +208,14 @@ describe("sending photos", () => {
       json: async () => ({ job }),
     });
 
-    await sendProgress("12", {
-      ...evidence,
-      photos: evidence.photos.slice(0, 1),
-      phoneLocation: { state: "denied" },
-    });
+    await sendProgress(
+      { issueId: 12, jobId: 4 },
+      {
+        ...evidence,
+        photos: evidence.photos.slice(0, 1),
+        phoneLocation: { state: "denied" },
+      },
+    );
 
     const [url, { body }] = fetchMock.mock.calls[0];
     expect(url).toMatch(/\/contractor\/jobs\/12\/progress$/);

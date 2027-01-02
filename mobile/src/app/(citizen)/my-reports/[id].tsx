@@ -11,6 +11,7 @@ import {
   EmptyState,
   IssueImage,
   Message,
+  OfflineBanner,
   Screen,
   ScreenHeader,
   SectionTitle,
@@ -18,14 +19,19 @@ import {
   Timeline,
 } from "../../../components";
 import { formatDateTime } from "../../../lib/dates";
+import { loadOrSaved } from "../../../lib/savedCopy";
 import { useLoad } from "../../../lib/useLoad";
 import { PhotoDoubt } from "../../../report/PhotoDoubt";
 import { buildTimeline } from "../../../report/timeline";
 
 export default function ReportScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const load = useCallback(() => findIssue(id), [id]);
-  const { data: issue, error, isLoading, reload } = useLoad(load);
+  const load = useCallback(
+    () => loadOrSaved(`report-${id}`, () => findIssue(id)),
+    [id],
+  );
+  const { data: loaded, error, isLoading, reload } = useLoad(load);
+  const issue = loaded?.data;
   return (
     <Screen
       header={<ScreenHeader title="Report" note={issue?.reference} />}
@@ -33,6 +39,9 @@ export default function ReportScreen() {
       onRefresh={reload}
     >
       <View style={styles.content}>
+        {loaded?.savedAt && (
+          <OfflineBanner savedAt={loaded.savedAt} onRetry={reload} />
+        )}
         {error !== undefined && issue && (
           <Message
             title="The report could not be updated"

@@ -1,10 +1,11 @@
 import { colors } from "@sadaksetu/tokens";
-import { Stack } from "expo-router";
+import { Stack, useGlobalSearchParams } from "expo-router";
 import { ReportDraftProvider } from "../../../report/ReportDraftProvider";
 
 export default function ReportLayout() {
+  const { from } = useGlobalSearchParams<{ from?: string }>();
   return (
-    <ReportDraftProvider>
+    <ReportDraftProvider from={from}>
       <Stack
         screenOptions={{
           headerShown: false,

@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import { renewAccessToken } from "../api/client";
 import { config } from "../config";
+import { savedPhotoUri } from "../lib/savedPhotos";
 import { usePhotoVersion } from "../lib/photoVersion";
 import { useSession } from "../session/session";
 
@@ -26,6 +27,7 @@ export function IssueImage({
   const session = useSession();
   const version = usePhotoVersion();
   const hasRenewed = useRef(false);
+  const savedUri = isPublic ? undefined : savedPhotoUri(path);
 
   // The login may have expired since the last request. A new one changes the
   // session, and the image loads again.
@@ -41,13 +43,17 @@ export function IssueImage({
       {session && (
         <Image
           key={version}
-          source={{
-            uri: config.apiUrl + path,
-            headers: { Authorization: `Bearer ${session.accessToken}` },
-            cacheKey: isPublic
-              ? undefined
-              : `${session.user.id}-${version}${path}`,
-          }}
+          source={
+            savedUri
+              ? { uri: savedUri }
+              : {
+                  uri: config.apiUrl + path,
+                  headers: { Authorization: `Bearer ${session.accessToken}` },
+                  cacheKey: isPublic
+                    ? undefined
+                    : `${session.user.id}-${version}${path}`,
+                }
+          }
           // Reports are private, so their photos are not kept on the phone.
           cachePolicy={isPublic ? "none" : "memory"}
           contentFit="cover"

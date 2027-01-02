@@ -1,6 +1,7 @@
 import type { IssueStatus, Priority } from "@sadaksetu/tokens";
 import { File } from "expo-file-system";
 import type { PhoneLocation, ReportPhoto } from "../report/draft";
+import { saveCopy } from "../lib/savedCopy";
 import { callApi } from "./client";
 import type { NotFixedReason } from "./feedback";
 
@@ -48,6 +49,8 @@ export interface Reopening {
 
 export interface Job {
   issueId: number;
+  // Changes when the issue is reopened or given to someone else.
+  jobId: number;
   reference: string;
   status: IssueStatus;
   priority: Priority;
@@ -87,7 +90,14 @@ export interface Evidence {
 }
 
 export async function findMyJobs(): Promise<Job[]> {
-  const { jobs } = await callApi<{ jobs: Job[] }>("/contractor/jobs");
+  const { jobs, maxRepairPhotos } = await callApi<{
+    jobs: Job[];
+    maxRepairPhotos: number;
+  }>("/contractor/jobs");
+  // So that each job also opens without signal.
+  await Promise.all(
+    jobs.map((job) => saveCopy(`job-${job.issueId}`, { job, maxRepairPhotos })),
+  );
   return jobs;
 }
 
@@ -95,33 +105,54 @@ export function findJob(id: string): Promise<JobDetails> {
   return callApi(`/contractor/jobs/${id}`);
 }
 
-export async function startWork(id: number): Promise<void> {
-  await callApi(`/contractor/jobs/${id}/start`, { method: "POST" });
+interface OfJob {
+  issueId: number;
+  jobId: number;
+}
+
+export async function startWork({
+  issueId,
+  jobId,
+  startedAt,
+}: OfJob & { startedAt: string }): Promise<void> {
+  await callApi(`/contractor/jobs/${issueId}/start`, {
+    method: "POST",
+    json: { jobId, startedAt, deviceTime: new Date().toISOString() },
+  });
 }
 
 export async function sendProgress(
-  id: string,
+  { issueId, jobId }: OfJob,
   evidence: Evidence,
 ): Promise<void> {
-  await callApi(`/contractor/jobs/${id}/progress`, {
+  await callApi(`/contractor/jobs/${issueId}/progress`, {
     method: "POST",
-    form: evidenceForm(evidence, "photo"),
+    form: evidenceForm(evidence, "photo", { job_id: jobId }),
   });
 }
 
 export async function sendRepair(
-  id: string,
+  { issueId, jobId }: OfJob,
   evidence: Evidence,
 ): Promise<void> {
-  await callApi(`/contractor/jobs/${id}/submissions`, {
+  await callApi(`/contractor/jobs/${issueId}/submissions`, {
     method: "POST",
-    form: evidenceForm(evidence, "photos"),
+    form: evidenceForm(evidence, "photos", { job_id: jobId }),
   });
 }
 
-export function evidenceForm(evidence: Evidence, photoField: string): FormData {
+export function evidenceForm(
+  evidence: Evidence,
+  photoField: string,
+  about: Record<string, number | null> = {},
+): FormData {
   const { phoneLocation } = evidence;
   const form = new FormData();
+  for (const [name, id] of Object.entries(about)) {
+    if (id !== null) {
+      form.append(name, String(id));
+    }
+  }
   form.append("client_request_id", evidence.clientRequestId);
   if (evidence.note.trim()) {
     form.append("note", evidence.note.trim());

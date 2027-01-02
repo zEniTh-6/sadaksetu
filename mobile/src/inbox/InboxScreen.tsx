@@ -16,11 +16,13 @@ import {
   Header,
   InboxRow,
   Message,
+  OfflineBanner,
   Screen,
   SectionTitle,
   Tabs,
 } from "../components";
 import { formatDay } from "../lib/dates";
+import { loadOrSaved } from "../lib/savedCopy";
 import { useLoad } from "../lib/useLoad";
 import { useSession } from "../session/session";
 import { inboxEntry } from "./entry";
@@ -37,9 +39,14 @@ export function InboxScreen() {
   const [isMarking, setIsMarking] = useState(false);
   const [markError, setMarkError] = useState<unknown>();
   const load = useCallback(async () => {
-    const inbox = await findInbox(show, pages);
+    const find = () => findInbox(show, pages);
+    // Only the first page of all messages is kept for the time without signal.
+    const { data: inbox, savedAt } =
+      show === "all" && pages === 1
+        ? await loadOrSaved("inbox", find)
+        : { data: await find(), savedAt: null };
     setUnread(inbox.unread);
-    return { ...inbox, show };
+    return { ...inbox, show, savedAt };
   }, [show, pages]);
   const { data: loaded, error, isLoading, reload } = useLoad(load);
   useFocusEffect(useCallback(() => refreshWhileInUse(reload), [reload]));
@@ -123,6 +130,9 @@ export function InboxScreen() {
             title="The messages could not be marked as read"
             message={messageOf(markError)}
           />
+        )}
+        {data?.savedAt && (
+          <OfflineBanner savedAt={data.savedAt} onRetry={reload} />
         )}
         {error !== undefined && data && (
           <Message

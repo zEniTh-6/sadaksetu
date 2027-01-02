@@ -34,11 +34,7 @@ export default function MyReportsScreen() {
           />
         )}
         {data?.savedAt && (
-          <OfflineBanner
-            queuedReports={0}
-            savedAt={data.savedAt}
-            onRetry={reload}
-          />
+          <OfflineBanner savedAt={data.savedAt} onRetry={reload} />
         )}
         {reports?.map((report) => (
           <ReportRow

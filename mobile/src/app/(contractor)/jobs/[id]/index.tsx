@@ -3,12 +3,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { messageOf } from "../../../../api/client";
-import {
-  findJob,
-  startWork,
-  type Job,
-  type Submission,
-} from "../../../../api/jobs";
+import { findJob, type Job, type Submission } from "../../../../api/jobs";
 import {
   AppText,
   Button,
@@ -16,6 +11,7 @@ import {
   EmptyState,
   IssueImage,
   Message,
+  OfflineBanner,
   PlaceCard,
   PriorityPill,
   Screen,
@@ -30,16 +26,25 @@ import {
   dueText,
   lastRejection,
   stageOf,
+  withQueued,
   workSteps,
+  type QueuedJob,
 } from "../../../../jobs/job";
 import { formatDate, formatDateTime } from "../../../../lib/dates";
+import { loadOrSaved } from "../../../../lib/savedCopy";
 import { useLoad } from "../../../../lib/useLoad";
+import { submit, useQueue } from "../../../../offline/queue";
 
 export default function JobScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const load = useCallback(() => findJob(id), [id]);
-  const { data, error, isLoading, reload } = useLoad(load);
-  const job = data?.job;
+  const load = useCallback(
+    () => loadOrSaved(`job-${id}`, () => findJob(id)),
+    [id],
+  );
+  const { data: loaded, error, isLoading, reload } = useLoad(load);
+  const items = useQueue();
+  const queued = loaded && withQueued(loaded.data.job, items);
+  const job = queued?.job;
   return (
     <Screen
       header={<ScreenHeader title="Job" note={job?.reference} />}
@@ -47,13 +52,16 @@ export default function JobScreen() {
       onRefresh={reload}
     >
       <View style={styles.content}>
+        {loaded?.savedAt && (
+          <OfflineBanner savedAt={loaded.savedAt} onRetry={reload} />
+        )}
         {error !== undefined && job && (
           <Message
             title="The job could not be updated"
             message={messageOf(error)}
           />
         )}
-        {job && (
+        {queued && job && (
           <>
             <Deadline job={job} />
             {job.reopening && (
@@ -63,7 +71,7 @@ export default function JobScreen() {
                 answers={job.reopening.answers}
               />
             )}
-            <Actions job={job} onChanged={reload} />
+            <Actions {...queued} />
             <Report job={job} />
             <PlaceCard latitude={job.latitude} longitude={job.longitude} />
             {job.startedAt && (
@@ -117,11 +125,21 @@ function Deadline({ job }: { job: Job }) {
   );
 }
 
-function Actions({ job, onChanged }: { job: Job; onChanged: () => void }) {
+function Actions({ job, isStartWaiting, isRepairWaiting }: QueuedJob) {
   const router = useRouter();
   const stage = stageOf(job);
   if (stage === "toStart") {
-    return <StartWork job={job} onStarted={onChanged} />;
+    return <StartWork job={job} />;
+  }
+  if (isRepairWaiting) {
+    return (
+      <Message
+        kind="info"
+        icon="schedule"
+        title="Repair photos saved on this phone"
+        message="They are sent when there is a connection. SMKC counts the time when they arrive."
+      />
+    );
   }
   if (stage === "waiting") {
     return (
@@ -138,6 +156,14 @@ function Actions({ job, onChanged }: { job: Job; onChanged: () => void }) {
   const openRepair = () => router.push(`/jobs/${job.issueId}/repair`);
   return (
     <>
+      {isStartWaiting && (
+        <Message
+          kind="info"
+          icon="schedule"
+          title="Start saved on this phone"
+          message="Work starts for SMKC when this is sent. You can already take photos. They are sent after it."
+        />
+      )}
       {rejection?.isPartlyRepaired && <RemainingWork submission={rejection} />}
       {rejection && !rejection.isPartlyRepaired && (
         <Message
@@ -164,7 +190,11 @@ function Actions({ job, onChanged }: { job: Job; onChanged: () => void }) {
               ? "Add another progress photo"
               : "Add today's progress photo"
           }
-          onPress={() => router.push(`/jobs/${job.issueId}/progress`)}
+          onPress={() =>
+            router.push(
+              `/jobs/${job.issueId}/progress?job=${job.jobId}&about=${job.reference}`,
+            )
+          }
         />
       )}
       <AppText variant="meta" color="textMuted" align="center">
@@ -198,7 +228,7 @@ function RemainingWork({ submission }: { submission: Submission }) {
   );
 }
 
-function StartWork({ job, onStarted }: { job: Job; onStarted: () => void }) {
+function StartWork({ job }: { job: Job }) {
   const [isAsking, setAsking] = useState(false);
   const [isSaving, setSaving] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -207,8 +237,15 @@ function StartWork({ job, onStarted }: { job: Job; onStarted: () => void }) {
     setSaving(true);
     setError(undefined);
     try {
-      await startWork(job.issueId);
-      onStarted();
+      await submit(
+        {
+          type: "START",
+          issueId: job.issueId,
+          jobId: job.jobId,
+          startedAt: new Date().toISOString(),
+        },
+        job.reference,
+      );
     } catch (problem) {
       setError(problem);
     } finally {

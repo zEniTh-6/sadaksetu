@@ -46,6 +46,16 @@ export async function findRoughPlace(): Promise<Coordinates | undefined> {
   }
 }
 
+// Without asking for the permission.
+export async function findKnownRoughPlace(): Promise<Coordinates | undefined> {
+  try {
+    const { granted } = await Location.getForegroundPermissionsAsync();
+    return granted ? await findRoughPlace() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function roundToList({ latitude, longitude }: Coordinates): Coordinates {
   const round = (degrees: number) => Math.round(degrees * 1000) / 1000;
   return { latitude: round(latitude), longitude: round(longitude) };

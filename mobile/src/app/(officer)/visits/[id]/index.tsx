@@ -5,7 +5,7 @@ import { StyleSheet, View } from "react-native";
 import { messageOf } from "../../../../api/client";
 import {
   findRepairs,
-  saveFinding,
+  type NewFinding,
   type OpenSubmission,
   type RepairDetails,
 } from "../../../../api/visits";
@@ -16,6 +16,7 @@ import {
   EmptyState,
   IssueImage,
   Message,
+  OfflineBanner,
   PlaceCard,
   PriorityPill,
   Screen,
@@ -24,15 +25,22 @@ import {
 } from "../../../../components";
 import { dueText } from "../../../../jobs/job";
 import { formatDateTime } from "../../../../lib/dates";
+import { loadOrSaved } from "../../../../lib/savedCopy";
 import { useLoad } from "../../../../lib/useLoad";
+import { submit, useQueue } from "../../../../offline/queue";
 import { FindingForm } from "../../../../visits/FindingForm";
+import { QueuedPhotos } from "../../../../visits/QueuedPhotos";
 import { Flags, Photos, SiteVisit } from "../../../../visits/SiteVisit";
-import { decisionText, openVisit } from "../../../../visits/visit";
+import { decisionText, openVisit, queuedVisit } from "../../../../visits/visit";
 
 export default function VisitScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const load = useCallback(() => findRepairs(id), [id]);
-  const { data: issue, error, isLoading, reload } = useLoad(load);
+  const load = useCallback(
+    () => loadOrSaved(`visit-${id}`, () => findRepairs(id)),
+    [id],
+  );
+  const { data: loaded, error, isLoading, reload } = useLoad(load);
+  const issue = loaded?.data;
   return (
     <Screen
       header={<ScreenHeader title="Site visit" note={issue?.reference} />}
@@ -40,6 +48,9 @@ export default function VisitScreen() {
       onRefresh={reload}
     >
       <View style={styles.content}>
+        {loaded?.savedAt && (
+          <OfflineBanner savedAt={loaded.savedAt} onRetry={reload} />
+        )}
         {error !== undefined && issue && (
           <Message
             title="The visit could not be updated"
@@ -50,7 +61,7 @@ export default function VisitScreen() {
           <>
             <Report issue={issue} />
             <PlaceCard latitude={issue.latitude} longitude={issue.longitude} />
-            <Repair issue={issue} onChanged={reload} />
+            <Repair issue={issue} />
           </>
         )}
         {!issue && isLoading && (
@@ -92,17 +103,34 @@ function Report({ issue }: { issue: RepairDetails }) {
 }
 
 // The last repair is the only one that can still wait for a visit.
-function Repair({
-  issue,
-  onChanged,
-}: {
-  issue: RepairDetails;
-  onChanged: () => void;
-}) {
+function Repair({ issue }: { issue: RepairDetails }) {
   const router = useRouter();
+  const items = useQueue();
   const submission = issue.submissions.at(-1)!;
+  const revisitId = issue.waiting?.revisitId ?? null;
+  const queued = queuedVisit(
+    items,
+    (action) =>
+      (action.type === "SITE_PHOTO" || action.type === "FINDING") &&
+      action.submissionId === submission.id &&
+      action.revisitId === revisitId,
+  );
   const takePhoto = () =>
-    router.push(`/visits/${issue.id}/photo?submission=${submission.id}`);
+    router.push(
+      `/visits/${issue.id}/photo?submission=${submission.id}&revisit=${revisitId ?? ""}&about=${issue.reference}`,
+    );
+  const save = async (finding: NewFinding) => {
+    await submit(
+      {
+        type: "FINDING",
+        issueId: issue.id,
+        submissionId: submission.id,
+        revisitId,
+        finding,
+      },
+      issue.reference,
+    );
+  };
 
   if (submission.isHidden) {
     return (
@@ -114,13 +142,25 @@ function Repair({
           title="The contractor's photos are hidden"
           message={`The repair was submitted on ${formatDateTime(submission.receivedAt)}. Take your own photo first to see it.`}
         />
+        <QueuedPhotos {...queued} />
+        {issue.mayVerify && queued.photos.length > 0 && !queued.hasFinding && (
+          <FindingForm save={save} visits={[]} areVisitsKnown={false} />
+        )}
         {issue.mayVerify ? (
-          <Button
-            size="large"
-            icon="camera"
-            label="Take site photo"
-            onPress={takePhoto}
-          />
+          queued.photos.length < issue.maxSitePhotos &&
+          !queued.hasFinding && (
+            <Button
+              kind={queued.photos.length > 0 ? "secondary" : "primary"}
+              size="large"
+              icon="camera"
+              label={
+                queued.photos.length > 0
+                  ? "Add another site photo"
+                  : "Take site photo"
+              }
+              onPress={takePhoto}
+            />
+          )
         ) : (
           <Message
             kind="info"
@@ -132,7 +172,10 @@ function Repair({
     );
   }
 
-  const visit = openVisit(submission);
+  const visit = openVisit(submission, revisitId);
+  const canFinish =
+    (visit !== undefined || queued.photos.length > 0) && !queued.hasFinding;
+  const photoCount = (visit?.photos.length ?? 0) + queued.photos.length;
   const isWaiting = submission.state === "SUBMITTED";
   return (
     <>
@@ -147,9 +190,10 @@ function Repair({
       {!isWaiting && (
         <Message kind="info" icon="check" title={decisionText(submission)} />
       )}
-      {isWaiting && visit && (
+      <QueuedPhotos {...queued} />
+      {isWaiting && canFinish && (
         <>
-          {visit.photos.length < issue.maxSitePhotos && (
+          {photoCount < issue.maxSitePhotos && (
             <Button
               kind="secondary"
               icon="addPhoto"
@@ -157,15 +201,10 @@ function Repair({
               onPress={takePhoto}
             />
           )}
-          <FindingForm
-            key={visit.id}
-            save={(finding) => saveFinding(visit.id, finding)}
-            visits={submission.visits}
-            onSaved={onChanged}
-          />
+          <FindingForm key={visit?.id} save={save} visits={submission.visits} />
         </>
       )}
-      {isWaiting && !visit && (
+      {isWaiting && !canFinish && !queued.hasFinding && (
         <>
           <Wait issue={issue} />
           {issue.waiting?.waitingFor === "VISIT" ? (

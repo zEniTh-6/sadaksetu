@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { messageOf } from "../../../../api/client";
-import { findJob, sendRepair } from "../../../../api/jobs";
+import { findJob } from "../../../../api/jobs";
 import {
   Button,
   EmptyState,
@@ -10,12 +10,18 @@ import {
   ScreenHeader,
 } from "../../../../components";
 import { EvidenceForm } from "../../../../jobs/EvidenceForm";
+import { loadOrSaved } from "../../../../lib/savedCopy";
 import { useLoad } from "../../../../lib/useLoad";
+import { submitEvidence } from "../../../../offline/submitEvidence";
 
 export default function RepairScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const load = useCallback(() => findJob(id), [id]);
-  const { data, error, isLoading, reload } = useLoad(load);
+  const load = useCallback(
+    () => loadOrSaved(`job-${id}`, () => findJob(id)),
+    [id],
+  );
+  const { data: loaded, error, isLoading, reload } = useLoad(load);
+  const data = loaded?.data;
   const [isOriginalShown, setOriginalShown] = useState(true);
 
   if (!data) {
@@ -58,7 +64,13 @@ export default function RepairScreen() {
       noteLabel="What was repaired? (optional)"
       sendLabel="Send to SMKC"
       sendNote="SMKC will check and close this job. The time and the location of the phone are sent with the photos."
-      send={(evidence) => sendRepair(id, evidence)}
+      send={(evidence) =>
+        submitEvidence(
+          { type: "REPAIR", issueId: data.job.issueId, jobId: data.job.jobId },
+          data.job.reference,
+          evidence,
+        )
+      }
     />
   );
 }

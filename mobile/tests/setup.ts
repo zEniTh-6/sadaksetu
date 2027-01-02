@@ -21,36 +21,8 @@ jest.mock("expo-secure-store", () => {
   };
 });
 
-jest.mock("expo-file-system", () => {
-  const files = new Map<string, string>();
-  return {
-    Paths: { cache: "cache" },
-    Directory: class {
-      path: string;
-      constructor(...parts: string[]) {
-        this.path = parts.join("/");
-      }
-      create() {}
-      delete() {
-        files.clear();
-      }
-    },
-    File: class extends Blob {
-      path: string;
-      constructor(folder: { path: string } | string, name = "") {
-        super(["photo"]);
-        this.path = typeof folder === "string" ? folder : folder.path + name;
-      }
-      write(text: string) {
-        files.set(this.path, text);
-      }
-      async text() {
-        const text = files.get(this.path);
-        if (text === undefined) {
-          throw new Error("No such file");
-        }
-        return text;
-      }
-    },
-  };
-});
+jest.mock("expo-file-system", () => jest.requireActual("./fakeFiles"));
+
+jest.mock("expo-crypto", () => ({
+  randomUUID: jest.requireActual("node:crypto").randomUUID,
+}));

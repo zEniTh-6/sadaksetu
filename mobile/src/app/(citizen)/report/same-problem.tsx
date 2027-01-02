@@ -3,12 +3,9 @@ import { Redirect, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { ApiError, messageOf } from "../../../api/client";
-import {
-  findNearbyIssues,
-  sendReport,
-  supportIssue,
-  type NearbyIssue,
-} from "../../../api/issues";
+import type { NearbyIssue } from "../../../api/issues";
+import { findSameProblem } from "../../../offline/refresh";
+import { deleteItem, findItem, submit } from "../../../offline/queue";
 import {
   AppText,
   Button,
@@ -17,6 +14,7 @@ import {
   IssueImage,
   MapPicker,
   Message,
+  OfflineBanner,
   Screen,
   ScreenHeader,
   StatusPill,
@@ -47,23 +45,34 @@ export default function SameProblemStep() {
 function SameProblem({ report }: { report: ReadyReport }) {
   const router = useRouter();
   const { setPhoto } = useReportDraft();
-  const { latitude, longitude } = report.pin;
+  const { pin, phoneLocation, photo, replaces } = report;
+  const { latitude, longitude } = pin;
+  const description = report.description.trim();
+  const details = { description, pin, phoneLocation };
   const load = useCallback(
-    () => findNearbyIssues({ latitude, longitude }),
+    () => findSameProblem({ latitude, longitude }),
     [latitude, longitude],
   );
-  const { data: nearby, error, isLoading, reload } = useLoad(load);
+  const { data: found, error, isLoading, reload } = useLoad(load);
+  const nearby = found?.data;
   const [busyWith, setBusyWith] = useState<number | "report">();
   const [problem, setProblem] = useState<ReportProblem>();
 
-  async function submit() {
+  async function sendNew() {
     setBusyWith("report");
     setProblem(undefined);
     try {
-      const { id, reference } = await sendReport(report);
+      const sent = await submit(
+        { type: "REPORT", report: details },
+        description,
+        [photo],
+      );
+      forgetReplaced();
       router.dismissTo({
         pathname: "/report-sent",
-        params: { id: String(id), reference },
+        params: sent.isSent
+          ? { id: String(sent.answer.id), reference: sent.answer.reference }
+          : { saved: "report" },
       });
     } catch (failure) {
       setProblem(explainReportError(failure));
@@ -75,12 +84,29 @@ function SameProblem({ report }: { report: ReadyReport }) {
     setBusyWith(issue.id);
     setProblem(undefined);
     try {
-      await supportIssue(issue.id);
-      router.dismissTo("/report-sent");
+      const sent = await submit(
+        { type: "SUPPORT", issueId: issue.id, report: details },
+        description,
+        [photo],
+      );
+      forgetReplaced();
+      router.dismissTo({
+        pathname: "/report-sent",
+        params: sent.isSent ? {} : { saved: "support" },
+      });
     } catch (failure) {
       setBusyWith(undefined);
       const status = failure instanceof ApiError ? failure.status : undefined;
-      if (status === 409) {
+      const isClosed =
+        failure instanceof ApiError && failure.code === "ISSUE_CLOSED";
+      if (isClosed) {
+        setProblem({
+          title: messageOf(failure),
+          message:
+            "Your photo and description are still here. Send yours as a new report if the problem is still there.",
+        });
+        reload();
+      } else if (status === 409) {
         setProblem({
           title: "This is your own report",
           message:
@@ -98,6 +124,13 @@ function SameProblem({ report }: { report: ReadyReport }) {
           message: messageOf(failure),
         });
       }
+    }
+  }
+
+  function forgetReplaced() {
+    const item = findItem(replaces);
+    if (item) {
+      deleteItem(item);
     }
   }
 
@@ -132,6 +165,9 @@ function SameProblem({ report }: { report: ReadyReport }) {
           onAction={reload}
         />
       )}
+      {found?.savedAt && (
+        <OfflineBanner savedAt={found.savedAt} onRetry={reload} />
+      )}
       {nearby?.map((issue) => (
         <Candidate
           key={issue.id}
@@ -160,7 +196,7 @@ function SameProblem({ report }: { report: ReadyReport }) {
         }
         loading={busyWith === "report"}
         disabled={busyWith !== undefined}
-        onPress={submit}
+        onPress={sendNew}
       />
     </Step>
   );
@@ -217,8 +253,8 @@ function Candidate({
               <MapPicker pin={place} ownPin={pin} />
             </View>
             <AppText variant="meta" color="textMuted">
-              There is no photo to show yet. The pin is the reported place, the
-              dot is yours.
+              No photo can be shown now. The pin is the reported place, the dot
+              is yours.
             </AppText>
           </>
         )}

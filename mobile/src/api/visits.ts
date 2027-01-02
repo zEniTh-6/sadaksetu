@@ -27,6 +27,8 @@ export interface Waiting {
   waitingSince: string;
   // Why an Admin asked for another visit.
   revisitReason: string | null;
+  // The latest request for another visit. A new visit names it.
+  revisitId: number | null;
 }
 
 export interface VisitToMake extends RepairIssue, Waiting {
@@ -53,6 +55,8 @@ export interface Visit {
   id: number;
   officer: string;
   isOwn: boolean;
+  // The request that this visit answers.
+  revisitOf: number | null;
   finding: Finding | null;
   flags: RepairFlag[];
   isFarAway: boolean;
@@ -96,6 +100,8 @@ export interface NewFinding {
   differenceReason: string;
 }
 
+export type NewRecheckFinding = Omit<NewFinding, "differenceReason">;
+
 export async function findVisits(): Promise<VisitToMake[]> {
   const { visits } = await callApi<{ visits: VisitToMake[] }>(
     "/officer/visits",
@@ -110,22 +116,28 @@ export async function findRepairs(issueId: string): Promise<RepairDetails> {
   return issue;
 }
 
+// Which repair a visit is for, as the phone showed it.
+export interface VisitTarget {
+  submissionId: number;
+  revisitId: number | null;
+}
+
 export async function sendSitePhoto(
-  submissionId: string,
+  { submissionId, revisitId }: VisitTarget,
   evidence: Evidence,
 ): Promise<void> {
   await callApi(`/officer/submissions/${submissionId}/photos`, {
     method: "POST",
-    form: evidenceForm(evidence, "photo"),
+    form: evidenceForm(evidence, "photo", { revisit_id: revisitId }),
   });
 }
 
 export async function saveFinding(
-  visitId: number,
-  finding: NewFinding,
+  { submissionId, revisitId, finding }: VisitTarget & { finding: NewFinding },
+  clientRequestId: string,
 ): Promise<void> {
-  await callApi(`/officer/visits/${visitId}/finding`, {
+  await callApi(`/officer/submissions/${submissionId}/finding`, {
     method: "POST",
-    json: finding,
+    json: { ...finding, revisitId, clientRequestId },
   });
 }

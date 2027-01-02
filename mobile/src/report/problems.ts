@@ -1,4 +1,5 @@
 import { ApiError, messageOf } from "../api/client";
+import { NotSavedError } from "../lib/notSaved";
 
 export interface ReportProblem {
   title: string;
@@ -9,6 +10,9 @@ export interface ReportProblem {
 
 export function explainReportError(error: unknown): ReportProblem {
   const message = messageOf(error);
+  if (error instanceof NotSavedError) {
+    return { title: "The report was not saved", message };
+  }
   if (!(error instanceof ApiError)) {
     return { title: "The report was not sent", message };
   }

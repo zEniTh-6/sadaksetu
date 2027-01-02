@@ -1,7 +1,7 @@
 import type { IssueStatus } from "@sadaksetu/tokens";
 import { callApi } from "./client";
 import { evidenceForm, type Evidence, type Reopening } from "./jobs";
-import type { Finding, RepairPhoto, Visit } from "./visits";
+import type { NewRecheckFinding, RepairPhoto, Visit } from "./visits";
 
 export interface RecheckToMake {
   // Of the issue.
@@ -47,7 +47,7 @@ export async function findRecheck(id: string): Promise<Recheck> {
 }
 
 export async function sendRecheckPhoto(
-  id: string,
+  id: number,
   evidence: Evidence,
 ): Promise<void> {
   await callApi(`/officer/reinspections/${id}/photos`, {
@@ -58,10 +58,11 @@ export async function sendRecheckPhoto(
 
 export async function saveRecheck(
   id: number,
-  { finding, notes }: { finding: Finding; notes: string },
+  { finding, notes }: NewRecheckFinding,
+  clientRequestId: string,
 ): Promise<void> {
   await callApi(`/officer/reinspections/${id}/finding`, {
     method: "POST",
-    json: { finding, notes },
+    json: { finding, notes, clientRequestId },
   });
 }

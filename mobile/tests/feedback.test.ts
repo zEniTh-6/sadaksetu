@@ -106,16 +106,24 @@ describe("sending", () => {
   });
 
   test("a check of a disputed repair goes to its own address", async () => {
-    await sendRecheckPhoto("5", {
+    await sendRecheckPhoto(5, {
       clientRequestId: CLIENT_REQUEST_ID,
       photos: [photo],
       note: "",
       phoneLocation,
     });
-    await saveRecheck(5, { finding: "REPAIRED", notes: "Level" });
+    await saveRecheck(
+      5,
+      { finding: "REPAIRED", notes: "Level" },
+      CLIENT_REQUEST_ID,
+    );
     const [[photoUrl], [findingUrl, { body }]] = fetchMock.mock.calls;
     expect(photoUrl).toMatch(/\/officer\/reinspections\/5\/photos$/);
     expect(findingUrl).toMatch(/\/officer\/reinspections\/5\/finding$/);
-    expect(JSON.parse(body)).toEqual({ finding: "REPAIRED", notes: "Level" });
+    expect(JSON.parse(body)).toEqual({
+      finding: "REPAIRED",
+      notes: "Level",
+      clientRequestId: CLIENT_REQUEST_ID,
+    });
   });
 });

@@ -7,7 +7,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { findItem } from "../offline/queue";
 import {
+  draftFrom,
   startDraft,
   withPhoneLocation,
   type Coordinates,
@@ -28,8 +30,18 @@ const Context = createContext<ReportDraftContext | null>(null);
 
 // Wraps the four steps, so a draft and its request id last as long as the
 // person is in them.
-export function ReportDraftProvider({ children }: { children: ReactNode }) {
-  const [draft, setDraft] = useState(() => startDraft(randomUUID()));
+export function ReportDraftProvider({
+  from,
+  children,
+}: {
+  // An item that waits on the phone, to change it.
+  from?: string;
+  children: ReactNode;
+}) {
+  const [draft, setDraft] = useState(() => {
+    const item = findItem(from);
+    return item ? draftFrom(randomUUID(), item) : startDraft(randomUUID());
+  });
 
   const updatePhoneLocation = useCallback(async () => {
     setDraft((before) => withPhoneLocation(before, { state: "finding" }));

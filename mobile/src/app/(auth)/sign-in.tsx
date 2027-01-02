@@ -1,6 +1,6 @@
 import { colors, sizes, spacing } from "@sadaksetu/tokens";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { signIn } from "../../api/accounts";
 import { messageOf } from "../../api/client";
@@ -14,6 +14,8 @@ import {
   Screen,
   TextField,
 } from "../../components";
+import { findOwners, type WaitingOwner } from "../../offline/queueFiles";
+import { ownerText } from "../../offline/queueText";
 import { cleanPhone, phoneProblem } from "../../session/fields";
 
 export default function SignInScreen() {
@@ -24,6 +26,11 @@ export default function SignInScreen() {
   const [areProblemsShown, setProblemsShown] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [isBusy, setBusy] = useState(false);
+  const [owners, setOwners] = useState<WaitingOwner[]>([]);
+
+  useEffect(() => {
+    findOwners().then(setOwners, () => undefined);
+  }, []);
 
   const phoneError = phoneProblem(phone);
   const passwordError = password ? undefined : "Enter your password";
@@ -60,6 +67,15 @@ export default function SignInScreen() {
               : "Report a pothole and follow it until it is fixed."}
           </AppText>
         </View>
+        {owners.map((owner) => (
+          <Message
+            key={owner.phoneEnd}
+            kind="info"
+            icon="schedule"
+            title="Not sent yet"
+            message={ownerText(owner)}
+          />
+        ))}
         <Card>
           <View style={styles.form}>
             <TextField

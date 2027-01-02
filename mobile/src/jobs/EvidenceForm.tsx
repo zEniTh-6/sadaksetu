@@ -16,6 +16,7 @@ import {
   TextField,
 } from "../components";
 import type { PhoneLocation, ReportPhoto } from "../report/draft";
+import { NotSavedError } from "../lib/notSaved";
 import { findPhoneLocation } from "../report/phoneLocation";
 
 const MAX_NOTE = 1000;
@@ -30,6 +31,7 @@ interface Props {
   noteLabel?: string;
   sendLabel: string;
   sendNote: string;
+  // Ends when the photos are sent, or saved on the phone for later.
   send: (evidence: Evidence) => Promise<void>;
 }
 
@@ -146,7 +148,11 @@ export function EvidenceForm({
         </AppText>
         {error !== undefined && (
           <Message
-            title="The photos were not sent"
+            title={
+              error instanceof NotSavedError
+                ? "Not saved"
+                : "The photos were not sent"
+            }
             message={
               error instanceof ApiError && error.status === 0
                 ? `${error.message} Your photos are still here. Keep the app open and try again.`
