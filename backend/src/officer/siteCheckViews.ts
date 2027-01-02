@@ -11,15 +11,23 @@ import {
   type SiteCheck,
 } from "../db/siteChecks";
 import { distanceM } from "../domain/geo";
+import { isWaitTooLong } from "../domain/lateWork";
 import { CHECK_REASON_NAMES } from "../domain/siteCheck";
+import { otherStart } from "../domain/visitStart";
 import { issueSummary } from "../issues/views";
+import { loadCalendar } from "./assignments";
 import { photoView } from "./verificationViews";
 
 type Settings = Pick<Config, "verification">;
 
 // The longest wait comes first.
-export function siteCheckList(officerId: number) {
+export function siteCheckList(
+  officerId: number,
+  { alerts, deadlines }: Pick<Config, "alerts" | "deadlines">,
+) {
   return withConnection(async (connection) => {
+    const calendar = await loadCalendar(connection, deadlines);
+    const now = new Date();
     const checks = await findOpenChecks(connection);
     const issues = await findIssuesByIds(
       connection,
@@ -29,14 +37,24 @@ export function siteCheckList(officerId: number) {
       connection,
       checks.map(({ id }) => id),
     );
-    return checks.map((check) => ({
-      ...issueSummary(issues.get(check.issueId)!),
-      ...requestView(check),
-      hasOwnVisit: visits.some(
-        (visit) =>
-          visit.siteCheckId === check.id && visit.officerId === officerId,
-      ),
-    }));
+    return checks.map((check) => {
+      const started = visits.filter(
+        ({ siteCheckId }) => siteCheckId === check.id,
+      );
+      return {
+        ...issueSummary(issues.get(check.issueId)!),
+        ...requestView(check),
+        isHighRisk: check.reason === "HIGH_RISK",
+        isWaitingLong: isWaitTooLong(
+          check.requestedAt,
+          now,
+          alerts.siteCheckLimitDays,
+          calendar,
+        ),
+        hasOwnVisit: started.some((visit) => visit.officerId === officerId),
+        otherStartedAt: otherStart(started, officerId, now),
+      };
+    });
   });
 }
 

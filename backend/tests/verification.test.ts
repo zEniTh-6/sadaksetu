@@ -1129,3 +1129,64 @@ test("the Officer who assigned the job can be kept from checking it", async () =
   await visitSite(submissionId, "REPAIRED", { token });
   expect((await decide(issueId, "approve")).status).toBe(200);
 });
+
+describe("the daily route", () => {
+  const visitsOf = async (token = patil.accessToken) =>
+    (await get("/officer/visits", token)).body;
+
+  test("gets the limits for the location, and whether a visit waits too long", async () => {
+    const { issueId } = await addWaitingRepair();
+    expect(await visitsOf()).toMatchObject({
+      route: { maxAgeMinutes: 10, maxErrorM: 500 },
+      visits: [{ isWaitingLong: false, otherStartedAt: null }],
+    });
+    await moveBack(
+      issueId,
+      timeInCity(daysAgo(12), 10),
+      timeInCity(daysAgo(10), 10),
+    );
+    expect((await visitsOf()).visits).toMatchObject([{ isWaitingLong: true }]);
+  });
+
+  test("shows that another Officer has started, and never where photos were taken", async () => {
+    const { submissionId } = await addWaitingRepair({
+      device_lat: "16.8911",
+      device_lng: "74.6422",
+    });
+    await sendSitePhoto(submissionId, HERE, kale.accessToken);
+
+    const seen = await get("/officer/visits");
+    expect(seen.body.visits).toMatchObject([
+      {
+        ownVisit: "NONE",
+        otherStartedAt: expect.any(String),
+        latitude: 16.8524,
+        longitude: 74.5815,
+      },
+    ]);
+    expect(seen.text).not.toMatch(/16\.89|74\.64|Ravi Kale|distanceM/);
+    expect((await visitsOf(kale.accessToken)).visits).toMatchObject([
+      { ownVisit: "STARTED", otherStartedAt: null },
+    ]);
+
+    expect((await sendSitePhoto(submissionId)).status).toBe(201);
+  });
+
+  test("a visit that another Officer has finished waits for the Admin", async () => {
+    const { submissionId } = await addWaitingRepair();
+    await visitSite(submissionId, "REPAIRED", { token: kale.accessToken });
+    expect((await visitsOf()).visits).toMatchObject([
+      { waitingFor: "DECISION", ownVisit: "NONE", otherStartedAt: null },
+    ]);
+  });
+
+  test("leaves out the jobs that this Officer assigned, if that is not allowed", async () => {
+    await addWaitingRepair();
+    app = createApp({
+      ...config,
+      verification: { ...config.verification, assignerMayVerify: false },
+    });
+    expect((await visitsOf()).visits).toEqual([]);
+    expect((await visitsOf(kale.accessToken)).visits).toHaveLength(1);
+  });
+});

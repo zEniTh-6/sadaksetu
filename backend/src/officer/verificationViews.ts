@@ -27,6 +27,7 @@ import {
 import type { User } from "../db/users";
 import { distanceM } from "../domain/geo";
 import { lateArrival, readClock } from "../domain/deadlineClock";
+import { isWaitTooLong } from "../domain/lateWork";
 import { correctedTime } from "../domain/phoneTime";
 import { PRIORITIES } from "../domain/priority";
 import {
@@ -35,6 +36,7 @@ import {
   readDecision,
   readWaiting,
 } from "../domain/repairDecision";
+import { otherStart } from "../domain/visitStart";
 import { issueSummary } from "../issues/views";
 import { loadCalendar } from "./assignments";
 import { hiddenFrom, hiddenView, photoUrls } from "./hiddenRepairs";
@@ -94,9 +96,14 @@ export async function findWaitingRepairs(
 
 // The repairs that wait for a visit or a decision. Nothing here says what the
 // contractor sent, because the Officer may not have been there yet.
-export function visitList(officerId: number, settings: Settings) {
+export function visitList(
+  officerId: number,
+  settings: Settings & Pick<Config, "alerts">,
+) {
   return withConnection(async (connection) => {
     const repairs = await findWaitingRepairs(connection, settings);
+    const calendar = await loadCalendar(connection, settings.deadlines);
+    const now = new Date();
     return repairs
       .filter(({ job }) => mayVerify(officerId, job, settings))
       .map(({ view, visits }) => ({
@@ -104,6 +111,19 @@ export function visitList(officerId: number, settings: Settings) {
         ownVisit: visitState(
           visits.filter((visit) => visit.officerId === officerId),
           visits,
+        ),
+        isWaitingLong:
+          view.waitingFor === "VISIT" &&
+          isWaitTooLong(
+            view.waitingSince,
+            now,
+            settings.alerts.visitLimitDays,
+            calendar,
+          ),
+        otherStartedAt: otherStart(
+          visits.filter(({ revisitOf }) => revisitOf === latestRequest(visits)),
+          officerId,
+          now,
         ),
       }));
   });

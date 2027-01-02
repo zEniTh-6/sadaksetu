@@ -38,6 +38,7 @@ test("reads the settings from the environment", () => {
     },
     ai: null,
     feed: { fixedRecentlyDays: 30 },
+    route: { maxAgeMinutes: 10, maxErrorM: 500 },
     locationCheck: {
       mismatchM: 100,
       accuracyFactor: 1.5,

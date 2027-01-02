@@ -10,11 +10,14 @@ import { siteCheckList, siteCheckView } from "./siteCheckViews";
 
 // Looks at the place of a report before it is decided. Any Officer can do one.
 export function siteCheckRoutes(
-  config: Pick<Config, "verification" | "locationCheck" | "reports">,
+  config: Pick<
+    Config,
+    "verification" | "locationCheck" | "reports" | "alerts" | "deadlines"
+  >,
 ): Router {
   const router = Router();
   router.get("/", async (req, res) => {
-    res.json({ siteChecks: await siteCheckList(currentUser(req).id) });
+    res.json({ siteChecks: await siteCheckList(currentUser(req).id, config) });
   });
   router.get("/:id", async (req, res) => {
     res.json(await load(req));
