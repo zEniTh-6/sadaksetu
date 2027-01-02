@@ -1,5 +1,10 @@
 import { ApiError } from "../src/api/client";
-import { keepPhoto, sendNewPhoto, sendReport } from "../src/api/issues";
+import {
+  addDetails,
+  keepPhoto,
+  sendNewPhoto,
+  sendReport,
+} from "../src/api/issues";
 import {
   isReady,
   phoneLocationText,
@@ -201,4 +206,32 @@ test("the question about a photo says why, and that the report is saved", () => 
   expect(photoDoubtText({ reason: "INDOOR", isConfirmed: true })).toEqual(
     expect.objectContaining({ title: "You confirmed this photo" }),
   );
+});
+
+test("added details name the question, and can go without a photo", async () => {
+  const fetchMock = jest.fn().mockResolvedValue({
+    ok: true,
+    status: 201,
+    json: async () => ({}),
+  });
+  global.fetch = fetchMock;
+  const details = {
+    clientRequestId: "0f8fad5b-d9cb-469f-a165-70867728950e",
+    details: " Behind the tea stall ",
+    phoneLocation: { state: "unavailable" as const },
+  };
+
+  await addDetails("12", { ...details, question: "4" });
+  await addDetails("12", {
+    ...details,
+    photo: { uri: "file:///1.jpg", capturedAt: "2027-01-22T06:00:00.000Z" },
+  });
+
+  const [[url, first], [, second]] = fetchMock.mock.calls;
+  expect(url).toMatch(/\/issues\/12\/details$/);
+  expect(first.body.get("info_request_id")).toBe("4");
+  expect(first.body.get("details")).toBe("Behind the tea stall");
+  expect(first.body.has("photo")).toBe(false);
+  expect(second.body.has("info_request_id")).toBe(false);
+  expect(second.body.has("photo")).toBe(true);
 });

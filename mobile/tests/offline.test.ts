@@ -412,6 +412,52 @@ describe("a visit without signal", () => {
   });
 });
 
+describe("a site check without signal", () => {
+  const checkPhoto: Action = { type: "CHECK_PHOTO", siteCheckId: 8, evidence };
+  const checkFinding: Action = {
+    type: "CHECK_FINDING",
+    siteCheckId: 8,
+    finding: { finding: "NOT_FOUND", notes: "Both sides" },
+  };
+
+  async function queueCheck() {
+    fetchMock.mockImplementation(noSignal);
+    await send(checkPhoto, "SMKC-000012", [photo]);
+    await send(checkFinding, "SMKC-000012");
+    fetchMock.mockReset();
+  }
+
+  test("sends the photo before the finding, which names its check", async () => {
+    await queueCheck();
+    const items = await waiting();
+    fetchMock.mockResolvedValue(reply(200));
+    sendNow();
+    await pass(1);
+    expect(paths()).toEqual([
+      "officer/site-checks/8/photos",
+      "officer/site-checks/8/finding",
+    ]);
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+      finding: "NOT_FOUND",
+      notes: "Both sides",
+      clientRequestId: items[1].id,
+    });
+  });
+
+  test("shows why a cancelled check is refused", async () => {
+    await queueCheck();
+    const message =
+      "This site check is no longer needed. The report was accepted.";
+    fetchMock.mockResolvedValue(refusal(message, "ISSUE_CHANGED"));
+    sendNow();
+    await pass(1);
+    expect((await waiting()).map(({ refusal }) => refusal?.message)).toEqual([
+      message,
+      message,
+    ]);
+  });
+});
+
 describe("I face this too, without signal", () => {
   const support: Action = {
     type: "SUPPORT",

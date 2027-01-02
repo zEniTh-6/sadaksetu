@@ -25,12 +25,24 @@ function notification(changes: Partial<Notification> = {}): Notification {
   };
 }
 
-const reminder = (overdue: number, visits: number, reinspections = 0) =>
+const reminder = (
+  overdue: number,
+  visits: number,
+  reinspections = 0,
+  siteChecks = 0,
+) =>
   notification({
     eventType: "REMINDER",
     issueId: null,
     issue: null,
-    lateCounts: { overdue, visits, decisions: 0, disputes: 0, reinspections },
+    lateCounts: {
+      overdue,
+      visits,
+      decisions: 0,
+      disputes: 0,
+      reinspections,
+      siteChecks,
+    },
   });
 
 describe("what a message opens", () => {
@@ -137,6 +149,10 @@ test("a reminder sums up what is late", () => {
   });
   expect(inboxEntry(reminder(0, 0, 1), "OFFICER")).toMatchObject({
     title: "Reminder: 1 disputed repair to check again",
+    path: "/todays-visits",
+  });
+  expect(inboxEntry(reminder(0, 0, 0, 1), "OFFICER")).toMatchObject({
+    title: "Reminder: 1 report waiting for a site check",
     path: "/todays-visits",
   });
 });

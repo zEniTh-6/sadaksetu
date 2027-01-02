@@ -47,6 +47,16 @@ const CITIZEN_EVENTS: Record<string, Event> = {
     title: "We need more detail on your report",
     opens: "report",
   },
+  REJECTION_UNDONE: {
+    icon: "history",
+    title: "SMKC looks at your report again",
+    opens: "report",
+  },
+  REJECTION_KEPT: {
+    icon: "gavel",
+    title: "SMKC keeps its decision about your report",
+    opens: "report",
+  },
   WORK_STARTED: {
     icon: "assignment",
     title: "Work has started on your report",
@@ -133,6 +143,20 @@ const OFFICER_EVENTS: Record<string, Event> = {
     icon: "close",
     title: "The check of a disputed repair was cancelled",
   },
+  SITE_CHECK_DONE: { icon: "pinDrop", title: "A report was checked on site" },
+  SITE_CHECK_CANCELLED: {
+    icon: "close",
+    title: "A site check is no longer needed",
+  },
+  DETAIL_ADDED: { icon: "inbox", title: "A citizen answered your question" },
+  REJECTION_UNDONE: {
+    icon: "history",
+    title: "An Admin undid your rejection of a report",
+  },
+  REJECTION_KEPT: {
+    icon: "gavel",
+    title: "An Admin kept your rejection of a report",
+  },
   ACTION_REQUESTED: {
     icon: "flag",
     title: "An Admin asks you to act on a late job",
@@ -202,7 +226,7 @@ export function inboxEntry(
       icon: "schedule",
       title: reminderTitle(lateCounts),
       path:
-        lateCounts.visits + lateCounts.reinspections > 0
+        lateCounts.visits + lateCounts.reinspections + lateCounts.siteChecks > 0
           ? "/todays-visits"
           : undefined,
     };
@@ -234,6 +258,7 @@ function reminderTitle({
   visits,
   decisions,
   reinspections,
+  siteChecks,
 }: LateCounts): string {
   const count = (total: number, one: string, many: string) =>
     total === 0 ? [] : [`${total} ${total === 1 ? one : many}`];
@@ -253,6 +278,11 @@ function reminderTitle({
       reinspections,
       "disputed repair to check again",
       "disputed repairs to check again",
+    ),
+    ...count(
+      siteChecks,
+      "report waiting for a site check",
+      "reports waiting for a site check",
     ),
   ];
   return `Reminder: ${parts.join(", ")}`;
