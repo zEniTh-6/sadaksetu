@@ -47,9 +47,10 @@ function SameProblem({ report }: { report: ReadyReport }) {
   const router = useRouter();
   const { setPhoto } = useReportDraft();
   const isOpen = useIsOpen();
-  const { pin, phoneLocation, photo, replaces } = report;
+  const { pin, phoneLocation, photo, recording, replaces } = report;
   const { latitude, longitude } = pin;
   const description = report.description.trim();
+  const about = description || "Voice message";
   const details = { description, pin, phoneLocation };
   const load = useCallback(
     () => findSameProblem({ latitude, longitude }),
@@ -66,9 +67,10 @@ function SameProblem({ report }: { report: ReadyReport }) {
     try {
       const sent = await submit(
         { type: "REPORT", report: details },
-        description,
+        about,
         isOpen,
         [photo],
+        recording,
       );
       forgetReplaced();
       if (!isOpen()) {
@@ -92,9 +94,10 @@ function SameProblem({ report }: { report: ReadyReport }) {
     try {
       const sent = await submit(
         { type: "SUPPORT", issueId: issue.id, report: details },
-        description,
+        about,
         isOpen,
         [photo],
+        recording,
       );
       forgetReplaced();
       if (!isOpen()) {
@@ -164,7 +167,7 @@ function SameProblem({ report }: { report: ReadyReport }) {
       <AppText variant="bodyLarge" color="textMuted">
         {hasNearby
           ? "These problems were already reported close to your pin."
-          : "Your photo, the place and your description go to SMKC. An Officer will review them."}
+          : "Your photo, the place and your description or recording go to SMKC. An Officer will review them."}
       </AppText>
       {!nearby && error !== undefined && (
         <Message

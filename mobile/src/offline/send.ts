@@ -3,7 +3,7 @@ import { sendProgress, sendRepair, startWork } from "../api/jobs";
 import { saveRecheck, sendRecheckPhoto } from "../api/rechecks";
 import { saveCheck, sendCheckPhoto } from "../api/siteChecks";
 import { saveFinding, sendSitePhoto } from "../api/visits";
-import type { ReportPhoto } from "../report/draft";
+import type { ReportPhoto, VoiceRecording } from "../report/draft";
 import type { Action } from "./actions";
 
 // What the server answers, if a screen needs it.
@@ -16,6 +16,7 @@ export async function sendAction(
   clientRequestId: string,
   action: Action,
   photos: ReportPhoto[],
+  recording?: VoiceRecording,
 ): Promise<Answer> {
   switch (action.type) {
     case "REPORT":
@@ -23,6 +24,7 @@ export async function sendAction(
         ...action.report,
         clientRequestId,
         photo: photos[0],
+        recording,
       });
     case "SUPPORT":
       await supportIssue(action.issueId);

@@ -31,6 +31,7 @@ import { QueuedPhotos } from "../../../../visits/QueuedPhotos";
 import { Photos } from "../../../../visits/SiteVisit";
 import { CHECK_FINDINGS, SIZES } from "../../../../visits/siteCheck";
 import { queuedVisit } from "../../../../visits/visit";
+import { VoiceNote } from "../../../../report/VoiceNote";
 
 export default function SiteCheckScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -101,6 +102,7 @@ function Report({ check }: { check: SiteCheck }) {
           height={220}
         />
         <AppText variant="input">{check.description}</AppText>
+        <VoiceNote voice={check.voice} reader="OFFICER" />
         <AppText variant="meta" color="textMuted">
           {`Reported ${formatDateTime(check.createdAt)}`}
         </AppText>

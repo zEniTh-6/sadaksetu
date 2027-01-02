@@ -32,6 +32,7 @@ import { FindingForm } from "../../../../visits/FindingForm";
 import { QueuedPhotos } from "../../../../visits/QueuedPhotos";
 import { Flags, Photos, SiteVisit } from "../../../../visits/SiteVisit";
 import { decisionText, openVisit, queuedVisit } from "../../../../visits/visit";
+import { VoiceNote } from "../../../../report/VoiceNote";
 
 export default function VisitScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -94,6 +95,7 @@ function Report({ issue }: { issue: RepairDetails }) {
           height={220}
         />
         <AppText variant="input">{issue.description}</AppText>
+        <VoiceNote voice={issue.voice} reader="OFFICER" />
         <AppText variant="meta" color="textMuted">
           {`Reported ${formatDateTime(issue.createdAt)}`}
         </AppText>

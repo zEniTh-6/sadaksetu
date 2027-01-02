@@ -1,5 +1,6 @@
 import type { IssueStatus, Priority } from "@sadaksetu/tokens";
 import { callApi } from "./client";
+import type { IssueSummary } from "./issues";
 import { evidenceForm, type Evidence, type Reopening } from "./jobs";
 import type { NewRecheckFinding, RepairPhoto, Visit } from "./visits";
 
@@ -10,6 +11,7 @@ export interface RecheckToMake {
   reference: string;
   status: IssueStatus;
   description: string;
+  voice: IssueSummary["voice"];
   latitude: number;
   longitude: number;
   photoUrl: string;

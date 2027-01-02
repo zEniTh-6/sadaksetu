@@ -1,5 +1,5 @@
 import type { QueuedItem } from "../offline/actions";
-import { photoUri } from "../offline/queueFiles";
+import { fileUri } from "../offline/queueFiles";
 
 export interface Coordinates {
   latitude: number;
@@ -15,13 +15,21 @@ export interface ReportPhoto {
   capturedAt: string;
 }
 
+// A WAV file on the phone.
+export interface VoiceRecording {
+  uri: string;
+  language: "mr" | "hi" | "en" | "OTHER";
+}
+
 export interface ReportDraft {
   // Made once per report, so that a retry never creates a second one.
   clientRequestId: string;
   photo?: ReportPhoto;
   pin?: Coordinates;
   phoneLocation: PhoneLocation;
+  // Can be empty if there is a recording.
   description: string;
+  recording?: VoiceRecording;
   // The item on the phone that this takes the place of.
   replaces?: string;
 }
@@ -47,7 +55,7 @@ export function draftFrom(
   clientRequestId: string,
   item: QueuedItem,
 ): ReportDraft {
-  const { action, photos } = item;
+  const { action, photos, recording } = item;
   if (action.type !== "REPORT" && action.type !== "SUPPORT") {
     return startDraft(clientRequestId);
   }
@@ -55,13 +63,19 @@ export function draftFrom(
   return {
     clientRequestId,
     ...action.report,
-    photo: { uri: photoUri(item, name), capturedAt },
+    photo: { uri: fileUri(item, name), capturedAt },
+    recording: recording && {
+      uri: fileUri(item, recording.name),
+      language: recording.language,
+    },
     replaces: item.id,
   };
 }
 
 export function isReady(draft: ReportDraft): draft is ReadyReport {
-  return Boolean(draft.photo && draft.pin && draft.description.trim());
+  return Boolean(
+    draft.photo && draft.pin && (draft.description.trim() || draft.recording),
+  );
 }
 
 // The pin starts at the phone, but a pin that the person has placed stays.

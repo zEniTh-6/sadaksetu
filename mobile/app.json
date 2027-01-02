@@ -31,6 +31,13 @@
         {
           "locationWhenInUsePermission": "SadakSetu uses your location to place the pin near the road problem."
         }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "SadakSetu uses the microphone when you record a voice message for a report.",
+          "enableBackgroundPlayback": false
+        }
       ]
     ]
   }

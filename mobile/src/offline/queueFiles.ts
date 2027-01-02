@@ -1,6 +1,6 @@
 import { Directory, File, Paths } from "expo-file-system";
 import { NotSavedError } from "../lib/notSaved";
-import type { ReportPhoto } from "../report/draft";
+import type { ReportPhoto, VoiceRecording } from "../report/draft";
 import type { QueuedItem } from "./actions";
 
 // Not the cache, because the phone may empty that one at any time.
@@ -9,16 +9,21 @@ const folderOf = ({ id, userId }: Pick<QueuedItem, "id" | "userId">) =>
   new Directory(root(), String(userId), id);
 
 const ITEM = "item.json";
+const RECORDING = "recording.wav";
 
-export function photoUri(item: QueuedItem, name: string): string {
+export function fileUri(item: QueuedItem, name: string): string {
   return new File(folderOf(item), name).uri;
 }
+
+// A file of an item that still waits, which only the queue may delete.
+export const isQueued = (uri: string) => uri.startsWith(root().uri);
 
 // Returns only when the photos and the details are really on the phone. Nothing
 // stays behind when that fails.
 export async function storeItem(
   item: Omit<QueuedItem, "photos">,
   photos: ReportPhoto[],
+  recording?: VoiceRecording,
 ): Promise<QueuedItem> {
   const folder = folderOf(item);
   const stored: QueuedItem = {
@@ -27,22 +32,31 @@ export async function storeItem(
       name: `${index}.jpg`,
       capturedAt,
     })),
+    ...(recording && {
+      recording: { name: RECORDING, language: recording.language },
+    }),
   };
   try {
     folder.create({ intermediates: true, idempotent: true });
     for (const [index, { uri }] of photos.entries()) {
-      const source = new File(uri);
-      const copy = new File(folder, stored.photos[index].name);
-      await source.copy(copy);
-      if (!copy.exists || copy.size === 0 || copy.size !== source.size) {
-        throw new Error("The photo is not complete");
-      }
+      await copyFile(uri, new File(folder, stored.photos[index].name));
+    }
+    if (recording) {
+      await copyFile(recording.uri, new File(folder, RECORDING));
     }
     await writeItem(stored);
     return stored;
   } catch {
     removeItem(item);
     throw new NotSavedError();
+  }
+}
+
+async function copyFile(uri: string, copy: File): Promise<void> {
+  const source = new File(uri);
+  await source.copy(copy);
+  if (!copy.exists || copy.size === 0 || copy.size !== source.size) {
+    throw new Error("The file is not complete");
   }
 }
 

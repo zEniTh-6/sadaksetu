@@ -3,26 +3,34 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
-import { findItem } from "../offline/queue";
+import { deleteFile, findItem } from "../offline/queue";
+import { isQueued } from "../offline/queueFiles";
 import {
+  MAX_DESCRIPTION,
   draftFrom,
   startDraft,
   withPhoneLocation,
   type Coordinates,
   type ReportDraft,
   type ReportPhoto,
+  type VoiceRecording,
 } from "./draft";
 import { findPhoneLocation, PATIENT_WAIT_MS } from "./phoneLocation";
+import { withWrittenText } from "./voice";
 
 interface ReportDraftContext {
   draft: ReportDraft;
   setPhoto: (photo: ReportPhoto | undefined) => void;
   setPin: (pin: Coordinates | undefined) => void;
   setDescription: (description: string) => void;
+  setRecording: (recording: VoiceRecording | undefined) => void;
+  addWrittenText: (text: string) => void;
   updatePhoneLocation: () => Promise<void>;
 }
 
@@ -49,6 +57,25 @@ export function ReportDraftProvider({
     setDraft((before) => withPhoneLocation(before, location));
   }, []);
 
+  // Only the last recording is kept, and none when the person leaves. One that
+  // waits to be sent is a copy in the queue.
+  const latest = useRef(draft.recording?.uri);
+  const setRecording = useCallback((recording: VoiceRecording | undefined) => {
+    if (latest.current && !isQueued(latest.current)) {
+      deleteFile(latest.current);
+    }
+    latest.current = recording?.uri;
+    setDraft((before) => ({ ...before, recording }));
+  }, []);
+  useEffect(
+    () => () => {
+      if (latest.current && !isQueued(latest.current)) {
+        deleteFile(latest.current);
+      }
+    },
+    [],
+  );
+
   const value = useMemo(
     () => ({
       draft,
@@ -58,9 +85,19 @@ export function ReportDraftProvider({
         setDraft((before) => ({ ...before, pin })),
       setDescription: (description: string) =>
         setDraft((before) => ({ ...before, description })),
+      setRecording,
+      addWrittenText: (text: string) =>
+        setDraft((before) => ({
+          ...before,
+          description: withWrittenText(
+            before.description,
+            text,
+            MAX_DESCRIPTION,
+          ),
+        })),
       updatePhoneLocation,
     }),
-    [draft, updatePhoneLocation],
+    [draft, setRecording, updatePhoneLocation],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

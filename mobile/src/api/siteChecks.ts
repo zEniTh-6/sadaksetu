@@ -1,5 +1,6 @@
 import type { IssueStatus } from "@sadaksetu/tokens";
 import { callApi } from "./client";
+import type { IssueSummary } from "./issues";
 import { evidenceForm, type Evidence } from "./jobs";
 import type { RepairPhoto } from "./visits";
 
@@ -13,6 +14,7 @@ export interface SiteCheckToMake {
   reference: string;
   status: IssueStatus;
   description: string;
+  voice: IssueSummary["voice"];
   latitude: number;
   longitude: number;
   photoUrl: string;

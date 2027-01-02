@@ -16,7 +16,7 @@ import {
 import { formatDateTime } from "../lib/dates";
 import { isWaiting, titleOf, type QueuedItem } from "../offline/actions";
 import { deleteItem, sendNow, tryAgain, useQueue } from "../offline/queue";
-import { photoUri } from "../offline/queueFiles";
+import { fileUri } from "../offline/queueFiles";
 
 export default function WaitingScreen() {
   const items = useQueue();
@@ -57,7 +57,7 @@ function Item({ item }: { item: QueuedItem }) {
         <SectionTitle title={titleOf(item)} note={item.about} />
         {photos.length > 0 && (
           <Image
-            source={{ uri: photoUri(item, photos[0].name) }}
+            source={{ uri: fileUri(item, photos[0].name) }}
             contentFit="cover"
             style={styles.photo}
             accessibilityLabel="The photo that waits"

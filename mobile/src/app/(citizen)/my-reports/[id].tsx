@@ -25,6 +25,7 @@ import { AddedDetails } from "../../../report/AddedDetails";
 import { PhotoDoubt } from "../../../report/PhotoDoubt";
 import { buildTimeline, closureText } from "../../../report/timeline";
 import { WithdrawReport } from "../../../report/WithdrawReport";
+import { VoiceNote } from "../../../report/VoiceNote";
 
 export default function ReportScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -86,6 +87,7 @@ function Details({ issue, onChange }: { issue: Issue; onChange: () => void }) {
             height={220}
           />
           <AppText variant="input">{issue.description}</AppText>
+          <VoiceNote voice={issue.voice} reader="CITIZEN" />
           <AppText variant="meta" color="textMuted">
             {`Reported ${formatDateTime(issue.createdAt)}`}
           </AppText>

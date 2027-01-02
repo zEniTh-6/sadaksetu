@@ -1,6 +1,6 @@
 import { spacing } from "@sadaksetu/tokens";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
   Button,
@@ -9,14 +9,22 @@ import {
   StepProgress,
   TextField,
 } from "../../../components";
+import type { VoiceSettings } from "../../../api/issues";
+import { readCity } from "../../../offline/refresh";
 import { MAX_DESCRIPTION } from "../../../report/draft";
 import { useReportDraft } from "../../../report/ReportDraftProvider";
+import { VoiceMessage } from "../../../report/VoiceMessage";
 
 export default function DescriptionStep() {
   const router = useRouter();
   const { draft, setDescription } = useReportDraft();
   const [isProblemShown, setProblemShown] = useState(false);
-  const isEmpty = draft.description.trim() === "";
+  const [voice, setVoice] = useState<VoiceSettings>();
+  const isEmpty = draft.description.trim() === "" && !draft.recording;
+
+  useEffect(() => {
+    void readCity().then((city) => setVoice(city?.voice ?? undefined));
+  }, []);
 
   function next() {
     if (isEmpty) {
@@ -44,6 +52,7 @@ export default function DescriptionStep() {
               : undefined
           }
         />
+        {voice && <VoiceMessage settings={voice} />}
         <Button size="large" label="Next" onPress={next} />
       </View>
     </Screen>

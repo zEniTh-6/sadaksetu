@@ -16,6 +16,11 @@ export interface IssueSummary {
   status: IssueStatus;
   isBeingChecked: boolean;
   description: string;
+  // Where the description comes from, if there was a voice message.
+  voice: {
+    textState:
+      "CITIZEN" | "WAITING" | "UNCHECKED" | "NOT_TRANSCRIBED" | "OFFICER";
+  } | null;
   supportCount: number;
   closure: { type: ClosureType; reason: string; closedAt: string } | null;
   photoUrl: string;
@@ -116,7 +121,13 @@ function reportForm(report: ReadyReport): FormData {
   const { phoneLocation } = report;
   const form = new FormData();
   form.append("client_request_id", report.clientRequestId);
-  form.append("description", report.description.trim());
+  if (report.description.trim()) {
+    form.append("description", report.description.trim());
+  }
+  if (report.recording) {
+    form.append("voice_language", report.recording.language);
+    form.append("recording", new File(report.recording.uri));
+  }
   form.append("lat", String(report.pin.latitude));
   form.append("lng", String(report.pin.longitude));
   form.append("captured_at", report.photo.capturedAt);
@@ -156,9 +167,17 @@ export function findPlacesNearby(pin: {
   return callApi(`/issues/around?lat=${pin.latitude}&lng=${pin.longitude}`);
 }
 
+export interface VoiceSettings {
+  maxSeconds: number;
+  // After this, the report goes on without the text.
+  waitSeconds: number;
+}
+
 export interface City {
   outline: [longitude: number, latitude: number][];
   marginM: number;
+  // Missing when SMKC has switched voice off.
+  voice?: VoiceSettings | null;
 }
 
 export const findCity = () => callApi<City>("/city");

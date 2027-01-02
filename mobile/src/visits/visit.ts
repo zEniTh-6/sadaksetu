@@ -7,7 +7,7 @@ import type {
 } from "../api/visits";
 import { formatDateTime } from "../lib/dates";
 import { isWaiting, type Action, type QueuedItem } from "../offline/actions";
-import { photoUri } from "../offline/queueFiles";
+import { fileUri } from "../offline/queueFiles";
 
 export const FINDINGS: Record<Finding, string> = {
   REPAIRED: "Repaired",
@@ -90,7 +90,7 @@ export function queuedVisit(
   return {
     photos: own.flatMap((item) =>
       item.photos.map(({ name, capturedAt }) => ({
-        uri: photoUri(item, name),
+        uri: fileUri(item, name),
         capturedAt,
       })),
     ),

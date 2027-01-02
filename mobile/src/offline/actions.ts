@@ -1,6 +1,10 @@
 import type { NewCheckFinding } from "../api/siteChecks";
 import type { NewFinding, NewRecheckFinding } from "../api/visits";
-import type { Coordinates, PhoneLocation } from "../report/draft";
+import type {
+  Coordinates,
+  PhoneLocation,
+  VoiceRecording,
+} from "../report/draft";
 
 interface ReportDetails {
   description: string;
@@ -59,6 +63,11 @@ export interface QueuedPhoto {
   capturedAt: string;
 }
 
+export interface QueuedRecording {
+  name: string;
+  language: VoiceRecording["language"];
+}
+
 export interface QueuedItem {
   // Also the client_request_id, so that sending it again never saves it twice.
   id: string;
@@ -70,6 +79,8 @@ export interface QueuedItem {
   savedAt: string;
   action: Action;
   photos: QueuedPhoto[];
+  // The voice message of a report.
+  recording?: QueuedRecording;
   // Why the server does not take it. It then stays until the person decides.
   refusal?: { message: string; code?: string };
 }

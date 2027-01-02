@@ -27,6 +27,7 @@ import { FindingForm } from "../../../../visits/FindingForm";
 import { QueuedPhotos } from "../../../../visits/QueuedPhotos";
 import { Photos, SiteVisit } from "../../../../visits/SiteVisit";
 import { queuedVisit } from "../../../../visits/visit";
+import { VoiceNote } from "../../../../report/VoiceNote";
 
 export default function RecheckScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -188,6 +189,7 @@ function Repair({ recheck }: { recheck: Recheck }) {
             height={220}
           />
           <AppText variant="input">{recheck.description}</AppText>
+          <VoiceNote voice={recheck.voice} reader="OFFICER" />
           <AppText variant="meta" color="textMuted">
             {`Reported ${formatDateTime(recheck.createdAt)}`}
           </AppText>

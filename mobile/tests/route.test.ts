@@ -213,6 +213,7 @@ describe("the lists of the server", () => {
     reference: "SMKC-000012",
     status: "IN_PROGRESS" as const,
     description: "Deep pothole",
+    voice: null,
     latitude: 16.8524,
     longitude: 74.5815,
     photoUrl: "/p",

@@ -2,7 +2,7 @@ import { randomUUID } from "expo-crypto";
 import { File } from "expo-file-system";
 import { useSyncExternalStore } from "react";
 import { ApiError, messageOf } from "../api/client";
-import type { ReportPhoto } from "../report/draft";
+import type { ReportPhoto, VoiceRecording } from "../report/draft";
 import { currentSession } from "../session/session";
 import {
   isWaiting,
@@ -12,7 +12,7 @@ import {
   type QueuedItem,
 } from "./actions";
 import {
-  photoUri,
+  fileUri,
   readItems,
   removeItem,
   storeItem,
@@ -131,10 +131,14 @@ async function sendAll(): Promise<void> {
     }
     try {
       const photos = item.photos.map(({ name, capturedAt }) => ({
-        uri: photoUri(item, name),
+        uri: fileUri(item, name),
         capturedAt,
       }));
-      const answer = await sendAction(item.id, item.action, photos);
+      const recording = item.recording && {
+        uri: fileUri(item, item.recording.name),
+        language: item.recording.language,
+      };
+      const answer = await sendAction(item.id, item.action, photos, recording);
       lostCount = 0;
       removeItem(item);
       sentCount++;
@@ -232,6 +236,7 @@ export async function submit(
   about: string,
   isOpen: () => boolean,
   photos: ReportPhoto[] = [],
+  recording?: VoiceRecording,
 ): Promise<Submitted> {
   const { user } = currentSession()!;
   const id = randomUUID();
@@ -247,9 +252,10 @@ export async function submit(
         action,
       },
       photos,
+      recording,
     );
   } catch (notSaved) {
-    return sendUnsaved(id, action, photos, notSaved);
+    return sendUnsaved(id, action, photos, recording, notSaved);
   }
   const outcome = new Promise<Outcome>((tell) =>
     watchers.set(id, { isOpen, tell }),
@@ -262,6 +268,9 @@ export async function submit(
     throw result.error;
   }
   photos.forEach(({ uri }) => deleteFile(uri));
+  if (recording) {
+    deleteFile(recording.uri);
+  }
   return result ? { isSent: true, answer: result.answer } : { isSent: false };
 }
 
@@ -285,10 +294,14 @@ async function sendUnsaved(
   id: string,
   action: Action,
   photos: ReportPhoto[],
+  recording: VoiceRecording | undefined,
   notSaved: unknown,
 ): Promise<Submitted> {
   try {
-    return { isSent: true, answer: await sendAction(id, action, photos) };
+    return {
+      isSent: true,
+      answer: await sendAction(id, action, photos, recording),
+    };
   } catch (error) {
     const isRefused =
       error instanceof ApiError && error.status >= 400 && error.status < 500;
@@ -296,7 +309,7 @@ async function sendUnsaved(
   }
 }
 
-function deleteFile(uri: string): void {
+export function deleteFile(uri: string): void {
   try {
     new File(uri).delete();
   } catch {

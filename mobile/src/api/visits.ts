@@ -1,5 +1,6 @@
 import type { FlagType, IssueStatus, Priority } from "@sadaksetu/tokens";
 import { callApi } from "./client";
+import type { IssueSummary } from "./issues";
 import { evidenceForm, type Evidence } from "./jobs";
 
 export type Finding = "REPAIRED" | "PARTLY_REPAIRED" | "NOT_REPAIRED";
@@ -9,6 +10,7 @@ interface RepairIssue {
   reference: string;
   status: IssueStatus;
   description: string;
+  voice: IssueSummary["voice"];
   latitude: number;
   longitude: number;
   photoUrl: string;
