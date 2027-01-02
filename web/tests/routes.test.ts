@@ -97,6 +97,7 @@ describe("the /api pass-through", () => {
   test.each([
     "/me/notifications",
     "/admin/disputes/1",
+    "/admin/rejections/1",
     "/admin/overview",
     "/admin/issues?list=REPORTED",
     "/admin/jobs?list=OPEN",

@@ -5,6 +5,7 @@ type EntityType =
   | "ISSUE"
   | "REPORT_PHOTO"
   | "INFO_REQUEST"
+  | "ADDED_DETAIL"
   | "PROGRESS_UPDATE"
   | "REPAIR_SUBMISSION"
   | "SITE_PHOTO"

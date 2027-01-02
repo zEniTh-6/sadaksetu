@@ -7,6 +7,7 @@ export interface LateCounts {
   decisions: number;
   disputes: number;
   reinspections: number;
+  siteChecks: number;
 }
 
 export interface Notification {

@@ -34,6 +34,7 @@ test("reads the settings from the environment", () => {
       duplicates: { textFrom: 0.6, photoBits: 10, minTextLength: 15 },
       recurrence: { radiusM: 50, windowDays: 90 },
       phoneTime: { clockLimitMinutes: 10, ageLimitHours: 72 },
+      detailWindowDays: 14,
     },
     ai: null,
     feed: { fixedRecentlyDays: 30 },
@@ -71,6 +72,7 @@ test("reads the settings from the environment", () => {
       decisionLimitDays: 2,
       disputeLimitDays: 2,
       reinspectionLimitDays: 2,
+      siteCheckLimitDays: 2,
       reminderRepeatDays: 1,
     },
     verification: {

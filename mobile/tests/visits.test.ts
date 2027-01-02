@@ -5,6 +5,11 @@ import {
   type Visit,
 } from "../src/api/visits";
 import {
+  readCheckDraft,
+  SIZES,
+  type CheckDraft,
+} from "../src/visits/siteCheck";
+import {
   decisionText,
   differsFromEarlier,
   isToVisit,
@@ -165,5 +170,32 @@ describe("sending", () => {
       revisitId: null,
       clientRequestId: "an-id",
     });
+  });
+});
+
+describe("the finding of a site check", () => {
+  test.each([
+    [{ notes: "" }, { finding: expect.any(String) }],
+    [{ finding: "CONFIRMED", notes: "" }, { size: expect.any(String) }],
+    [{ finding: "NOT_FOUND", notes: " " }, { notes: "Write where you looked" }],
+  ] as [CheckDraft, object][])("%j is not complete", (incomplete, errors) => {
+    expect(readCheckDraft(incomplete)).toEqual({ errors });
+  });
+
+  test("has a size only for a problem that was found", () => {
+    expect(
+      readCheckDraft({ finding: "CONFIRMED", size: "LARGE", notes: " " }),
+    ).toEqual({ finding: { finding: "CONFIRMED", size: "LARGE", notes: "" } });
+    expect(
+      readCheckDraft({ finding: "NOT_FOUND", size: "LARGE", notes: "Here" }),
+    ).toEqual({ finding: { finding: "NOT_FOUND", notes: "Here" } });
+  });
+
+  test("says what each size means", () => {
+    expect(Object.values(SIZES).map(({ meaning }) => meaning)).toEqual([
+      "under 30 cm across",
+      "30 cm to 1 m across",
+      "over 1 m across",
+    ]);
   });
 });

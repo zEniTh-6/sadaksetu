@@ -155,6 +155,7 @@ test("the menu of the Admin has every page, with the repairs first", async () =>
   ).toEqual([
     "Repairs to approve",
     "Disputes",
+    "Rejected, new details",
     "Overview",
     "Escalations",
     "Audit log",

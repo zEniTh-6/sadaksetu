@@ -126,6 +126,7 @@ export async function hasSystemFlag(
     `SELECT id FROM issue_flags
      WHERE issue_id = :issue_id AND flag_type = :flag_type
        AND raised_source = 'SYSTEM' AND assignment_id IS NULL
+       AND inspection_id IS NULL
        AND (:photo_id IS NULL OR cleared_at IS NULL
             OR cleared_at >= (SELECT p.created_at FROM issue_photos p
                               WHERE p.id = :photo_id))`,
@@ -357,13 +358,14 @@ export async function findOpenRepairMismatch(
 export async function findOpenReportFlag(
   connection: Connection,
   issueId: number,
-  type: SystemFlag,
+  type: SystemFlag | "PENDING_REVIEW",
 ): Promise<number | undefined> {
   const [row] = await queryOn<{ ID: number }>(
     connection,
     `SELECT id FROM issue_flags
      WHERE issue_id = :issue_id AND flag_type = :flag_type
-       AND assignment_id IS NULL AND cleared_at IS NULL`,
+       AND assignment_id IS NULL AND inspection_id IS NULL
+       AND cleared_at IS NULL`,
     { issue_id: issueId, flag_type: type },
   );
   return row?.ID;

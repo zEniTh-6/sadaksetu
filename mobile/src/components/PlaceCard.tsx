@@ -3,16 +3,26 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { openDirections } from "../jobs/openDirections";
 import type { Coordinates } from "../report/draft";
+import { AppText } from "./AppText";
 import { Button } from "./Button";
 import { Card } from "./Card";
 import { MapPicker } from "./MapPicker";
 import { Message } from "./Message";
 import { SectionTitle } from "./SectionTitle";
 
-export function PlaceCard({ latitude, longitude }: Coordinates) {
+interface Props extends Coordinates {
+  // Where the citizen's phone was, which can be nearer to the problem.
+  phone?:
+    (Coordinates & { accuracyM: number | null; distanceM: number }) | null;
+}
+
+export function PlaceCard({ latitude, longitude, phone }: Props) {
   const [hasFailed, setFailed] = useState(false);
   // The map moves only when the place changes, not on every render.
   const [pin] = useState({ latitude, longitude });
+  const [phonePlace] = useState(
+    () => phone && { state: "found" as const, ...phone },
+  );
   return (
     <Card>
       <View style={styles.section}>
@@ -20,7 +30,18 @@ export function PlaceCard({ latitude, longitude }: Coordinates) {
           title="Place"
           note={`${latitude.toFixed(5)}, ${longitude.toFixed(5)}`}
         />
-        <MapPicker pin={pin} />
+        <MapPicker
+          pin={pin}
+          ownPin={phonePlace ?? undefined}
+          phoneLocation={phonePlace ?? undefined}
+        />
+        {phone !== undefined && (
+          <AppText>
+            {phone
+              ? `The dot is the citizen's phone, ${phone.distanceM} m from the pin${phone.accuracyM === null ? "" : `, accurate to ${Math.round(phone.accuracyM)} m`}.`
+              : "The citizen's phone sent no location, so there is only the pin."}
+          </AppText>
+        )}
         {hasFailed && (
           <Message
             title="No map app was found"

@@ -613,6 +613,32 @@ export async function updateClosure(
   );
 }
 
+// The issue has the status it had before.
+export async function removeClosure(
+  connection: Connection,
+  issueId: number,
+): Promise<void> {
+  await connection.execute(
+    `UPDATE issues
+     SET closure_type = NULL, closure_reason = NULL, closed_by = NULL,
+         closed_at = NULL
+     WHERE id = :id`,
+    { id: issueId },
+  );
+}
+
+export async function findClosedBy(
+  connection: Connection,
+  issueId: number,
+): Promise<number | null> {
+  const [row] = await queryOn<{ CLOSED_BY: number | null }>(
+    connection,
+    "SELECT closed_by FROM issues WHERE id = :id",
+    { id: issueId },
+  );
+  return row.CLOSED_BY;
+}
+
 export async function findStatusChanges(
   issueId: number,
 ): Promise<StatusChange[]> {

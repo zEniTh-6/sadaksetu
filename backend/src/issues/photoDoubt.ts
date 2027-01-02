@@ -37,7 +37,9 @@ export async function photoCheckView(issue: Issue) {
   return {
     isPhotoBeingChecked: check.state === "PENDING",
     photoDoubt:
-      check.state === "DONE" && flag !== undefined
+      check.state === "DONE" &&
+      check.verdict === "INVALID" &&
+      flag !== undefined
         ? { reason: check.reason, isConfirmed: check.confirmedAt !== null }
         : null,
   };

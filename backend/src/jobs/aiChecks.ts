@@ -14,9 +14,9 @@ import {
   insertVerdict,
 } from "../db/aiResults";
 import { findSubmission } from "../db/evidence";
-import { hasJobFlag } from "../db/issueFlags";
+import { findOpenReportFlag, hasJobFlag } from "../db/issueFlags";
 import { findPhotoKind, readPhotoForAi } from "../db/issuePhotos";
-import { findIssue, lockIssue } from "../db/issues";
+import { findIssue, lockIssue, type Issue } from "../db/issues";
 import {
   findLastNotificationOf,
   insertNotification,
@@ -70,7 +70,8 @@ const checkReportPhoto = async (client: AiClient, photoId: number) => {
   if (!photo) {
     throw new Error("The photo does not exist");
   }
-  if (photo.kind !== "REPORT" || (await hasResult(photoId))) {
+  const isAdded = photo.kind === "INFO_ANSWER";
+  if ((photo.kind !== "REPORT" && !isAdded) || (await hasResult(photoId))) {
     return nothing("not needed");
   }
   const copy = await createAiCopy(photo.content);
@@ -90,6 +91,9 @@ const checkReportPhoto = async (client: AiClient, photoId: number) => {
       await insertRisk(connection, photoId, risk);
     }
     await insertFingerprint(connection, photoId, fingerprint);
+    if (isAdded) {
+      return flagAddedPhoto(connection, issue, verdict);
+    }
     if ((await findPhotoKind(connection, photoId)) !== "REPORT") {
       return "stored, but the photo was replaced";
     }
@@ -130,6 +134,31 @@ const checkReportPhoto = async (client: AiClient, photoId: number) => {
     return "INVALID, raised AI_INVALID";
   };
 };
+
+// The citizen is not asked about a photo that was added later.
+async function flagAddedPhoto(
+  connection: Connection,
+  issue: Issue,
+  { verdict, reason }: PhotoVerdict,
+): Promise<string> {
+  const type = verdict === "INVALID" ? "AI_INVALID" : "AI_UNCERTAIN";
+  if (
+    verdict === "VALID" ||
+    !isActive(issue) ||
+    (await findOpenReportFlag(connection, issue.id, type)) !== undefined
+  ) {
+    return `${verdict}, no new flags`;
+  }
+  await raiseAiFlag(
+    connection,
+    issue.id,
+    type,
+    verdict === "INVALID"
+      ? `The photo that was added looks like ${LOOKS_LIKE[reason]}`
+      : "The AI check is not sure what the photo that was added shows",
+  );
+  return `${verdict}, raised ${type}`;
+}
 
 // An answer about a repair only ever raises a flag. Anything else is stored and
 // not shown, because the model misses potholes.

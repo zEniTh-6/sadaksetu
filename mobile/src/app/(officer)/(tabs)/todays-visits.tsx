@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import { messageOf } from "../../../api/client";
 import type { RecheckToMake } from "../../../api/rechecks";
+import type { SiteCheckToMake } from "../../../api/siteChecks";
 import type { VisitToMake } from "../../../api/visits";
 import {
   AppText,
@@ -22,7 +23,7 @@ import { useLoad } from "../../../lib/useLoad";
 import { loadVisits } from "../../../offline/refresh";
 import { isToVisit, visitState } from "../../../visits/visit";
 
-const loadList = () => loadOrSaved("visits", loadVisits);
+const loadList = () => loadOrSaved("visit-lists", loadVisits);
 
 export default function TodaysVisitsScreen() {
   const { data: loaded, error, isLoading, reload } = useLoad(loadList);
@@ -58,6 +59,15 @@ export default function TodaysVisitsScreen() {
             message="Repairs appear here when a contractor has submitted photos."
           />
         )}
+        {data && data.siteChecks.length > 0 && (
+          <SectionTitle
+            title="Reports to check"
+            note="Before an Officer decides about them, longest wait first"
+          />
+        )}
+        {data?.siteChecks.map((check) => (
+          <SiteCheckCard key={check.siteCheckId} check={check} />
+        ))}
         {data && data.rechecks.length > 0 && (
           <SectionTitle
             title="Disputed repairs"
@@ -106,6 +116,32 @@ function Row({ visit }: { visit: VisitToMake }) {
       needsAttention={visit.revisitReason !== null}
       onPress={() => router.push(`/visits/${visit.id}`)}
     />
+  );
+}
+
+function SiteCheckCard({ check }: { check: SiteCheckToMake }) {
+  const router = useRouter();
+  return (
+    <Card>
+      <View style={styles.recheck}>
+        <AppText variant="labelStrong" color="textDark">
+          {check.reference}
+        </AppText>
+        <AppText numberOfLines={2}>{check.description}</AppText>
+        <AppText>{check.reason}</AppText>
+        <AppText variant="meta" color="textMuted">
+          {check.hasOwnVisit
+            ? "Save what you found"
+            : `Waiting since ${formatDateTime(check.requestedAt)}`}
+        </AppText>
+        <Button
+          kind="secondary"
+          icon="pinDrop"
+          label={`Open ${check.reference}`}
+          onPress={() => router.push(`/site-checks/${check.siteCheckId}`)}
+        />
+      </View>
+    </Card>
   );
 }
 

@@ -21,6 +21,7 @@ import {
 import { formatDateTime } from "../../../lib/dates";
 import { loadOrSaved } from "../../../lib/savedCopy";
 import { useLoad } from "../../../lib/useLoad";
+import { AddedDetails } from "../../../report/AddedDetails";
 import { PhotoDoubt } from "../../../report/PhotoDoubt";
 import { buildTimeline, closureText } from "../../../report/timeline";
 import { WithdrawReport } from "../../../report/WithdrawReport";
@@ -28,7 +29,7 @@ import { WithdrawReport } from "../../../report/WithdrawReport";
 export default function ReportScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const load = useCallback(
-    () => loadOrSaved(`report-${id}`, () => findIssue(id)),
+    () => loadOrSaved(`own-report-${id}`, () => findIssue(id)),
     [id],
   );
   const { data: loaded, error, isLoading, reload } = useLoad(load);
@@ -106,6 +107,7 @@ function Details({ issue, onChange }: { issue: Issue; onChange: () => void }) {
         />
       )}
       {closure && <Message kind="info" {...closureText(closure)} />}
+      <AddedDetails issue={issue} />
       <Card>
         <View style={styles.section}>
           <SectionTitle title="Progress" />

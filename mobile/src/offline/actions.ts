@@ -1,3 +1,4 @@
+import type { NewCheckFinding } from "../api/siteChecks";
 import type { NewFinding, NewRecheckFinding } from "../api/visits";
 import type { Coordinates, PhoneLocation } from "../report/draft";
 
@@ -48,7 +49,9 @@ export type Action =
       type: "RECHECK_FINDING";
       reinspectionId: number;
       finding: NewRecheckFinding;
-    };
+    }
+  | { type: "CHECK_PHOTO"; siteCheckId: number; evidence: EvidenceDetails }
+  | { type: "CHECK_FINDING"; siteCheckId: number; finding: NewCheckFinding };
 
 export interface QueuedPhoto {
   // In the folder of the item.
@@ -81,6 +84,8 @@ const TITLES: Record<Action["type"], string> = {
   FINDING: "What you found",
   RECHECK_PHOTO: "Site photo of a disputed repair",
   RECHECK_FINDING: "What you found at a disputed repair",
+  CHECK_PHOTO: "Site photo of a report",
+  CHECK_FINDING: "What you found for a report",
 };
 
 export const titleOf = ({ action }: QueuedItem) => TITLES[action.type];
@@ -98,6 +103,9 @@ function chainOf({ id, action }: QueuedItem): string {
     case "RECHECK_PHOTO":
     case "RECHECK_FINDING":
       return `recheck ${action.reinspectionId}`;
+    case "CHECK_PHOTO":
+    case "CHECK_FINDING":
+      return `check ${action.siteCheckId}`;
     default:
       return id;
   }

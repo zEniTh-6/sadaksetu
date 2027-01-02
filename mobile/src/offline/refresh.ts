@@ -9,6 +9,7 @@ import {
 import { findMyJobs } from "../api/jobs";
 import { findInbox } from "../api/notifications";
 import { findRecheck, findRechecks } from "../api/rechecks";
+import { findSiteCheck, findSiteChecks } from "../api/siteChecks";
 import { findRepairs, findVisits } from "../api/visits";
 import { distanceM } from "../lib/geo";
 import { isOffline, loadOrSaved, readCopy, type Saved } from "../lib/savedCopy";
@@ -28,26 +29,35 @@ const saveJobs = async () => {
 // With the photo of each report, so that the Officer finds the right pothole.
 // What the contractor sent is only in the details once the Officer may see it.
 async function saveVisits(): Promise<void> {
-  const { data } = await loadOrSaved("visits", loadVisits);
-  const { visits, rechecks } = data;
+  const { data } = await loadOrSaved("visit-lists", loadVisits);
+  const { visits, rechecks, siteChecks } = data;
   for (const { id } of visits) {
     await loadOrSaved(`visit-${id}`, () => findRepairs(String(id)));
   }
   for (const { reinspectionId: id } of rechecks) {
     await loadOrSaved(`recheck-${id}`, () => findRecheck(String(id)));
   }
-  await savePhotos([...visits, ...rechecks].map(({ photoUrl }) => photoUrl));
+  for (const { siteCheckId: id } of siteChecks) {
+    await loadOrSaved(`site-check-${id}`, () => findSiteCheck(String(id)));
+  }
+  await savePhotos(
+    [...visits, ...rechecks, ...siteChecks].map(({ photoUrl }) => photoUrl),
+  );
 }
 
 export async function loadVisits() {
-  const [visits, rechecks] = await Promise.all([findVisits(), findRechecks()]);
-  return { visits, rechecks };
+  const [visits, rechecks, siteChecks] = await Promise.all([
+    findVisits(),
+    findRechecks(),
+    findSiteChecks(),
+  ]);
+  return { visits, rechecks, siteChecks };
 }
 
 async function saveReports(): Promise<void> {
   const { data: mine } = await loadOrSaved("mine", findMyIssues);
   for (const { id } of mine.slice(0, REPORTS_TO_SAVE)) {
-    await loadOrSaved(`report-${id}`, () => findIssue(String(id)));
+    await loadOrSaved(`own-report-${id}`, () => findIssue(String(id)));
   }
   await loadOrSaved("inbox", () => findInbox("all", 1));
   await cityFile().write(JSON.stringify(await findCity()));

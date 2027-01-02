@@ -9,6 +9,7 @@ export interface LateCounts {
   decisions: number;
   disputes: number;
   reinspections: number;
+  siteChecks: number;
 }
 
 export interface Notification {
@@ -69,7 +70,7 @@ interface Entry {
   links: { label: string; href: string }[];
 }
 
-type Page = "job" | "repair" | "dispute" | "reinspection";
+type Page = "job" | "repair" | "dispute" | "reinspection" | "report";
 type Event = { icon: IconName; title: string };
 type Issue = NonNullable<Notification["issue"]>;
 
@@ -140,6 +141,27 @@ const EVENTS: Record<string, Event & { page: Page }> = {
     title: inbox.reinspectionCancelled,
     page: "job",
   },
+  SITE_CHECK_DONE: {
+    icon: "pinDrop",
+    title: inbox.siteCheckDone,
+    page: "report",
+  },
+  SITE_CHECK_CANCELLED: {
+    icon: "pinDrop",
+    title: inbox.siteCheckCancelled,
+    page: "report",
+  },
+  DETAIL_ADDED: { icon: "inbox", title: inbox.detailAdded, page: "report" },
+  REJECTION_UNDONE: {
+    icon: "history",
+    title: inbox.rejectionUndone,
+    page: "report",
+  },
+  REJECTION_KEPT: {
+    icon: "gavel",
+    title: inbox.rejectionKept,
+    page: "report",
+  },
   JOB_REOPENED: { icon: "assignment", title: inbox.jobReopened, page: "job" },
   ACTION_REQUESTED: {
     icon: "flag",
@@ -204,6 +226,10 @@ function pageLink(
   if (page === "dispute") {
     return { label: inbox.openDispute, href: `/disputes/${issueId}` };
   }
+  if (page === "report") {
+    const list = isAdmin ? "/rejections" : "/review";
+    return { label: inbox.openReport, href: `${list}/${issueId}` };
+  }
   if (page === "reinspection") {
     return { label: inbox.openReinspections, href: "/evidence" };
   }
@@ -221,7 +247,14 @@ function pageLink(
 }
 
 function reminderLinks(
-  { overdue, visits, decisions, disputes, reinspections }: LateCounts,
+  {
+    overdue,
+    visits,
+    decisions,
+    disputes,
+    reinspections,
+    siteChecks,
+  }: LateCounts,
   isAdmin: boolean,
 ) {
   return [
@@ -237,6 +270,11 @@ function reminderLinks(
       count: reinspections,
       label: inbox.reinspections(reinspections),
       href: "/evidence",
+    },
+    {
+      count: siteChecks,
+      label: inbox.siteChecks(siteChecks),
+      href: "/review",
     },
   ]
     .filter(({ count }) => count > 0)

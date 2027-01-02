@@ -69,7 +69,7 @@ export async function raiseJobFlag(
   issueId: number,
   type: SystemFlag,
   reason: string,
-  subject: FlagSubject & { assignmentId: number },
+  subject: FlagSubject & ({ assignmentId: number } | { inspectionId: number }),
 ): Promise<void> {
   await saveFlag(connection, issueId, type, reason, subject);
 }

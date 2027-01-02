@@ -19,7 +19,7 @@ interface Props {
   phoneLocation?: PhoneLocation;
   // The part of the map to show while there is no pin.
   lookAt?: Coordinates;
-  // To compare a fixed pin with the place of the own new report.
+  // A second place to compare a fixed pin with, shown as a dot.
   ownPin?: Coordinates;
   // Without it, the pin stays where it is and the map cannot be dragged.
   onPin?: (pin: Coordinates) => void;

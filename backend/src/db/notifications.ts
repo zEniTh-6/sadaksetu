@@ -43,6 +43,11 @@ export type NotificationEvent =
   | "ADMIN_PASSWORD_RESET"
   | "PHOTO_DOUBTED"
   | "AI_UNAVAILABLE"
+  | "SITE_CHECK_DONE"
+  | "SITE_CHECK_CANCELLED"
+  | "DETAIL_ADDED"
+  | "REJECTION_UNDONE"
+  | "REJECTION_KEPT"
   | "REMINDER";
 
 // How much is late for one person, only for a REMINDER.
@@ -52,6 +57,7 @@ export interface LateCounts {
   decisions: number;
   disputes: number;
   reinspections: number;
+  siteChecks: number;
 }
 
 export interface Notification {
@@ -101,14 +107,21 @@ export async function insertNotification(
 export async function insertReminder(
   connection: Connection,
   userId: number,
-  { overdue, visits, decisions, disputes, reinspections }: LateCounts,
+  {
+    overdue,
+    visits,
+    decisions,
+    disputes,
+    reinspections,
+    siteChecks,
+  }: LateCounts,
 ): Promise<void> {
   await connection.execute(
     `INSERT INTO notifications (user_id, event_type, overdue_count, visit_count,
                                 decision_count, dispute_count, recheck_count,
-                                created_at)
+                                site_check_count, created_at)
      VALUES (:user_id, 'REMINDER', :overdue, :visits, :decisions, :disputes,
-             :reinspections,
+             :reinspections, :site_checks,
              SYSTIMESTAMP AT TIME ZONE 'UTC')`,
     {
       user_id: userId,
@@ -117,6 +130,7 @@ export async function insertReminder(
       decisions,
       disputes,
       reinspections,
+      site_checks: siteChecks,
     },
   );
 }
@@ -175,12 +189,13 @@ export async function findNotifications(
     DECISION_COUNT: number | null;
     DISPUTE_COUNT: number | null;
     RECHECK_COUNT: number | null;
+    SITE_CHECK_COUNT: number | null;
     JOB_COUNT: number | null;
     CREATED_AT: Date;
   }>(
     `SELECT n.id, n.issue_id, n.event_type, n.message, n.read_at,
             n.overdue_count, n.visit_count, n.decision_count, n.dispute_count,
-            n.recheck_count, n.job_count, n.created_at,
+            n.recheck_count, n.site_check_count, n.job_count, n.created_at,
             i.status, i.closure_type, i.reporter_id,
             CASE WHEN EXISTS (
               SELECT 1 FROM assignments a
@@ -218,6 +233,7 @@ export async function findNotifications(
             // Reminders from before these existed.
             disputes: row.DISPUTE_COUNT ?? 0,
             reinspections: row.RECHECK_COUNT ?? 0,
+            siteChecks: row.SITE_CHECK_COUNT ?? 0,
           }
         : null,
     jobCount: row.JOB_COUNT,

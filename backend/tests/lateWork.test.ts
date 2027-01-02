@@ -310,7 +310,7 @@ describe("with the database", () => {
     expect(failed).toEqual([]);
   }
 
-  const NO_DISPUTES = { disputes: 0, reinspections: 0 };
+  const NO_DISPUTES = { disputes: 0, reinspections: 0, siteChecks: 0 };
   const LATE = ["DEADLINE_MISSED", "VISIT_LATE", "DECISION_LATE", "REMINDER"];
   interface Sent {
     eventType: string;

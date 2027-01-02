@@ -85,6 +85,8 @@ const envSchema = z
     REINSPECTION_LIMIT_DAYS: workingDays.default(2),
     REMINDER_REPEAT_DAYS: workingDays.default(1),
     FIXED_RECENTLY_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+    SITE_CHECK_LIMIT_DAYS: workingDays.default(2),
+    DETAIL_WINDOW_DAYS: z.coerce.number().int().min(1).max(365).default(14),
     FEEDBACK_WINDOW_DAYS: z.coerce.number().int().min(1).max(365).default(14),
     WEEKLY_DAYS_OFF: weekdayList.prefault("SUNDAY"),
     PRIORITY_NAME_HIGH: priorityName.default("High"),
@@ -145,6 +147,8 @@ export interface ReportConfig {
   duplicates: DuplicateConfig;
   recurrence: RecurrenceConfig;
   phoneTime: PhoneTimeConfig;
+  // How long a citizen can answer a question, or add details to a rejection.
+  detailWindowDays: number;
 }
 
 export interface AiConfig {
@@ -189,6 +193,7 @@ export interface AlertConfig {
   decisionLimitDays: number;
   disputeLimitDays: number;
   reinspectionLimitDays: number;
+  siteCheckLimitDays: number;
   reminderRepeatDays: number;
 }
 
@@ -260,6 +265,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
         clockLimitMinutes: values.CLOCK_LIMIT_MINUTES,
         ageLimitHours: values.PHOTO_AGE_LIMIT_HOURS,
       },
+      detailWindowDays: values.DETAIL_WINDOW_DAYS,
     },
     locationCheck: {
       mismatchM: values.LOCATION_MISMATCH_M,
@@ -315,6 +321,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       decisionLimitDays: values.DECISION_LIMIT_DAYS,
       disputeLimitDays: values.DISPUTE_LIMIT_DAYS,
       reinspectionLimitDays: values.REINSPECTION_LIMIT_DAYS,
+      siteCheckLimitDays: values.SITE_CHECK_LIMIT_DAYS,
       reminderRepeatDays: values.REMINDER_REPEAT_DAYS,
     },
     ai: values.AI_URL

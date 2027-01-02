@@ -1,6 +1,7 @@
 import { sendReport, supportIssue } from "../api/issues";
 import { sendProgress, sendRepair, startWork } from "../api/jobs";
 import { saveRecheck, sendRecheckPhoto } from "../api/rechecks";
+import { saveCheck, sendCheckPhoto } from "../api/siteChecks";
 import { saveFinding, sendSitePhoto } from "../api/visits";
 import type { ReportPhoto } from "../report/draft";
 import type { Action } from "./actions";
@@ -58,6 +59,16 @@ export async function sendAction(
       return {};
     case "RECHECK_FINDING":
       await saveRecheck(action.reinspectionId, action.finding, clientRequestId);
+      return {};
+    case "CHECK_PHOTO":
+      await sendCheckPhoto(action.siteCheckId, {
+        ...action.evidence,
+        clientRequestId,
+        photos,
+      });
+      return {};
+    case "CHECK_FINDING":
+      await saveCheck(action.siteCheckId, action.finding, clientRequestId);
       return {};
   }
 }

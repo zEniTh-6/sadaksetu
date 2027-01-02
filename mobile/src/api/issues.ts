@@ -1,6 +1,6 @@
 import type { ClosureType, IssueStatus } from "@sadaksetu/tokens";
 import { File } from "expo-file-system";
-import type { ReadyReport } from "../report/draft";
+import type { PhoneLocation, ReadyReport, ReportPhoto } from "../report/draft";
 import { callApi } from "./client";
 import { evidenceForm, type Evidence } from "./jobs";
 
@@ -27,6 +27,26 @@ export interface IssueSummary {
 export interface Issue extends IssueSummary {
   timeline: StatusChange[];
   isPhotoBeingChecked: boolean;
+  isSiteCheckPlanned: boolean;
+  questions: {
+    id: number;
+    question: string;
+    askedAt: string;
+    answer: string | null;
+    answerUntil: string;
+    canAnswer: boolean;
+  }[];
+  // Null unless the report is rejected.
+  rejection: {
+    addUntil: string;
+    canAdd: boolean;
+    detail: {
+      details: string;
+      sentAt: string;
+      // Why SMKC keeps the rejection.
+      decisionReason: string | null;
+    } | null;
+  } | null;
   // Asks the reporter about the photo, until an Officer has reviewed it.
   photoDoubt: {
     reason: "PERSON" | "SCREEN" | "INDOOR" | "DOCUMENT" | "OBJECT";
@@ -155,4 +175,26 @@ export async function withdrawReport(
     method: "POST",
     json: { reason, details },
   });
+}
+
+export interface NewDetails {
+  clientRequestId: string;
+  // The id of the question that this answers.
+  question?: string;
+  details: string;
+  photo?: ReportPhoto;
+  phoneLocation: PhoneLocation;
+}
+
+export async function addDetails(
+  id: string,
+  { question, details, photo, ...rest }: NewDetails,
+): Promise<void> {
+  const form = evidenceForm(
+    { ...rest, photos: photo ? [photo] : [], note: "" },
+    "photo",
+    { info_request_id: question ? Number(question) : null },
+  );
+  form.append("details", details.trim());
+  await callApi(`/issues/${id}/details`, { method: "POST", form });
 }

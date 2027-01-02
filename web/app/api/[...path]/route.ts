@@ -12,6 +12,7 @@ const FORWARDED_PATHS = ["issues", "officer", "me"];
 const FORWARDED_ADMIN_PATHS = [
   "repairs",
   "disputes",
+  "rejections",
   "overview",
   "issues",
   "jobs",

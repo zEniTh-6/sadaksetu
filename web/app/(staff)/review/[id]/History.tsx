@@ -24,30 +24,11 @@ export function History({ issue }: { issue: ReviewIssue }) {
     });
   }
   return (
-    <>
-      <Card>
-        <div className={styles.section}>
-          <SectionTitle title={report.history} />
-          <Timeline steps={steps} />
-        </div>
-      </Card>
-      {issue.infoRequests.length > 0 && (
-        <Card>
-          <div className={styles.section}>
-            <SectionTitle title={report.questions} />
-            <Timeline
-              steps={issue.infoRequests.map((request) => ({
-                title: request.question,
-                time: formatDateTime(request.createdAt),
-                text: request.answer
-                  ? `${report.answer}: ${request.answer}`
-                  : report.noAnswer,
-                icon: "schedule",
-              }))}
-            />
-          </div>
-        </Card>
-      )}
-    </>
+    <Card>
+      <div className={styles.section}>
+        <SectionTitle title={report.history} />
+        <Timeline steps={steps} />
+      </div>
+    </Card>
   );
 }

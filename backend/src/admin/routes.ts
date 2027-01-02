@@ -7,18 +7,23 @@ import { contractorRoutes } from "./contractors";
 import { disputeRoutes } from "./disputeRoutes";
 import { escalationRoutes } from "./escalations";
 import { overviewRoutes } from "./overview";
+import { rejectionRoutes } from "./rejections";
 import { repairRoutes, type RepairSettings } from "./repairRoutes";
 import { staffRoutes } from "./staff";
 
 export function adminRoutes(
   config: RepairSettings &
-    Pick<Config, "auth" | "priority" | "locationCheck" | "supervision">,
+    Pick<
+      Config,
+      "auth" | "priority" | "locationCheck" | "supervision" | "reports"
+    >,
 ): Router {
   const router = Router();
   router.use(requireAuth(config.auth), requireRole("ADMIN"));
   router.use("/", overviewRoutes(config));
   router.use("/users", staffRoutes());
   router.use("/repairs", repairRoutes(config));
+  router.use("/rejections", rejectionRoutes(config));
   router.use("/disputes", disputeRoutes(config));
   router.use("/escalations", escalationRoutes(config));
   router.use("/audit-log", auditLogRoutes());

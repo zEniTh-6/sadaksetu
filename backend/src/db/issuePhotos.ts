@@ -7,6 +7,8 @@ export type PhotoKind =
   | "REPORT"
   // The earlier photo of a report after the citizen took a new one.
   | "REPLACED"
+  // Added by the reporter later.
+  | "INFO_ANSWER"
   | "PROGRESS"
   | "REPAIR"
   | "INSPECTION"
@@ -19,6 +21,7 @@ export interface NewPhoto {
   submissionId?: number;
   inspectionId?: number;
   feedbackAnswerId?: number;
+  addedDetailId?: number;
   uploadedBy: number;
   content: Buffer;
   thumbnail: Buffer;
@@ -63,12 +66,13 @@ export async function insertPhoto(
                                mime_type, size_bytes, sha256, captured_at,
                                device_time, received_at, latitude, longitude,
                                accuracy_m, progress_update_id, submission_id,
-                               inspection_id, feedback_answer_id, created_at)
+                               inspection_id, feedback_answer_id,
+                               added_detail_id, created_at)
      VALUES (:issue_id, :kind, :uploaded_by, :content, :thumbnail,
              :mime_type, :size_bytes, :sha256, :captured_at,
              :device_time, :received_at, :latitude, :longitude,
              :accuracy_m, :progress_update_id, :submission_id,
-             :inspection_id, :feedback_answer_id, SYSTIMESTAMP AT TIME ZONE 'UTC')
+             :inspection_id, :feedback_answer_id, :added_detail_id, SYSTIMESTAMP AT TIME ZONE 'UTC')
      RETURNING id INTO :id`,
     {
       issue_id: photo.issueId,
@@ -89,6 +93,7 @@ export async function insertPhoto(
       submission_id: numberBind(photo.submissionId),
       inspection_id: numberBind(photo.inspectionId),
       feedback_answer_id: numberBind(photo.feedbackAnswerId),
+      added_detail_id: numberBind(photo.addedDetailId),
       id: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
     },
   );
@@ -273,7 +278,7 @@ export async function readEvidencePhoto(
      LEFT JOIN site_inspections v ON v.id = p.inspection_id
      LEFT JOIN repair_submissions d ON d.decided_visit_id = v.id
      WHERE p.id = :photo_id AND p.issue_id = :issue_id
-       AND p.kind IN ('REPLACED', 'PROGRESS', 'REPAIR', 'INSPECTION', 'FEEDBACK')
+       AND p.kind IN ('REPLACED', 'INFO_ANSWER', 'PROGRESS', 'REPAIR', 'INSPECTION', 'FEEDBACK')
        AND (:assignment_id IS NULL
          OR u.assignment_id = :assignment_id OR s.assignment_id = :assignment_id
          OR (d.assignment_id = :assignment_id AND d.state = 'REJECTED'
