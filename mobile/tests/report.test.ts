@@ -180,12 +180,6 @@ describe("a report that was refused", () => {
     expect(problem.fixAt?.step).toBe(step);
   });
 
-  test("says that the report is kept when there is no connection", () => {
-    expect(explainReportError(new ApiError(0, "Offline.")).message).toMatch(
-      /still here/,
-    );
-  });
-
   test("shows the message of any other error of the API", () => {
     expect(explainReportError(new ApiError(400, "Not valid."))).toEqual({
       title: "The report was not sent",

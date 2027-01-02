@@ -42,11 +42,5 @@ export function explainReportError(error: unknown): ReportProblem {
         message: `${message} Keep the app open to keep this report.`,
       };
   }
-  if (error.status === 0) {
-    return {
-      title: "No connection",
-      message: `${message} Your report is still here. Keep the app open and try again.`,
-    };
-  }
   return { title: "The report was not sent", message };
 }

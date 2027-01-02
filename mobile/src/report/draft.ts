@@ -79,11 +79,11 @@ export function withPhoneLocation(
 export function phoneLocationText(location: PhoneLocation): string {
   switch (location.state) {
     case "finding":
-      return "Finding your phone location...";
+      return "Finding your phone location. Without signal this can take a minute, and works best outside.";
     case "denied":
       return "Location is not allowed for this app. You can still place the pin yourself.";
     case "unavailable":
-      return "Your phone location was not found. You can still place the pin yourself.";
+      return "Your phone location was not found. Check that Location is on, or place the pin yourself.";
     case "found":
       return location.accuracyM === null
         ? "Your phone location was found"

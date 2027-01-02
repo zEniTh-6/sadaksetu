@@ -4,6 +4,10 @@ State: not done on a phone yet. Write the date, the phone and the result of each
 
 What was tested without a phone: the automated tests in `mobile/tests/offline.test.ts` and `backend/tests/lateSending.test.ts`, and the web version of the app in a browser with the network switched off. Neither shows how a real phone stores files, takes photos or changes between networks.
 
+To see that the phone runs this version: a report in airplane mode ends with "Saved on this phone". If it says "No connection" instead, the phone still has the older version.
+
+Map pictures: only those that the phone has loaded before can be shown. After zooming in they are stretched and blurred. New places stay empty, and the pin still works. The location is found by satellite only, which works best outside and can take a minute. Location has to be switched on.
+
 Before you start: run the migrations, then start the API, the worker and Expo. Open the app in Expo Go with Wi-Fi on. Sign in once with each account and wait until its list has loaded, so that the copies are saved. Do not close Expo Go while airplane mode is on, because it cannot load the app without the laptop.
 
 | No. | What to do                                                                                                                                                            | What should happen                                                                                              | Result |

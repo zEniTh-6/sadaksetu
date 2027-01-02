@@ -14,7 +14,8 @@ import {
 } from "../../../components";
 import { isOutsideCity } from "../../../lib/geo";
 import { readCity } from "../../../offline/refresh";
-import { phoneLocationText } from "../../../report/draft";
+import { phoneLocationText, type Coordinates } from "../../../report/draft";
+import { findLastPlace } from "../../../report/phoneLocation";
 import { useReportDraft } from "../../../report/ReportDraftProvider";
 
 export default function LocationStep() {
@@ -22,11 +23,13 @@ export default function LocationStep() {
   const { draft, setPin, updatePhoneLocation } = useReportDraft();
   const { pin, phoneLocation } = draft;
   const [haveTilesFailed, setTilesFailed] = useState(false);
+  const [lastPlace, setLastPlace] = useState<Coordinates>();
   const [isOutside, setOutside] = useState(false);
   const showTilesFailed = useCallback(() => setTilesFailed(true), []);
 
   useEffect(() => {
     updatePhoneLocation();
+    findLastPlace().then(setLastPlace);
   }, [updatePhoneLocation]);
 
   async function confirm() {
@@ -59,13 +62,14 @@ export default function LocationStep() {
         <MapPicker
           pin={pin}
           phoneLocation={phoneLocation}
+          lookAt={lastPlace}
           onPin={setPin}
           onTilesFailed={showTilesFailed}
         />
         {haveTilesFailed && (
           <Message
             title="Part of the map did not load"
-            message="Without a connection, the pin still works."
+            message="New map pictures need a connection. The pin still works."
           />
         )}
         {isOutside && (

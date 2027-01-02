@@ -16,7 +16,7 @@ import {
   type ReportDraft,
   type ReportPhoto,
 } from "./draft";
-import { findPhoneLocation } from "./phoneLocation";
+import { findPhoneLocation, PATIENT_WAIT_MS } from "./phoneLocation";
 
 interface ReportDraftContext {
   draft: ReportDraft;
@@ -45,7 +45,7 @@ export function ReportDraftProvider({
 
   const updatePhoneLocation = useCallback(async () => {
     setDraft((before) => withPhoneLocation(before, { state: "finding" }));
-    const location = await findPhoneLocation();
+    const location = await findPhoneLocation(PATIENT_WAIT_MS);
     setDraft((before) => withPhoneLocation(before, location));
   }, []);
 

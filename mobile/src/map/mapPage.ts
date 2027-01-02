@@ -18,7 +18,32 @@ const startScript = `
     attribution: ${JSON.stringify(config.mapAttribution)},
     maxZoom: 19,
     referrerPolicy: "origin"
-  }).on("tileerror", function () { tell({ type: "tilesFailed" }); }).addTo(map);
+  }).on("tileerror", function (event) {
+    tell({ type: "tilesFailed" });
+    showCoarser(this, event);
+  }).addTo(map);
+
+  // Without signal, the phone may still have the pictures of a smaller scale.
+  // They are stretched behind the missing one, the sharpest on top.
+  function showCoarser(layer, event) {
+    var at = event.coords;
+    var images = [], sizes = [], places = [];
+    for (var step = 1; step <= 5 && at.z - step >= 0; step++) {
+      var scale = Math.pow(2, step);
+      var x = Math.floor(at.x / scale), y = Math.floor(at.y / scale);
+      images.push('url("' + L.Util.template(layer._url, {
+        s: layer._getSubdomain({ x: x, y: y }), x: x, y: y, z: at.z - step, r: ""
+      }) + '")');
+      sizes.push(256 * scale + "px");
+      places.push(-256 * (at.x - x * scale) + "px " + -256 * (at.y - y * scale) + "px");
+    }
+    event.tile.style.backgroundImage = images.join(",");
+    event.tile.style.backgroundSize = sizes.join(",");
+    event.tile.style.backgroundPosition = places.join(",");
+    event.tile.src = L.Util.emptyImageUrl;
+    // Leaflet hides a picture that failed.
+    L.DomUtil.addClass(event.tile, "leaflet-tile-loaded");
+  }
 
   var phone = null;
   window.showPhone = function (latitude, longitude, accuracyM) {
@@ -54,6 +79,11 @@ const pickerScript = `
     place(latitude, longitude);
     if (map.getZoom() < 17 || !map.getBounds().contains([latitude, longitude])) {
       map.setView([latitude, longitude], 17, { animate: false });
+    }
+  };
+  window.lookAt = function (latitude, longitude) {
+    if (!marker) {
+      map.setView([latitude, longitude], 16, { animate: false });
     }
   };
   window.fixPin = function () {
