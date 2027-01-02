@@ -6,6 +6,8 @@ import type {
   VisitToMake,
 } from "../api/visits";
 import { formatDateTime } from "../lib/dates";
+import { isWaiting, type Action, type QueuedItem } from "../offline/actions";
+import { photoUri } from "../offline/queueFiles";
 
 export const FINDINGS: Record<Finding, string> = {
   REPAIRED: "Repaired",
@@ -63,8 +65,37 @@ export interface DraftErrors {
   differenceReason?: string;
 }
 
-export function openVisit(submission: OpenSubmission): Visit | undefined {
-  return submission.visits.find((visit) => visit.isOwn && !visit.finishedAt);
+// A visit from before the last request of the Admin does not count for it.
+export function openVisit(
+  submission: OpenSubmission,
+  revisitId: number | null,
+): Visit | undefined {
+  return submission.visits.find(
+    (visit) =>
+      visit.isOwn && !visit.finishedAt && visit.revisitOf === revisitId,
+  );
+}
+
+export interface QueuedVisit {
+  // The own site photos that still wait on the phone.
+  photos: { uri: string; capturedAt: string }[];
+  hasFinding: boolean;
+}
+
+export function queuedVisit(
+  items: QueuedItem[],
+  isSame: (action: Action) => boolean,
+): QueuedVisit {
+  const own = items.filter((item) => isWaiting(item) && isSame(item.action));
+  return {
+    photos: own.flatMap((item) =>
+      item.photos.map(({ name, capturedAt }) => ({
+        uri: photoUri(item, name),
+        capturedAt,
+      })),
+    ),
+    hasFinding: own.some(({ action }) => "finding" in action),
+  };
 }
 
 export function differsFromEarlier(
@@ -80,6 +111,8 @@ export function differsFromEarlier(
 export function readDraft(
   draft: FindingDraft,
   visits: Visit[],
+  // Without signal, the other visits are not known.
+  areVisitsKnown = true,
 ): { finding: NewFinding } | { errors: DraftErrors } {
   const { finding, notes, differenceReason } = draft;
   const errors: DraftErrors = {};
@@ -98,7 +131,8 @@ export function readDraft(
     finding: {
       finding,
       notes: notes.trim(),
-      differenceReason: isDifferent ? differenceReason.trim() : "",
+      differenceReason:
+        isDifferent || !areVisitsKnown ? differenceReason.trim() : "",
     },
   };
 }

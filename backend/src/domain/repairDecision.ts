@@ -18,6 +18,8 @@ export interface VisitFacts {
   // Set when an Admin could not decide on this finding.
   revisitAskedAt: Date | null;
   revisitReason: string | null;
+  // The visit after which an Admin asked for this one.
+  revisitOf: number | null;
 }
 
 export interface DecisionFacts {
@@ -33,6 +35,9 @@ export interface Waiting {
   waitingFor: "VISIT" | "DECISION";
   waitingSince: Date;
   revisitReason: string | null;
+  // The latest request of an Admin for another visit, named by the visit that
+  // it came after. New visits name it, so that an older finding never counts.
+  revisitId: number | null;
 }
 
 function latestFinished<Visit extends VisitFacts>(
@@ -75,6 +80,20 @@ export function currentVisits<Visit extends VisitFacts>(
   );
 }
 
+// The visit after which an Admin last asked for another one.
+export function latestRequest(visits: VisitFacts[]): number | null {
+  return (
+    visits.reduce<VisitFacts | null>(
+      (latest, visit) =>
+        visit.revisitAskedAt &&
+        !(latest && latest.revisitAskedAt! > visit.revisitAskedAt)
+          ? visit
+          : latest,
+      null,
+    )?.id ?? null
+  );
+}
+
 // A second visit before the decision does not start the wait of the Admin
 // again.
 export function readWaiting(submittedAt: Date, visits: VisitFacts[]): Waiting {
@@ -84,6 +103,7 @@ export function readWaiting(submittedAt: Date, visits: VisitFacts[]): Waiting {
       waitingFor: "VISIT",
       waitingSince: latest?.revisitAskedAt ?? submittedAt,
       revisitReason: latest?.revisitReason ?? null,
+      revisitId: latestRequest(visits),
     };
   }
   const times = currentVisits(visits).map((visit) => visit.finishedAt!);
@@ -91,6 +111,7 @@ export function readWaiting(submittedAt: Date, visits: VisitFacts[]): Waiting {
     waitingFor: "DECISION",
     waitingSince: times.reduce((a, b) => (a < b ? a : b)),
     revisitReason: null,
+    revisitId: latestRequest(visits),
   };
 }
 

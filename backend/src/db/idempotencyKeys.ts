@@ -8,6 +8,7 @@ type EntityType =
   | "PROGRESS_UPDATE"
   | "REPAIR_SUBMISSION"
   | "SITE_PHOTO"
+  | "FINDING"
   | "FEEDBACK_ANSWER";
 
 export async function findEntityByRequestId(

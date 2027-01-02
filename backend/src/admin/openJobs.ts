@@ -4,7 +4,11 @@ import { findAllOpenAssignments, type Assignment } from "../db/assignments";
 import { findEscalations } from "../db/issueFlags";
 import { findIssuesByIds, type Issue } from "../db/issues";
 import { findStaff, type User } from "../db/users";
-import { isStartedLate, readClock } from "../domain/deadlineClock";
+import {
+  findWaitingSubmissions,
+  type SubmissionToDecide,
+} from "../db/evidence";
+import { isStartedLate, lateArrival, readClock } from "../domain/deadlineClock";
 import type { WorkCalendar } from "../domain/workingDays";
 import { issueSummary } from "../issues/views";
 import { loadCalendar } from "../officer/assignments";
@@ -38,11 +42,13 @@ export async function findOpenJobs(
   const staff = await findStaff(connection);
   const escalations = await findEscalations(connection);
   const calendar = await loadCalendar(connection, settings.deadlines);
+  const waiting = await findWaitingSubmissions(connection);
   return jobs
     .map((job) =>
       jobView(job, issues.get(job.issueId)!, {
         officer: staff.get(job.officerId)!,
         escalatedAt: escalations.get(job.id) ?? null,
+        waiting: waiting.find(({ assignmentId }) => assignmentId === job.id),
         calendar,
         names: settings.priority.names,
       }),
@@ -56,11 +62,14 @@ export function jobView(
   {
     officer,
     escalatedAt,
+    waiting,
     calendar,
     names,
   }: {
     officer: User;
     escalatedAt: Date | null;
+    // The repair that waits for SMKC, if there is one.
+    waiting: SubmissionToDecide | undefined;
     calendar: WorkCalendar;
     names: JobSettings["priority"]["names"];
   },
@@ -77,6 +86,8 @@ export function jobView(
     ...readClock(job.events, new Date(), issue.priority!, calendar),
     isStartedLate: isStartedLate(job.startedAt, job.events),
     startedAt: job.startedAt,
+    phoneStartedAt: job.phoneStartedAt,
+    lateArrival: waiting ? lateArrival(job.events, waiting) : null,
     escalatedAt,
   };
 }

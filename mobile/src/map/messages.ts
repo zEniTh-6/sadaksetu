@@ -63,6 +63,11 @@ export function showPinScript({ latitude, longitude }: Coordinates): string {
   return `window.showPin(${latitude}, ${longitude}); true;`;
 }
 
+// Moves the map, but places no pin.
+export function lookAtScript({ latitude, longitude }: Coordinates): string {
+  return `window.lookAt(${latitude}, ${longitude}); true;`;
+}
+
 export const FIX_PIN_SCRIPT = "window.fixPin(); true;";
 
 export function showPhoneScript(location: PhoneLocation): string {

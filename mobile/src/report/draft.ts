@@ -1,3 +1,6 @@
+import type { QueuedItem } from "../offline/actions";
+import { photoUri } from "../offline/queueFiles";
+
 export interface Coordinates {
   latitude: number;
   longitude: number;
@@ -19,6 +22,8 @@ export interface ReportDraft {
   pin?: Coordinates;
   phoneLocation: PhoneLocation;
   description: string;
+  // The item on the phone that this takes the place of.
+  replaces?: string;
 }
 
 export type ReadyReport = ReportDraft & {
@@ -33,6 +38,25 @@ export function startDraft(clientRequestId: string): ReportDraft {
     clientRequestId,
     phoneLocation: { state: "finding" },
     description: "",
+  };
+}
+
+// A report that the server refused, or that was kept when the person supported
+// another one. It gets a new id, because it may change.
+export function draftFrom(
+  clientRequestId: string,
+  item: QueuedItem,
+): ReportDraft {
+  const { action, photos } = item;
+  if (action.type !== "REPORT" && action.type !== "SUPPORT") {
+    return startDraft(clientRequestId);
+  }
+  const [{ name, capturedAt }] = photos;
+  return {
+    clientRequestId,
+    ...action.report,
+    photo: { uri: photoUri(item, name), capturedAt },
+    replaces: item.id,
   };
 }
 
@@ -55,11 +79,11 @@ export function withPhoneLocation(
 export function phoneLocationText(location: PhoneLocation): string {
   switch (location.state) {
     case "finding":
-      return "Finding your phone location...";
+      return "Finding your phone location. Without signal this can take a minute, and works best outside.";
     case "denied":
       return "Location is not allowed for this app. You can still place the pin yourself.";
     case "unavailable":
-      return "Your phone location was not found. You can still place the pin yourself.";
+      return "Your phone location was not found. Check that Location is on, or place the pin yourself.";
     case "found":
       return location.accuracyM === null
         ? "Your phone location was found"

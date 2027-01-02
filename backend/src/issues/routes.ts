@@ -1,19 +1,17 @@
 import { Router, type RequestHandler } from "express";
 import { currentUser, requireAuth, requireRole } from "../auth/middleware";
 import type { AuthConfig, ReportConfig } from "../config";
-import { insertAuditEntry } from "../db/auditLog";
 import { readReportPhoto, readReportThumbnail } from "../db/issuePhotos";
 import {
   findIssue,
   findIssuesByReporter,
-  lockIssue,
+  findOpenPlacesInBox,
   type Issue,
 } from "../db/issues";
-import { insertSupport, isAlreadySupported } from "../db/issueSupports";
-import { withConnection, withTransaction } from "../db/pool";
+import { withConnection } from "../db/pool";
 import { findPublicPhotos } from "../db/publicPhotos";
 import type { User } from "../db/users";
-import { isActive } from "../domain/issueStatus";
+import { boxAround, distanceM } from "../domain/geo";
 import { HttpError } from "../errors";
 import { idField, parseInput } from "../validation";
 import { feedbackRoutes } from "./feedbackRoutes";
@@ -23,7 +21,11 @@ import { keepPhoto, photoCheckView, replacePhoto } from "./photoDoubt";
 import { nearbyQuery, newPhotoForm, reportForm } from "./reportForm";
 import { sendImage } from "./sendImage";
 import { submitReport } from "./reports";
+import { saveSupport } from "./supports";
 import { nearbyView, ownReportView, reporterView, staffView } from "./views";
+
+const AROUND_M = 2000;
+const MAX_AROUND = 500;
 
 export function issueRoutes(config: {
   auth: AuthConfig;
@@ -41,6 +43,7 @@ export function issueRoutes(config: {
     createReport(config.reports),
   );
   router.get("/nearby", citizenOnly, listNearby(config.reports));
+  router.get("/around", citizenOnly, listAround(config.reports));
   router.get("/mine", citizenOnly, listMine);
   router.get("/:id", citizenOrStaff, getIssue(config.reports));
   router.get("/:id/photo", citizenOrStaff, getPhoto);
@@ -127,6 +130,23 @@ function listNearby(config: ReportConfig): RequestHandler {
   };
 }
 
+// For the phone to keep, so that it can look for the same problem without signal.
+function listAround({ duplicateRadiusM }: ReportConfig): RequestHandler {
+  return async (req, res) => {
+    const { lat, lng } = parseInput(nearbyQuery, req.query);
+    const from = { latitude: lat, longitude: lng };
+    const places = await findOpenPlacesInBox(
+      boxAround(from, AROUND_M),
+      currentUser(req).id,
+    );
+    places.sort((a, b) => distanceM(from, a) - distanceM(from, b));
+    res.json({
+      issues: places.slice(0, MAX_AROUND),
+      radiusM: duplicateRadiusM,
+    });
+  };
+}
+
 const listMine: RequestHandler = async (req, res) => {
   const issues = await findIssuesByReporter(currentUser(req).id);
   res.json({ issues: issues.map(ownReportView) });
@@ -163,41 +183,13 @@ const getThumbnail: RequestHandler = async (req, res) => {
 };
 
 const supportIssue: RequestHandler = async (req, res) => {
-  const citizen = currentUser(req);
-  const issue = await findExistingIssue(parseInput(idField, req.params.id));
-  if (issue.reporterId === citizen.id) {
-    throw new HttpError(409, "You reported this problem yourself.");
-  }
-  const isNew = await saveSupport(issue.id, citizen);
-  const { supportCount } = await findExistingIssue(issue.id);
-  res.status(isNew ? 201 : 200).json({ supportCount });
+  const { issueId, isNew } = await saveSupport(
+    parseInput(idField, req.params.id),
+    currentUser(req),
+  );
+  const { supportCount } = await findExistingIssue(issueId);
+  res.status(isNew ? 201 : 200).json({ issueId, supportCount });
 };
-
-async function saveSupport(issueId: number, citizen: User): Promise<boolean> {
-  try {
-    await withTransaction(async (connection) => {
-      // Locked, so that an Officer cannot close the issue at the same moment.
-      const issue = await lockIssue(connection, issueId);
-      if (!issue || !isActive(issue) || issue.status === "REPORTED") {
-        throw new HttpError(404, "Not found");
-      }
-      const supportId = await insertSupport(connection, issueId, citizen.id);
-      await insertAuditEntry(connection, {
-        actor: citizen,
-        action: "ISSUE_SUPPORTED",
-        entityType: "ISSUE_SUPPORT",
-        entityId: supportId,
-        issueId,
-      });
-    });
-    return true;
-  } catch (error) {
-    if (isAlreadySupported(error)) {
-      return false;
-    }
-    throw error;
-  }
-}
 
 function isStaff(user: User): boolean {
   return user.role === "OFFICER" || user.role === "ADMIN";

@@ -5,7 +5,11 @@ export type ErrorCode =
   | "PHOTO_INVALID"
   | "PHOTO_TOO_LARGE"
   | "TOO_MANY_REPORTS"
-  | "SUGGESTION_CHANGED";
+  | "SUGGESTION_CHANGED"
+  | "ACCOUNT_DISABLED"
+  // What was sent later no longer fits, and sending it again does not help.
+  | "ISSUE_CHANGED"
+  | "ISSUE_CLOSED";
 
 export class HttpError extends Error {
   constructor(
@@ -13,6 +17,7 @@ export class HttpError extends Error {
     message: string,
     // For the app, when it has to react in its own way.
     readonly code?: ErrorCode,
+    readonly retryAfterSeconds?: number,
   ) {
     super(message);
   }
@@ -31,7 +36,11 @@ export function errorHandler(isProduction: boolean): ErrorRequestHandler {
 
     const status = clientErrorStatus(error);
     if (status) {
-      const code = error instanceof HttpError ? error.code : undefined;
+      const { code, retryAfterSeconds } =
+        error instanceof HttpError ? error : {};
+      if (retryAfterSeconds !== undefined) {
+        res.set("Retry-After", String(retryAfterSeconds));
+      }
       res.status(status).json({ error: { message: error.message, code } });
       return;
     }

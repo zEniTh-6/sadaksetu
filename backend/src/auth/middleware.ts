@@ -25,7 +25,7 @@ export function requireAuth(auth: AuthConfig): RequestHandler {
     }
     const { user, tokensValidFrom } = account;
     if (!user.isActive) {
-      throw new HttpError(403, "This account is disabled");
+      throw new HttpError(403, "This account is disabled", "ACCOUNT_DISABLED");
     }
     if (tokensValidFrom && issuedAt <= tokensValidFrom) {
       throw new HttpError(401, "Login required");

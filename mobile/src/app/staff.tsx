@@ -1,8 +1,8 @@
 import { spacing } from "@sadaksetu/tokens";
 import { StyleSheet, View } from "react-native";
-import { signOut } from "../api/accounts";
-import { Button, EmptyState, Header, Screen } from "../components";
+import { EmptyState, Header, Screen } from "../components";
 import { useSession } from "../session/session";
+import { SignOutButton } from "../session/SignOutButton";
 
 export default function StaffScreen() {
   const session = useSession();
@@ -14,12 +14,7 @@ export default function StaffScreen() {
           title={`Hello, ${session?.user.fullName ?? ""}`}
           message="There are no screens for you in the app yet. Use the web dashboard."
         />
-        <Button
-          kind="secondary"
-          icon="logout"
-          label="Sign out"
-          onPress={signOut}
-        />
+        <SignOutButton />
       </View>
     </Screen>
   );

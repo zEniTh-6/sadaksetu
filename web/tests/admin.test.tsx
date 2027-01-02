@@ -305,6 +305,8 @@ function escalation(changes: Partial<Escalation> = {}): Escalation {
     isOverdue: true,
     isStartedLate: false,
     startedAt: null,
+    phoneStartedAt: null,
+    lateArrival: null,
     escalatedAt: "2027-01-16T05:00:00.000Z",
     assignedBy: "Ravi Kale",
     assignedAt: "2027-01-05T05:00:00.000Z",
@@ -357,6 +359,23 @@ describe("escalations", () => {
     expect(screen.queryByText("SMKC-000013")).not.toBeInTheDocument();
     await click("Clock paused");
     expect(screen.getByText("SMKC-000013")).toBeInTheDocument();
+  });
+
+  test("shows both times of a start and of a repair that arrived late", async () => {
+    const job = escalation({
+      startedAt: "2027-01-10T12:30:00.000Z",
+      phoneStartedAt: "2027-01-10T04:30:00.000Z",
+      lateArrival: {
+        takenAt: "2027-01-18T10:30:00.000Z",
+        receivedAt: "2027-01-20T05:10:00.000Z",
+        deadline: "2027-01-19",
+      },
+    });
+    await open(job);
+    expect(
+      screen.getByText(/^On the contractor's phone: 10 Jan 2027, 10:00/),
+    ).toBeVisible();
+    expect(screen.getByText(/^Photographed 18 Jan 2027.*late/)).toBeVisible();
   });
 
   test("shows who is responsible, how late it is and the history", async () => {

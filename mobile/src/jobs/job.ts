@@ -1,4 +1,5 @@
 import type { Job, Submission } from "../api/jobs";
+import { isWaiting, type QueuedItem } from "../offline/actions";
 import { dayInCity, formatDate } from "../lib/dates";
 import type { TimelineStep } from "../report/timeline";
 
@@ -11,6 +12,34 @@ export function stageOf(job: Job): Stage {
   return job.submissions.at(-1)?.state === "SUBMITTED"
     ? "waiting"
     : "inProgress";
+}
+
+export interface QueuedJob {
+  job: Job;
+  isStartWaiting: boolean;
+  isRepairWaiting: boolean;
+}
+
+// The job as the contractor left it, with what still waits on the phone. So
+// photos can follow a start that has no signal yet.
+export function withQueued(job: Job, items: QueuedItem[]): QueuedJob {
+  const actions = items
+    .filter(isWaiting)
+    .map(({ action }) => action)
+    .filter((action) => "jobId" in action && action.jobId === job.jobId);
+  const start = actions.find((action) => action.type === "START");
+  return {
+    job:
+      start && !job.startedAt
+        ? {
+            ...job,
+            startedAt: start.startedAt,
+            isMultiDay: job.remainingDays > 1,
+          }
+        : job,
+    isStartWaiting: start !== undefined,
+    isRepairWaiting: actions.some(({ type }) => type === "REPAIR"),
+  };
 }
 
 export function lastRejection(job: Job): Submission | undefined {

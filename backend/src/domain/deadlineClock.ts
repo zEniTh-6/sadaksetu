@@ -60,6 +60,22 @@ export function isPastDeadline(events: DeadlineEvent[], time: Date): boolean {
   return day > events.at(-1)!.deadline;
 }
 
+// A repair that was photographed in time and arrived too late. People see both
+// times, and the time of arrival counts.
+export function lateArrival(
+  events: DeadlineEvent[],
+  { takenAt, sentAt }: { takenAt: Date | null; sentAt: Date },
+): { takenAt: Date; receivedAt: Date; deadline: Day } | null {
+  const before = events.filter((event) => event.at < sentAt);
+  const { deadline } = before.at(-1) ?? events[0];
+  const isLate =
+    before.length > 0 &&
+    isPastDeadline(before, sentAt) &&
+    takenAt !== null &&
+    dayInCity(takenAt) <= deadline;
+  return isLate ? { takenAt, receivedAt: sentAt, deadline } : null;
+}
+
 // Nobody is late while the clock is paused.
 export function isOverdueNow(events: DeadlineEvent[], time: Date): boolean {
   return !currentPause(events) && isPastDeadline(events, time);

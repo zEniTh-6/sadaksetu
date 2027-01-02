@@ -54,9 +54,7 @@ export function Feed({ tab }: { tab: FeedTab }) {
   const { data: feed, savedAt, hasPlace } = loaded;
   return (
     <View style={styles.list}>
-      {savedAt && (
-        <OfflineBanner queuedReports={0} savedAt={savedAt} onRetry={reload} />
-      )}
+      {savedAt && <OfflineBanner savedAt={savedAt} onRetry={reload} />}
       {error !== undefined && (
         <Message
           title="The list could not be updated"

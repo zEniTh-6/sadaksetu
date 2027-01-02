@@ -12,7 +12,10 @@ import {
   ScreenHeader,
   StepProgress,
 } from "../../../components";
-import { phoneLocationText } from "../../../report/draft";
+import { isOutsideCity } from "../../../lib/geo";
+import { readCity } from "../../../offline/refresh";
+import { phoneLocationText, type Coordinates } from "../../../report/draft";
+import { findLastPlace } from "../../../report/phoneLocation";
 import { useReportDraft } from "../../../report/ReportDraftProvider";
 
 export default function LocationStep() {
@@ -20,11 +23,23 @@ export default function LocationStep() {
   const { draft, setPin, updatePhoneLocation } = useReportDraft();
   const { pin, phoneLocation } = draft;
   const [haveTilesFailed, setTilesFailed] = useState(false);
+  const [lastPlace, setLastPlace] = useState<Coordinates>();
+  const [isOutside, setOutside] = useState(false);
   const showTilesFailed = useCallback(() => setTilesFailed(true), []);
 
   useEffect(() => {
     updatePhoneLocation();
+    findLastPlace().then(setLastPlace);
   }, [updatePhoneLocation]);
+
+  async function confirm() {
+    const city = await readCity();
+    const isOutside = city !== undefined && isOutsideCity(pin!, city);
+    setOutside(isOutside);
+    if (!isOutside) {
+      router.push("/report/description");
+    }
+  }
 
   function moveToPhone() {
     if (phoneLocation.state === "found") {
@@ -47,13 +62,20 @@ export default function LocationStep() {
         <MapPicker
           pin={pin}
           phoneLocation={phoneLocation}
+          lookAt={lastPlace}
           onPin={setPin}
           onTilesFailed={showTilesFailed}
         />
         {haveTilesFailed && (
           <Message
             title="Part of the map did not load"
-            message="Check your internet connection."
+            message="New map pictures need a connection. The pin still works."
+          />
+        )}
+        {isOutside && (
+          <Message
+            title="This place is outside the city"
+            message="SMKC only repairs roads in Sangli, Miraj and Kupwad. If the pin is in the wrong place, move it."
           />
         )}
         <View style={styles.phone} accessibilityLiveRegion="polite">
@@ -79,7 +101,7 @@ export default function LocationStep() {
           size="large"
           label="Use this location"
           disabled={!pin}
-          onPress={() => router.push("/report/description")}
+          onPress={() => void confirm()}
         />
       </View>
     </Screen>

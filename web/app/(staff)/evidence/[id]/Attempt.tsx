@@ -14,6 +14,7 @@ import type { ActionProps } from "../../ActionDialog";
 import styles from "../Evidence.module.css";
 import { Decision } from "../../repairs/[id]/Decision";
 import { EvidencePhotos } from "./EvidencePhotos";
+import { LateArrival } from "../../LateArrival";
 import { FlagList } from "./FlagList";
 
 const { evidence } = messages;
@@ -141,6 +142,11 @@ function Facts({ submission }: { submission: OpenSubmission }) {
           <Detail label={evidence.contractor}>
             <span className={styles.strong}>{submission.contractor}</span>
           </Detail>
+          {submission.lateArrival && (
+            <Detail label={evidence.arrivedLate}>
+              <LateArrival times={submission.lateArrival} />
+            </Detail>
+          )}
           {submission.note && (
             <Detail label={evidence.contractorNote}>
               <p className={styles.text}>{submission.note}</p>

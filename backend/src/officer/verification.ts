@@ -8,7 +8,7 @@ import {
   insertRequestId,
   isRequestIdUsed,
 } from "../db/idempotencyKeys";
-import { findOpenRepairMismatch } from "../db/issueFlags";
+import { findOpenRepairMismatch, hasJobFlag } from "../db/issueFlags";
 import { findEvidencePhotos, insertPhoto } from "../db/issuePhotos";
 import { lockIssue, type Issue } from "../db/issues";
 import { insertJob } from "../db/jobs";
@@ -16,7 +16,6 @@ import { insertNotification } from "../db/notifications";
 import { withTransaction } from "../db/pool";
 import {
   findSubmissionVisits,
-  findVisit,
   finishVisit,
   insertVisit,
   markUncertainPlace,
@@ -24,7 +23,12 @@ import {
 } from "../db/siteInspections";
 import { findActiveAdmins, lockUser, type User } from "../db/users";
 import { checkLocation } from "../domain/locationCheck";
-import { differsFromEarlier, type Finding } from "../domain/repairDecision";
+import { findTimeProblem } from "../domain/phoneTime";
+import {
+  differsFromEarlier,
+  latestRequest,
+  type Finding,
+} from "../domain/repairDecision";
 import { HttpError } from "../errors";
 import { checkPhoto } from "../issues/photo";
 import { raiseJobFlag } from "../issues/systemFlags";
@@ -63,6 +67,7 @@ export function refuseDecided({ state }: SubmissionToDecide): void {
       state === "APPROVED"
         ? "This repair is already approved."
         : "This repair is already rejected.",
+      "ISSUE_CHANGED",
     );
   }
 }
@@ -100,6 +105,18 @@ async function loadWaitingRepair(
   return { issue, submission, job, visits };
 }
 
+// What was made before the Admin asked for another visit does not answer that
+// request.
+function refuseOldVisit(visits: RepairVisit[], revisitId: number | null): void {
+  if (latestRequest(visits) !== revisitId) {
+    throw new HttpError(
+      409,
+      "An Admin asked for another visit after this was made. Visit the place again.",
+      "ISSUE_CHANGED",
+    );
+  }
+}
+
 // The first photo starts a visit. More photos belong to it until the finding is
 // saved.
 export async function addSitePhoto(
@@ -126,6 +143,7 @@ export async function addSitePhoto(
       submissionId,
       settings,
     );
+    refuseOldVisit(repair.visits, form.revisit_id ?? null);
     const visitId = await findOrStartVisit(
       connection,
       officer,
@@ -161,6 +179,7 @@ export async function addSitePhoto(
       evidenceRefs: `photo:${photoId},submission:${submissionId}`,
     });
     await recordPlace(connection, repair, visitId, form, settings);
+    await recordTime(connection, repair, visitId, form, receivedAt, settings);
     return { issueId: issue.id, isNew: true };
   });
 }
@@ -187,20 +206,33 @@ async function checkRepeatedPhoto(
   }
 }
 
+// A visit that was started before the Admin asked for another one stays as it is.
+function findOpenVisit(
+  visits: RepairVisit[],
+  officer: User,
+): RepairVisit | undefined {
+  const request = latestRequest(visits);
+  return visits.find(
+    (visit) =>
+      visit.officerId === officer.id &&
+      !visit.finishedAt &&
+      visit.revisitOf === request,
+  );
+}
+
 async function findOrStartVisit(
   connection: Connection,
   officer: User,
   { issue, submission, visits }: WaitingRepair,
   maxPhotos: number,
 ): Promise<number> {
-  const open = visits.find(
-    (visit) => visit.officerId === officer.id && !visit.finishedAt,
-  );
+  const open = findOpenVisit(visits, officer);
   if (!open) {
     return insertVisit(connection, {
       issueId: issue.id,
       submissionId: submission.id,
       officerId: officer.id,
+      revisitOf: latestRequest(visits),
     });
   }
   const photos = await findEvidencePhotos(connection, issue.id);
@@ -252,31 +284,60 @@ async function recordPlace(
   );
 }
 
+// One flag for each visit.
+async function recordTime(
+  connection: Connection,
+  { issue, submission, job }: WaitingRepair,
+  visitId: number,
+  form: SitePhotoForm,
+  receivedAt: Date,
+  { reports }: VerificationSettings,
+): Promise<void> {
+  const problem = findTimeProblem(
+    { at: form.captured_at, deviceTime: form.device_time, receivedAt },
+    reports.phoneTime,
+  );
+  const subject = {
+    assignmentId: job.id,
+    submissionId: submission.id,
+    inspectionId: visitId,
+  };
+  if (problem && !(await hasJobFlag(connection, "TIME_MISMATCH", subject))) {
+    await raiseJobFlag(
+      connection,
+      issue.id,
+      "TIME_MISMATCH",
+      `Site photo of the Officer: ${problem}`,
+      subject,
+    );
+  }
+}
+
 export async function saveFinding(
   officer: User,
-  visitId: number,
+  submissionId: number,
   form: FindingForm,
   settings: VerificationSettings,
 ): Promise<number> {
   return withTransaction(async (connection) => {
-    const found = await findVisit(connection, visitId);
-    // Another Officer's visit looks the same as one that does not exist.
-    if (!found || found.officerId !== officer.id) {
-      throw new HttpError(404, "Not found");
-    }
-    const issue = await lockIssueOfSubmission(connection, found.submissionId);
-    const visit = (await findVisit(connection, visitId))!;
-    if (visit.finishedAt) {
-      refuseOtherFinding(visit, form);
+    await lockUser(connection, officer.id);
+    const issue = await lockIssueOfSubmission(connection, submissionId);
+    if (await isRequestIdUsed(connection, officer.id, form.clientRequestId)) {
+      await checkRepeatedFinding(connection, officer, submissionId, form);
       return issue.id;
     }
     const repair = await loadWaitingRepair(
       connection,
       officer,
       issue,
-      visit.submissionId,
+      submissionId,
       settings,
     );
+    refuseOldVisit(repair.visits, form.revisitId);
+    const visitId = findOpenVisit(repair.visits, officer)?.id;
+    if (visitId === undefined) {
+      throw new HttpError(409, "Take a new site photo first.");
+    }
     const isDifferent = differsFromEarlier(form.finding, repair.visits);
     if (isDifferent && !form.differenceReason) {
       throw new HttpError(
@@ -288,6 +349,13 @@ export async function saveFinding(
       ...form,
       differenceReason: isDifferent ? form.differenceReason : undefined,
     });
+    await insertRequestId(
+      connection,
+      officer.id,
+      form.clientRequestId,
+      "FINDING",
+      visitId,
+    );
     await insertAuditEntry(connection, {
       actor: officer,
       action: "FINDING_SAVED",
@@ -296,7 +364,7 @@ export async function saveFinding(
       issueId: issue.id,
       newValue: form.finding,
       reason: isDifferent ? form.differenceReason : undefined,
-      evidenceRefs: `submission:${visit.submissionId}`,
+      evidenceRefs: `submission:${submissionId}`,
     });
     if (form.finding === "NOT_REPAIRED") {
       await raiseMismatch(connection, repair, visitId);
@@ -315,14 +383,21 @@ export async function saveFinding(
   });
 }
 
-function refuseOtherFinding(visit: RepairVisit, form: FindingForm): void {
-  const isSame =
-    visit.finding === form.finding && visit.notes === (form.notes ?? null);
-  if (!isSame) {
-    throw new HttpError(
-      409,
-      "This finding is already saved. Take a new site photo to change it.",
-    );
+async function checkRepeatedFinding(
+  connection: Connection,
+  officer: User,
+  submissionId: number,
+  { clientRequestId }: FindingForm,
+): Promise<void> {
+  const visitId = await findEntityByRequestId(
+    connection,
+    officer.id,
+    clientRequestId,
+    "FINDING",
+  );
+  const visits = await findSubmissionVisits(connection, submissionId);
+  if (!visits.some(({ id }) => id === visitId)) {
+    throw new HttpError(409, "This clientRequestId was used before.");
   }
 }
 

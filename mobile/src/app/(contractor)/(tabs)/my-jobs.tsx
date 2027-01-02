@@ -9,15 +9,25 @@ import {
   Header,
   JobRow,
   Message,
+  OfflineBanner,
   Screen,
   SectionTitle,
   Tabs,
   type Tab,
 } from "../../../components";
-import { lastRejection, stageOf, type Stage } from "../../../jobs/job";
+import {
+  lastRejection,
+  stageOf,
+  withQueued,
+  type Stage,
+} from "../../../jobs/job";
+import { loadOrSaved } from "../../../lib/savedCopy";
 import { useLoad } from "../../../lib/useLoad";
+import { useQueue } from "../../../offline/queue";
 
 type Filter = "all" | Stage;
+
+const loadList = () => loadOrSaved("jobs", findMyJobs);
 
 const FILTERS: Tab<Filter>[] = [
   { key: "all", label: "All" },
@@ -35,7 +45,9 @@ const STATES: Record<Stage, string> = {
 export default function MyJobsScreen() {
   const router = useRouter();
   const [filter, setFilter] = useState<Filter>("all");
-  const { data, error, isLoading, reload } = useLoad(findMyJobs);
+  const { data: loaded, error, isLoading, reload } = useLoad(loadList);
+  const items = useQueue();
+  const data = loaded?.data.map((job) => withQueued(job, items).job);
   const isIn = (key: Filter) =>
     (data ?? []).filter((job) => key === "all" || stageOf(job) === key);
   const jobs = isIn(filter);
@@ -59,6 +71,9 @@ export default function MyJobsScreen() {
         />
       )}
       <View style={styles.content}>
+        {loaded?.savedAt && (
+          <OfflineBanner savedAt={loaded.savedAt} onRetry={reload} />
+        )}
         {error !== undefined && data && (
           <Message
             title="The list could not be updated"

@@ -2,8 +2,8 @@ import { spacing } from "@sadaksetu/tokens";
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import { messageOf } from "../../../api/client";
-import { findRechecks, type RecheckToMake } from "../../../api/rechecks";
-import { findVisits, type VisitToMake } from "../../../api/visits";
+import type { RecheckToMake } from "../../../api/rechecks";
+import type { VisitToMake } from "../../../api/visits";
 import {
   AppText,
   Button,
@@ -12,20 +12,21 @@ import {
   Header,
   JobRow,
   Message,
+  OfflineBanner,
   Screen,
   SectionTitle,
 } from "../../../components";
 import { formatDateTime } from "../../../lib/dates";
+import { loadOrSaved } from "../../../lib/savedCopy";
 import { useLoad } from "../../../lib/useLoad";
+import { loadVisits } from "../../../offline/refresh";
 import { isToVisit, visitState } from "../../../visits/visit";
 
-async function loadVisits() {
-  const [visits, rechecks] = await Promise.all([findVisits(), findRechecks()]);
-  return { visits, rechecks };
-}
+const loadList = () => loadOrSaved("visits", loadVisits);
 
 export default function TodaysVisitsScreen() {
-  const { data, error, isLoading, reload } = useLoad(loadVisits);
+  const { data: loaded, error, isLoading, reload } = useLoad(loadList);
+  const data = loaded?.data;
   const toVisit = data?.visits.filter(isToVisit);
   const visited = data?.visits.filter((visit) => !isToVisit(visit));
   return (
@@ -39,6 +40,9 @@ export default function TodaysVisitsScreen() {
           title="Today's visits"
           note="Repairs to check, highest priority first"
         />
+        {loaded?.savedAt && (
+          <OfflineBanner savedAt={loaded.savedAt} onRetry={reload} />
+        )}
         {error !== undefined && data && (
           <Message
             title="The list could not be updated"

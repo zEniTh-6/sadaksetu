@@ -3,11 +3,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback } from "react";
 import { StyleSheet, View } from "react-native";
 import { messageOf } from "../../../../api/client";
-import {
-  findRecheck,
-  saveRecheck,
-  type Recheck,
-} from "../../../../api/rechecks";
+import { findRecheck, type Recheck } from "../../../../api/rechecks";
 import {
   AppText,
   Button,
@@ -15,6 +11,7 @@ import {
   EmptyState,
   IssueImage,
   Message,
+  OfflineBanner,
   PlaceCard,
   Screen,
   ScreenHeader,
@@ -22,14 +19,23 @@ import {
 } from "../../../../components";
 import { CitizenAnswers } from "../../../../feedback/CitizenAnswers";
 import { formatDateTime } from "../../../../lib/dates";
+import type { NewFinding } from "../../../../api/visits";
+import { loadOrSaved } from "../../../../lib/savedCopy";
 import { useLoad } from "../../../../lib/useLoad";
+import { submit, useQueue } from "../../../../offline/queue";
 import { FindingForm } from "../../../../visits/FindingForm";
+import { QueuedPhotos } from "../../../../visits/QueuedPhotos";
 import { Photos, SiteVisit } from "../../../../visits/SiteVisit";
+import { queuedVisit } from "../../../../visits/visit";
 
 export default function RecheckScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const load = useCallback(() => findRecheck(id), [id]);
-  const { data: recheck, error, isLoading, reload } = useLoad(load);
+  const load = useCallback(
+    () => loadOrSaved(`recheck-${id}`, () => findRecheck(id)),
+    [id],
+  );
+  const { data: loaded, error, isLoading, reload } = useLoad(load);
+  const recheck = loaded?.data;
   return (
     <Screen
       header={
@@ -39,6 +45,9 @@ export default function RecheckScreen() {
       onRefresh={reload}
     >
       <View style={styles.content}>
+        {loaded?.savedAt && (
+          <OfflineBanner savedAt={loaded.savedAt} onRetry={reload} />
+        )}
         {error !== undefined && recheck && (
           <Message
             title="The visit could not be updated"
@@ -58,7 +67,7 @@ export default function RecheckScreen() {
               reason={recheck.reason}
               answers={recheck.answers}
             />
-            <Visit recheck={recheck} onChanged={reload} />
+            <Visit recheck={recheck} />
             <PlaceCard
               latitude={recheck.latitude}
               longitude={recheck.longitude}
@@ -83,17 +92,26 @@ export default function RecheckScreen() {
   );
 }
 
-function Visit({
-  recheck,
-  onChanged,
-}: {
-  recheck: Recheck;
-  onChanged: () => void;
-}) {
+function Visit({ recheck }: { recheck: Recheck }) {
   const router = useRouter();
+  const items = useQueue();
   const { reinspectionId, state, visits } = recheck;
   const own = visits.find(({ isOwn }) => isOwn);
-  const takePhoto = () => router.push(`/rechecks/${reinspectionId}/photo`);
+  const queued = queuedVisit(
+    items,
+    (action) =>
+      "reinspectionId" in action && action.reinspectionId === reinspectionId,
+  );
+  const hasPhoto = own !== undefined || queued.photos.length > 0;
+  const photoCount = (own?.photos.length ?? 0) + queued.photos.length;
+  const takePhoto = () =>
+    router.push(`/rechecks/${reinspectionId}/photo?about=${recheck.reference}`);
+  const save = async ({ finding, notes }: NewFinding) => {
+    await submit(
+      { type: "RECHECK_FINDING", reinspectionId, finding: { finding, notes } },
+      recheck.reference,
+    );
+  };
   return (
     <>
       {visits.map((visit) => (
@@ -103,6 +121,7 @@ function Visit({
           placeNote="The Admin sees this next to the finding."
         />
       ))}
+      <QueuedPhotos {...queued} />
       {state === "FINISHED" && (
         <Message
           kind="info"
@@ -119,7 +138,7 @@ function Visit({
           message="The issue was reopened, so no visit is needed."
         />
       )}
-      {state === "OPEN" && !own && (
+      {state === "OPEN" && !hasPhoto && (
         <>
           <AppText color="textMuted">
             {`Waiting since ${formatDateTime(recheck.waitingSince)}.`}
@@ -132,9 +151,9 @@ function Visit({
           />
         </>
       )}
-      {state === "OPEN" && own && (
+      {state === "OPEN" && hasPhoto && !queued.hasFinding && (
         <>
-          {own.photos.length < recheck.maxSitePhotos && (
+          {photoCount < recheck.maxSitePhotos && (
             <Button
               kind="secondary"
               icon="addPhoto"
@@ -143,10 +162,9 @@ function Visit({
             />
           )}
           <FindingForm
-            save={(finding) => saveRecheck(reinspectionId, finding)}
+            save={save}
             // The Admin compares the findings, so a difference needs no reason.
             visits={[]}
-            onSaved={onChanged}
           />
         </>
       )}

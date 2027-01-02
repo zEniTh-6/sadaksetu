@@ -1,9 +1,9 @@
 import { useLocalSearchParams } from "expo-router";
-import { sendRecheckPhoto } from "../../../../api/rechecks";
 import { EvidenceForm } from "../../../../jobs/EvidenceForm";
+import { submitEvidence } from "../../../../offline/submitEvidence";
 
 export default function RecheckPhotoScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, about } = useLocalSearchParams<{ id: string; about: string }>();
   return (
     <EvidenceForm
       title="Site photo"
@@ -11,7 +11,13 @@ export default function RecheckPhotoScreen() {
       maxPhotos={1}
       sendLabel="Send site photo"
       sendNote="The time and the location of the phone are sent with the photo."
-      send={(evidence) => sendRecheckPhoto(id, evidence)}
+      send={(evidence) =>
+        submitEvidence(
+          { type: "RECHECK_PHOTO", reinspectionId: Number(id) },
+          about,
+          evidence,
+        )
+      }
     />
   );
 }

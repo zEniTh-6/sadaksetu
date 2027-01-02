@@ -21,6 +21,12 @@ To check it, open `http://<laptop address>:3000/health` in the phone's browser. 
 
 To use another API or other map tiles, copy `.env.example` to `.env` and change it. `npx expo start --tunnel` carries only the app, not the API, so it needs an `API_URL` that the phone can reach.
 
+## Without signal
+
+What a person sends is saved on the phone first and sent while the app is open. The code is in `src/offline/`, and the rules are in [docs/backend-plan.md](../docs/backend-plan.md#without-signal). [docs/offline-test.md](../docs/offline-test.md) is the checklist for a phone.
+
+Expo Go loads the app from the laptop, so it cannot start in airplane mode. To start the app without the server, stop the API and keep the Wi-Fi on.
+
 ## Notes
 
 `npm start` builds with one worker, because more of them can run a laptop out of memory. The first build is slower for it.

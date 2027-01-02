@@ -844,7 +844,7 @@ describe("the evening check", () => {
       {
         WORK_DATE: today(),
         CLEARED_SOURCE: "SYSTEM",
-        CLEAR_REASON: "The photo arrived later the same day",
+        CLEAR_REASON: "A photo of this day arrived later",
       },
     ]);
     expect(
@@ -852,7 +852,7 @@ describe("the evening check", () => {
         "SELECT actor_role, reason FROM audit_log WHERE action = 'FLAG_CLEARED'",
       ),
     ).toEqual([
-      { ACTOR_ROLE: "SYSTEM", REASON: "The photo arrived later the same day" },
+      { ACTOR_ROLE: "SYSTEM", REASON: "A photo of this day arrived later" },
     ]);
   });
 });

@@ -1,4 +1,5 @@
 import { ApiError, messageOf } from "../api/client";
+import { NotSavedError } from "../lib/notSaved";
 
 export interface ReportProblem {
   title: string;
@@ -9,6 +10,9 @@ export interface ReportProblem {
 
 export function explainReportError(error: unknown): ReportProblem {
   const message = messageOf(error);
+  if (error instanceof NotSavedError) {
+    return { title: "The report was not saved", message };
+  }
   if (!(error instanceof ApiError)) {
     return { title: "The report was not sent", message };
   }
@@ -37,12 +41,6 @@ export function explainReportError(error: unknown): ReportProblem {
         title: "Too many reports in one hour",
         message: `${message} Keep the app open to keep this report.`,
       };
-  }
-  if (error.status === 0) {
-    return {
-      title: "No connection",
-      message: `${message} Your report is still here. Keep the app open and try again.`,
-    };
   }
   return { title: "The report was not sent", message };
 }

@@ -10,6 +10,7 @@ import {
 } from "../db/assignments";
 import { findAuditRecords, insertAuditEntry } from "../db/auditLog";
 import { findContractors } from "../db/contractors";
+import { findWaitingSubmissions } from "../db/evidence";
 import { findEscalations } from "../db/issueFlags";
 import { findIssue, lockIssue, type Issue } from "../db/issues";
 import { insertNotification } from "../db/notifications";
@@ -226,6 +227,9 @@ function escalationView(issue: Issue, config: Settings) {
     const calendar = await loadCalendar(connection, config.deadlines);
     const staff = await findStaff(connection);
     const escalations = await findEscalations(connection);
+    const waiting = (await findWaitingSubmissions(connection)).find(
+      ({ assignmentId }) => assignmentId === job.id,
+    );
     const history = await findAuditRecords(
       connection,
       { issueId: issue.id },
@@ -237,6 +241,7 @@ function escalationView(issue: Issue, config: Settings) {
       ...jobView(job, issue, {
         officer: staff.get(job.officerId)!,
         escalatedAt: escalations.get(job.id) ?? null,
+        waiting,
         calendar,
         names: config.priority.names,
       }),

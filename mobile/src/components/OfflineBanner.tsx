@@ -5,20 +5,15 @@ import { AppText } from "./AppText";
 import { Icon } from "./Icon";
 
 interface Props {
-  queuedReports: number;
   // When the data on the screen was loaded.
   savedAt?: string;
   onRetry?: () => void;
 }
 
-export function OfflineBanner({ queuedReports, savedAt, onRetry }: Props) {
-  const reports = queuedReports === 1 ? "report" : "reports";
-  const message =
-    queuedReports === 0
-      ? savedAt
-        ? `No signal. Last updated ${formatDateTime(savedAt)}`
-        : "No signal. Showing saved data."
-      : `No signal. ${queuedReports} ${reports} queued to sync.`;
+export function OfflineBanner({ savedAt, onRetry }: Props) {
+  const message = savedAt
+    ? `No signal. Last updated ${formatDateTime(savedAt)}`
+    : "No signal. Showing saved data.";
   return (
     <Pressable
       style={styles.banner}

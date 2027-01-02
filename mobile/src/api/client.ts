@@ -1,11 +1,18 @@
 import { config } from "../config";
+import { NotSavedError } from "../lib/notSaved";
 import { clearSession, currentSession, saveSession } from "../session/session";
 
 const TIMEOUT_MS = 20_000;
 const UPLOAD_TIMEOUT_MS = 90_000;
 
 export type ErrorCode =
-  "OUTSIDE_CITY" | "PHOTO_INVALID" | "PHOTO_TOO_LARGE" | "TOO_MANY_REPORTS";
+  | "OUTSIDE_CITY"
+  | "PHOTO_INVALID"
+  | "PHOTO_TOO_LARGE"
+  | "TOO_MANY_REPORTS"
+  | "ACCOUNT_DISABLED"
+  | "ISSUE_CHANGED"
+  | "ISSUE_CLOSED";
 
 export class ApiError extends Error {
   constructor(
@@ -13,6 +20,7 @@ export class ApiError extends Error {
     readonly status: number,
     message: string,
     readonly code?: ErrorCode,
+    readonly retryAfterSeconds?: number,
   ) {
     super(message);
   }
@@ -122,13 +130,14 @@ async function read<T>(response: Response): Promise<T> {
         ? message
         : "Something went wrong on our side. Try again in a few minutes.",
       code,
+      Number(response.headers?.get("Retry-After")) || undefined,
     );
   }
   return body as T;
 }
 
 export function messageOf(error: unknown): string {
-  return error instanceof ApiError
+  return error instanceof ApiError || error instanceof NotSavedError
     ? error.message
     : "Something went wrong. Try again.";
 }

@@ -31,6 +31,7 @@ import {
   loadTestConfig,
   openTestDatabase,
 } from "./testDatabase";
+import { findingOf } from "./visits";
 
 jest.setTimeout(30_000);
 
@@ -175,8 +176,9 @@ describe("with the database", () => {
     const [{ ID: visitId }] = await query<{ ID: number }>(
       "SELECT MAX(id) AS id FROM site_inspections",
     );
-    await post(`/officer/visits/${visitId}/finding`, patil)
-      .send({ finding: "REPAIRED" })
+    const { path, ids } = await findingOf(visitId);
+    await post(path, patil)
+      .send({ ...ids, finding: "REPAIRED" })
       .expect(200);
     await post(`/admin/repairs/${id}/approve`, approver)
       .send({ visitId })
@@ -363,7 +365,7 @@ describe("with the database", () => {
 
     test("someone who supports it after it was resolved is not asked", async () => {
       const id = await addResolved();
-      expect((await post(`/issues/${id}/support`, stranger)).status).toBe(404);
+      expect((await post(`/issues/${id}/support`, stranger)).status).toBe(409);
       const own = await withTransaction((connection) =>
         insertIssue(connection, {
           reporterId: stranger.user.id,
@@ -795,7 +797,7 @@ describe("with the database", () => {
       expect(seen.body.reinspection.isOwnVerification).toBe(true);
       await sendPhoto(`${visitPath(reinspectionId)}/photos`, patil).expect(201);
       await post(`${visitPath(reinspectionId)}/finding`, patil)
-        .send({ finding: "REPAIRED" })
+        .send({ clientRequestId: randomUUID(), finding: "REPAIRED" })
         .expect(200);
     });
 
@@ -804,7 +806,11 @@ describe("with the database", () => {
       const reinspectionId = await askReinspection(id);
       expect((await decide(id, "reinspect")).status).toBe(409);
       const path = visitPath(reinspectionId);
-      const finding = { finding: "NOT_REPAIRED", notes: "Broken again" };
+      const finding = {
+        clientRequestId: randomUUID(),
+        finding: "NOT_REPAIRED",
+        notes: "Broken again",
+      };
       expect((await post(`${path}/finding`, kale).send(finding)).status).toBe(
         409,
       );
@@ -856,6 +862,7 @@ describe("with the database", () => {
       expect((await decide(id, "reopen")).status).toBe(200);
 
       const late = await post(`${path}/finding`, kale).send({
+        clientRequestId: randomUUID(),
         finding: "REPAIRED",
       });
       expect(late.status).toBe(409);
@@ -899,7 +906,7 @@ describe("with the database", () => {
       const path = `/officer/reinspections/${reinspectionId}`;
       await sendPhoto(`${path}/photos`, kale).expect(201);
       await post(`${path}/finding`, kale)
-        .send({ finding: "REPAIRED" })
+        .send({ clientRequestId: randomUUID(), finding: "REPAIRED" })
         .expect(200);
       const refused = await decide(id, "reopen", latest);
       expect(refused.status).toBe(409);

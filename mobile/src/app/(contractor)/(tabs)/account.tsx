@@ -1,7 +1,6 @@
 import { spacing } from "@sadaksetu/tokens";
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
-import { signOut } from "../../../api/accounts";
 import {
   Button,
   Card,
@@ -10,6 +9,7 @@ import {
   SectionTitle,
 } from "../../../components";
 import { useSession } from "../../../session/session";
+import { SignOutButton } from "../../../session/SignOutButton";
 
 export default function AccountScreen() {
   const router = useRouter();
@@ -28,12 +28,7 @@ export default function AccountScreen() {
           label="Terms and privacy"
           onPress={() => router.push("/privacy")}
         />
-        <Button
-          kind="secondary"
-          icon="logout"
-          label="Sign out"
-          onPress={signOut}
-        />
+        <SignOutButton />
       </View>
     </Screen>
   );

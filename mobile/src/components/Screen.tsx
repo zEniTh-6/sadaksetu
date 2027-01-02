@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { QueueBanner } from "../offline/QueueBanner";
 
 interface Props {
   header: ReactNode;
@@ -38,6 +39,7 @@ export function Screen({
     >
       <StatusBar style="dark" />
       {header}
+      <QueueBanner />
       {isFixed ? (
         <View style={[styles.fixed, room]}>{children}</View>
       ) : (

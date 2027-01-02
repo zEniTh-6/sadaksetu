@@ -6,6 +6,8 @@ import type { Escalation } from "@/lib/escalations";
 import { formatDateTime, formatDay, formatPlace } from "@/lib/format";
 import { messages } from "@/messages";
 import { clockText } from "../../assign/clockText";
+import { LateArrival } from "../../LateArrival";
+import { StartTimes } from "../../StartTimes";
 import styles from "../../evidence/Evidence.module.css";
 
 const { assign, escalations, lists, report } = messages;
@@ -40,6 +42,7 @@ export function JobDetails({ job }: { job: Escalation }) {
             <Detail label={assign.deadline}>
               <p className={styles.strong}>{formatDay(job.deadline)}</p>
               {job.isOpen && <p>{clockText(job)}</p>}
+              <LateArrival times={job.lateArrival} />
             </Detail>
             <Detail label={escalations.contractor}>
               {job.contractor.companyName}
@@ -55,9 +58,7 @@ export function JobDetails({ job }: { job: Escalation }) {
               )}
             </Detail>
             <Detail label={assign.workStarted}>
-              {job.startedAt
-                ? formatDateTime(job.startedAt)
-                : assign.notStarted}
+              <StartTimes {...job} />
             </Detail>
             <Detail label={escalations.escalatedAt}>
               {job.escalatedAt

@@ -1,9 +1,14 @@
 import { useLocalSearchParams } from "expo-router";
-import { sendSitePhoto } from "../../../../api/visits";
 import { EvidenceForm } from "../../../../jobs/EvidenceForm";
+import { submitEvidence } from "../../../../offline/submitEvidence";
 
 export default function SitePhotoScreen() {
-  const { submission } = useLocalSearchParams<{ submission: string }>();
+  const { id, submission, revisit, about } = useLocalSearchParams<{
+    id: string;
+    submission: string;
+    revisit?: string;
+    about: string;
+  }>();
   return (
     <EvidenceForm
       title="Site photo"
@@ -11,7 +16,18 @@ export default function SitePhotoScreen() {
       maxPhotos={1}
       sendLabel="Send site photo"
       sendNote="The time and the location of the phone are sent with the photo."
-      send={(evidence) => sendSitePhoto(submission, evidence)}
+      send={(evidence) =>
+        submitEvidence(
+          {
+            type: "SITE_PHOTO",
+            issueId: Number(id),
+            submissionId: Number(submission),
+            revisitId: revisit ? Number(revisit) : null,
+          },
+          about,
+          evidence,
+        )
+      }
     />
   );
 }

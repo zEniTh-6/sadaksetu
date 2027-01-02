@@ -8,6 +8,7 @@ import {
   type Priority,
   type PriorityConfig,
 } from "./domain/priority";
+import type { PhoneTimeConfig } from "./domain/phoneTime";
 import type { RecurrenceConfig } from "./domain/recurrence";
 import { WEEKDAYS, type Weekday } from "./domain/workingDays";
 
@@ -61,6 +62,8 @@ const envSchema = z
     LOCATION_MISMATCH_M: z.coerce.number().positive().default(100),
     LOCATION_ACCURACY_FACTOR: z.coerce.number().min(0).default(1.5),
     GOOD_ACCURACY_M: z.coerce.number().min(0).default(50),
+    CLOCK_LIMIT_MINUTES: z.coerce.number().int().min(1).default(10),
+    PHOTO_AGE_LIMIT_HOURS: z.coerce.number().int().min(1).default(72),
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
     SLA_WORKING_DAYS_HIGH: workingDays.default(2),
     SLA_WORKING_DAYS_NORMAL: workingDays.default(7),
@@ -141,6 +144,7 @@ export interface ReportConfig {
   aiJobAttempts: number;
   duplicates: DuplicateConfig;
   recurrence: RecurrenceConfig;
+  phoneTime: PhoneTimeConfig;
 }
 
 export interface AiConfig {
@@ -251,6 +255,10 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       recurrence: {
         radiusM: values.RECURRENCE_RADIUS_M,
         windowDays: values.RECURRENCE_WINDOW_DAYS,
+      },
+      phoneTime: {
+        clockLimitMinutes: values.CLOCK_LIMIT_MINUTES,
+        ageLimitHours: values.PHOTO_AGE_LIMIT_HOURS,
       },
     },
     locationCheck: {

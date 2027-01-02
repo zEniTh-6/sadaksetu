@@ -134,7 +134,8 @@ Flags are never red, because a flag is not a rejection.
 - Empty: `EmptyState` with a short sentence about what will appear there, and the trees.
 - Loading: `EmptyState kind="loading"`, or `loading` on the button that was pressed.
 - Error: `EmptyState kind="error"` with what happened and a way to try again. No trees.
-- Offline: `OfflineBanner` above the content. Saved content stays visible, and on mobile it says how many reports are waiting.
+- Offline: `OfflineBanner` above the content. Saved content stays visible, and on mobile it says when it was loaded.
+- Waiting: `QueueBanner` under the header of every mobile screen, with the number of items that wait on the phone.
 
 ## Text on the web
 

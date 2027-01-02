@@ -25,6 +25,7 @@ function visit(changes: Partial<Visit> = {}): Visit {
     id: 3,
     officer: "Sunita Patil",
     isOwn: true,
+    revisitOf: null,
     finding: null,
     flags: [],
     isFarAway: false,
@@ -47,8 +48,8 @@ test("only the own visit without a finding is open", () => {
     visits: [visit({ id: 1, isOwn: false }), earlier, visit()],
   } as OpenSubmission;
 
-  expect(openVisit(submission)?.id).toBe(3);
-  expect(openVisit({ ...submission, visits: [earlier] })).toBeUndefined();
+  expect(openVisit(submission, null)?.id).toBe(3);
+  expect(openVisit({ ...submission, visits: [earlier] }, null)).toBeUndefined();
 });
 
 test("a repair is to visit until an Officer has saved a finding", () => {
@@ -118,19 +119,22 @@ describe("sending", () => {
   });
 
   test("a site photo has its time and the place of the phone, and no note", async () => {
-    await sendSitePhoto("7", {
-      clientRequestId: "0f8fad5b-d9cb-469f-a165-70867728950e",
-      photos: [
-        { uri: "file:///1.jpg", capturedAt: "2027-01-22T06:00:00.000Z" },
-      ],
-      note: "",
-      phoneLocation: {
-        state: "found",
-        latitude: 16.8525,
-        longitude: 74.5816,
-        accuracyM: 8,
+    await sendSitePhoto(
+      { submissionId: 7, revisitId: null },
+      {
+        clientRequestId: "0f8fad5b-d9cb-469f-a165-70867728950e",
+        photos: [
+          { uri: "file:///1.jpg", capturedAt: "2027-01-22T06:00:00.000Z" },
+        ],
+        note: "",
+        phoneLocation: {
+          state: "found",
+          latitude: 16.8525,
+          longitude: 74.5816,
+          accuracyM: 8,
+        },
       },
-    });
+    );
 
     const [url, { body }] = fetchMock.mock.calls[0];
     expect(url).toMatch(/\/officer\/submissions\/7\/photos$/);
@@ -145,17 +149,21 @@ describe("sending", () => {
     ]);
   });
 
-  test("a finding goes to its visit", async () => {
+  test("a finding goes to its repair", async () => {
     const finding = {
       finding: "REPAIRED" as const,
       notes: "",
       differenceReason: "",
     };
 
-    await saveFinding(3, finding);
+    await saveFinding({ submissionId: 7, revisitId: null, finding }, "an-id");
 
     const [url, { body }] = fetchMock.mock.calls[0];
-    expect(url).toMatch(/\/officer\/visits\/3\/finding$/);
-    expect(JSON.parse(body)).toEqual(finding);
+    expect(url).toMatch(/\/officer\/submissions\/7\/finding$/);
+    expect(JSON.parse(body)).toEqual({
+      ...finding,
+      revisitId: null,
+      clientRequestId: "an-id",
+    });
   });
 });

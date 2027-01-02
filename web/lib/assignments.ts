@@ -23,6 +23,7 @@ interface JobSummary {
   instructions: string | null;
   assignedAt: string;
   startedAt: string | null;
+  phoneStartedAt: string | null;
   deadline: string;
 }
 

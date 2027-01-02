@@ -112,3 +112,33 @@ function reportForm(report: ReadyReport): FormData {
   form.append("photo", new File(report.photo.uri));
   return form;
 }
+
+// An open issue near a place, without anything about the people.
+export interface PlaceNearby {
+  id: number;
+  latitude: number;
+  longitude: number;
+  status: IssueStatus;
+  isOwn: boolean;
+  createdAt: string;
+}
+
+export interface PlacesNearby {
+  issues: PlaceNearby[];
+  // How near an issue has to be to be the same problem.
+  radiusM: number;
+}
+
+export function findPlacesNearby(pin: {
+  latitude: number;
+  longitude: number;
+}): Promise<PlacesNearby> {
+  return callApi(`/issues/around?lat=${pin.latitude}&lng=${pin.longitude}`);
+}
+
+export interface City {
+  outline: [longitude: number, latitude: number][];
+  marginM: number;
+}
+
+export const findCity = () => callApi<City>("/city");

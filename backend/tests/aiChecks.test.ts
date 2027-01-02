@@ -25,6 +25,7 @@ import {
   loadTestConfig,
   openTestDatabase,
 } from "./testDatabase";
+import { findingOf } from "./visits";
 
 jest.setTimeout(30_000);
 
@@ -803,7 +804,9 @@ const sendSitePhoto = async (submissionId: number, by = patil) =>
 async function visit(submissionId: number, finding: string): Promise<number> {
   const sent = await sendSitePhoto(submissionId);
   const visitId = sent.body.issue.submissions.at(-1).visits.at(-1).id;
-  const saved = await post(`/officer/visits/${visitId}/finding`, patil).send({
+  const { path, ids } = await findingOf(visitId);
+  const saved = await post(path, patil).send({
+    ...ids,
     finding,
     notes: "Looked at it",
   });
@@ -900,7 +903,9 @@ describe("damage in the photos of a repair", () => {
     client.validatePhoto.mockResolvedValue(POTHOLE);
     const sent = await sendSitePhoto(submissionId);
     const visitId = sent.body.issue.submissions.at(-1).visits.at(-1).id;
-    await post(`/officer/visits/${visitId}/finding`, patil).send({
+    const { path, ids } = await findingOf(visitId);
+    await post(path, patil).send({
+      ...ids,
       finding: "REPAIRED",
       notes: "Done now",
       differenceReason: "It was finished today",

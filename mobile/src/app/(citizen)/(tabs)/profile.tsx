@@ -1,7 +1,6 @@
 import { spacing } from "@sadaksetu/tokens";
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
-import { signOut } from "../../../api/accounts";
 import {
   AppText,
   Button,
@@ -11,6 +10,7 @@ import {
   SectionTitle,
 } from "../../../components";
 import { useSession } from "../../../session/session";
+import { SignOutButton } from "../../../session/SignOutButton";
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -41,12 +41,7 @@ export default function ProfileScreen() {
           label="Terms and privacy"
           onPress={() => router.push("/privacy")}
         />
-        <Button
-          kind="secondary"
-          icon="logout"
-          label="Sign out"
-          onPress={signOut}
-        />
+        <SignOutButton />
         <AppText variant="meta" color="textMuted" align="center">
           Your name and number are never shown to other citizens.
         </AppText>

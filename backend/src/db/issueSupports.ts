@@ -22,6 +22,20 @@ export async function insertSupport(
   return result.outBinds!.id[0];
 }
 
+export async function hasSupport(
+  connection: Connection,
+  issueId: number,
+  userId: number,
+): Promise<boolean> {
+  const rows = await queryOn(
+    connection,
+    `SELECT id FROM issue_supports
+     WHERE issue_id = :issue_id AND user_id = :user_id`,
+    { issue_id: issueId, user_id: userId },
+  );
+  return rows.length > 0;
+}
+
 export function isAlreadySupported(error: unknown): boolean {
   return (
     error instanceof Error &&

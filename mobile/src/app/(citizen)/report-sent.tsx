@@ -16,28 +16,32 @@ import { SentPhotoCheck } from "../../report/SentPhotoCheck";
 // Without an id, the person supported a report that was already there.
 export default function ReportSentScreen() {
   const router = useRouter();
-  const { id, reference } = useLocalSearchParams<{
+  const { id, reference, saved } = useLocalSearchParams<{
     id?: string;
     reference?: string;
+    // What waits on the phone.
+    saved?: "report" | "support";
   }>();
   return (
     <Screen header={<Header />}>
       <View style={styles.content}>
         <Card>
           <View style={styles.summary}>
-            <Icon name="checkCircle" size={48} color="textGreen" />
+            <Icon
+              name={saved ? "schedule" : "checkCircle"}
+              size={48}
+              color="textGreen"
+            />
             <AppText
               variant="display"
               color="textDark"
               align="center"
               accessibilityRole="header"
             >
-              {id ? "Report sent" : "Thank you"}
+              {titleFor(id, saved)}
             </AppText>
             <AppText variant="bodyLarge" color="textMuted" align="center">
-              {id
-                ? "An SMKC Officer will review it. You can follow it in My reports."
-                : "Your answer was added to the report that was already there. No new report was made."}
+              {noteFor(id, saved)}
             </AppText>
             {reference && (
               <View style={styles.reference}>
@@ -79,6 +83,25 @@ export default function ReportSentScreen() {
       </View>
     </Screen>
   );
+}
+
+function titleFor(id?: string, saved?: string): string {
+  if (saved) {
+    return "Saved on this phone";
+  }
+  return id ? "Report sent" : "Thank you";
+}
+
+function noteFor(id?: string, saved?: string): string {
+  if (saved === "support") {
+    return "Your answer is sent when there is a connection and the app is open. Your photo and description are kept until then.";
+  }
+  if (saved) {
+    return "Your report is sent when there is a connection and the app is open. You get a reference number then.";
+  }
+  return id
+    ? "An SMKC Officer will review it. You can follow it in My reports."
+    : "Your answer was added to the report that was already there. No new report was made.";
 }
 
 const styles = StyleSheet.create({

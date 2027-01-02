@@ -8,6 +8,7 @@ export type SystemFlag =
   | "OUTSIDE_BOUNDARY"
   | "LOCATION_MISMATCH"
   | "PHOTO_REUSED"
+  | "TIME_MISMATCH"
   | "SUSPICIOUS"
   | "MISSED_PROGRESS"
   | "REPAIR_MISMATCH"
@@ -378,11 +379,11 @@ export async function hasJobFlag(
   const rows = await queryOn(
     connection,
     `SELECT id FROM issue_flags
-     WHERE flag_type = :flag_type AND submission_id = :submission_id
+     WHERE flag_type = :flag_type AND NVL(submission_id, 0) = :submission_id
        AND NVL(inspection_id, 0) = :inspection_id`,
     {
       flag_type: type,
-      submission_id: submissionId!,
+      submission_id: submissionId ?? 0,
       inspection_id: inspectionId ?? 0,
     },
   );

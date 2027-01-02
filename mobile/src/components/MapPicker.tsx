@@ -5,6 +5,7 @@ import type { WebView } from "react-native-webview";
 import { mapPage } from "../map/mapPage";
 import {
   FIX_PIN_SCRIPT,
+  lookAtScript,
   showOwnPinScript,
   showPhoneScript,
   showPinScript,
@@ -16,6 +17,8 @@ import { MapView } from "./MapView";
 interface Props {
   pin?: Coordinates;
   phoneLocation?: PhoneLocation;
+  // The part of the map to show while there is no pin.
+  lookAt?: Coordinates;
   // To compare a fixed pin with the place of the own new report.
   ownPin?: Coordinates;
   // Without it, the pin stays where it is and the map cannot be dragged.
@@ -26,6 +29,7 @@ interface Props {
 export function MapPicker({
   pin,
   phoneLocation,
+  lookAt,
   ownPin,
   onPin,
   onTilesFailed,
@@ -47,6 +51,12 @@ export function MapPicker({
       }
     }
   }, [isReady, pin, isFixed, ownPin]);
+
+  useEffect(() => {
+    if (isReady && lookAt) {
+      webView.current?.injectJavaScript(lookAtScript(lookAt));
+    }
+  }, [isReady, lookAt]);
 
   useEffect(() => {
     if (isReady && phoneLocation) {

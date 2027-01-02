@@ -8,13 +8,16 @@ Requests and responses are JSON, except where noted. Errors look like this:
 
 Errors that an app has to tell apart also have a `code`:
 
-| Code                 | Status | Meaning                                                     |
-| -------------------- | ------ | ----------------------------------------------------------- |
-| `OUTSIDE_CITY`       | 400    | The place of the report is outside the city                 |
-| `PHOTO_INVALID`      | 400    | The photo is missing, damaged or not a JPEG or PNG          |
-| `PHOTO_TOO_LARGE`    | 413    | The photo is over the size limit                            |
-| `TOO_MANY_REPORTS`   | 429    | The citizen has sent too many reports in the last hour      |
-| `SUGGESTION_CHANGED` | 409    | The suggested priority is no longer the one the Officer saw |
+| Code                 | Status | Meaning                                                                              |
+| -------------------- | ------ | ------------------------------------------------------------------------------------ |
+| `OUTSIDE_CITY`       | 400    | The place of the report is outside the city                                          |
+| `PHOTO_INVALID`      | 400    | The photo is missing, damaged or not a JPEG or PNG                                   |
+| `PHOTO_TOO_LARGE`    | 413    | The photo is over the size limit                                                     |
+| `TOO_MANY_REPORTS`   | 429    | The citizen has sent too many reports in the last hour                               |
+| `ISSUE_CHANGED`      | 409    | The job or the visit that this belongs to has ended. Sending it again does not help. |
+| `ISSUE_CLOSED`       | 409    | The issue was closed or repaired, so it cannot be supported any more                 |
+| `ACCOUNT_DISABLED`   | 403    | The account is disabled. What waits on the phone is kept.                            |
+| `SUGGESTION_CHANGED` | 409    | The suggested priority is no longer the one the Officer saw                          |
 
 Outside production, unexpected errors also include a `stack` field.
 
@@ -163,11 +166,19 @@ For a rejected issue or a duplicate, `closure` holds `type` (`REJECTED` or `DUPL
 
 `isPhotoBeingChecked` is `true` until the AI check of the photo has ended or failed for good. `photoDoubt` is there if the photo may not show a road: `reason` (`PERSON`, `SCREEN`, `INDOOR`, `DOCUMENT` or `OBJECT`) and `isConfirmed`. It is `null` again once an Officer has reviewed the report.
 
-Refused with 400 for invalid fields, a photo that is damaged or not a JPEG or PNG, or a place outside the city. 413 means that the photo is too large and 429 that the citizen has sent too many reports in the last hour.
+Refused with 400 for invalid fields, a photo that is damaged or not a JPEG or PNG, or a place outside the city. 413 means that the photo is too large and 429 that the citizen has sent too many reports in the last hour. `Retry-After` then has the seconds to wait.
 
 ### GET /issues/nearby?lat=&lng=
 
 Citizen only. Returns `issues`: active issues within 50 m, closest first, each with `id`, `distanceM`, `latitude`, `longitude`, `status`, `isOwn`, `photoUrl` and `createdAt`. REPORTED issues are only there if they are the citizen's own. `photoUrl` is `null` if no photo may be shown.
+
+### GET /issues/around?lat=&lng=
+
+Citizen only. For the phone to keep. Returns `issues` within about 2 km, closest first and at most 500, each with `id`, `latitude`, `longitude`, `status`, `isOwn` and `createdAt`, and `radiusM`, the distance within which an issue can be the same problem. The same issues as in `GET /issues/nearby`.
+
+### GET /city
+
+No login. Returns `outline`, pairs of longitude and latitude, and `marginM`, how far outside a report is still accepted.
 
 ### GET /issues/mine
 
@@ -201,7 +212,7 @@ A small JPEG. Same access as the photo.
 
 ### POST /issues/:id/support
 
-Citizen only, no body. Returns `supportCount`, with 201 the first time and 200 when repeated. Returns 409 for the citizen's own issue and 404 for one that is not public or no longer active.
+Citizen only, no body. Returns `supportCount` and `issueId`, with 201 the first time and 200 when repeated. `issueId` is the main issue if this one was linked as a duplicate. Returns 409 for the citizen's own issue, 409 with `ISSUE_CLOSED` if the issue is closed or repaired, and 404 for one that was never public.
 
 ### GET /issues/:id/feedback
 
@@ -357,15 +368,16 @@ If the issue is assigned, `job` has the open job as described below. `job.sugges
 
 Returns `issues` and `priorityNames`, paginated: ACKNOWLEDGED issues with a priority, and assigned IN_PROGRESS issues. Unassigned issues come first, then jobs past their deadline, then by priority, then the oldest. Each has the fields of `GET /issues/mine`, `priority` and `job`, which is `null` or:
 
-| Field                                     | Meaning                                                   |
-| ----------------------------------------- | --------------------------------------------------------- |
-| `contractor`                              | `id`, `companyName` and `contactPhone`                    |
-| `instructions`, `assignedAt`, `startedAt` | `startedAt` is `null` until this contractor starts        |
-| `deadline`                                | A date such as `2027-01-26`, until the end of that day    |
-| `remainingDays`, `isOverdue`, `isPaused`  | Working days after today. They stand still during a pause |
-| `isStartedLate`                           | Work started after the deadline as it is now              |
-| `suggestedDeadline`                       | After a change of the priority, or `null`                 |
-| `events`                                  | Each with `type`, `at`, `deadline` and `reason`           |
+| Field                                     | Meaning                                                      |
+| ----------------------------------------- | ------------------------------------------------------------ |
+| `contractor`                              | `id`, `companyName` and `contactPhone`                       |
+| `instructions`, `assignedAt`, `startedAt` | `startedAt` is when the server received the start, or `null` |
+| `phoneStartedAt`                          | When the button was pressed, by the phone's clock, or `null` |
+| `deadline`                                | A date such as `2027-01-26`, until the end of that day       |
+| `remainingDays`, `isOverdue`, `isPaused`  | Working days after today. They stand still during a pause    |
+| `isStartedLate`                           | Work started after the deadline as it is now                 |
+| `suggestedDeadline`                       | After a change of the priority, or `null`                    |
+| `events`                                  | Each with `type`, `at`, `deadline` and `reason`              |
 
 ### GET /officer/contractors
 
@@ -433,15 +445,21 @@ Each photo has `id`, the three times, the location, `accuracyM`, and `distanceM`
 
 Multipart, with the same fields as `POST /contractor/jobs/:issueId/progress` but without `note`. The first photo starts a visit, and more photos belong to it until the finding is saved. Returns 201, or 200 for a repeated `client_request_id`. Returns 409 if the repair is already decided or the visit has all its photos.
 
-### POST /officer/visits/:id/finding
+`revisit_id` is `waiting.revisitId` of `GET /officer/issues/:id/repairs` or `GET /officer/visits`, if there is one. Returns 409 with `ISSUE_CHANGED` if an Admin has asked for another visit since, or if the repair was decided.
 
-| Field              | Required                                                 | Meaning                                         |
-| ------------------ | -------------------------------------------------------- | ----------------------------------------------- |
-| `finding`          | yes                                                      | `REPAIRED`, `PARTLY_REPAIRED` or `NOT_REPAIRED` |
-| `notes`            | no                                                       | Up to 1000 characters                           |
-| `differenceReason` | if an earlier visit for this repair found something else | Why the finding differs                         |
+### POST /officer/submissions/:id/finding
 
-Sending the same again changes nothing. Returns 409 for a different finding, and 404 for the visit of another Officer. Every active Admin gets one notification. `NOT_REPAIRED` also raises `REPAIR_MISMATCH`.
+Ends the own visit for this repair. Needs a site photo first.
+
+| Field              | Required                                                 | Meaning                                                     |
+| ------------------ | -------------------------------------------------------- | ----------------------------------------------------------- |
+| `clientRequestId`  | yes                                                      | UUID. Use the same one when sending the same finding again. |
+| `revisitId`        | after a request of an Admin                              | As for a site photo                                         |
+| `finding`          | yes                                                      | `REPAIRED`, `PARTLY_REPAIRED` or `NOT_REPAIRED`             |
+| `notes`            | no                                                       | Up to 1000 characters                                       |
+| `differenceReason` | if an earlier visit for this repair found something else | Why the finding differs                                     |
+
+Returns 409 without an open visit, and 409 with `ISSUE_CHANGED` as for a site photo. Every active Admin gets one notification. `NOT_REPAIRED` also raises `REPAIR_MISMATCH`.
 
 ### POST /officer/issues/:id/photos/:photoId/publish and /unpublish
 
@@ -465,11 +483,11 @@ Returns `reinspection`: the same fields with `state` (`OPEN`, `FINISHED`, `CANCE
 
 ### POST /officer/reinspections/:id/photos and /finding
 
-As for the visit of a submitted repair, but the finding takes only `finding` and `notes`. The first finding ends the check. Both return 409 when it is finished or was cancelled, and a finding also without a site photo.
+As for the visit of a submitted repair, but the finding takes only `clientRequestId`, `finding` and `notes`. The first finding ends the check. Both return 409 when it is finished or was cancelled, and a finding also without a site photo.
 
 ### GET /admin/repairs
 
-Admin only, as all endpoints below. Returns `repairs`: those that wait for a decision, in the same order and with the same fields as `GET /officer/visits`, but with `finding` instead of `ownVisit`.
+Admin only, as all endpoints below. Returns `repairs`: those that wait for a decision, in the same order and with the same fields as `GET /officer/visits`, but with `finding` instead of `ownVisit`. `lateArrival` is there if the repair was photographed in time and received after the deadline: `takenAt`, `receivedAt` and `deadline`. `GET /admin/repairs/:issueId` and `/admin/escalations` have it too.
 
 ### GET /admin/repairs/:issueId
 
@@ -589,19 +607,22 @@ The photos are at `/photo`, `/thumbnail`, `/photos/:photoId` and `/photos/:photo
 
 ### POST /contractor/jobs/:issueId/start
 
-No body. The issue becomes IN_PROGRESS. Calling it again changes nothing.
+Optional: `jobId`, and by the phone's clock `startedAt`, when the button was pressed, and `deviceTime`, the time of sending. The issue becomes IN_PROGRESS, and the work starts when the server receives this. Calling it again changes nothing.
+
+With a `jobId` (here) or `job_id` (below) of an own job that has ended, the answer is 409 with `ISSUE_CHANGED` and what happened to it.
 
 ### POST /contractor/jobs/:issueId/progress
 
-Multipart. Never changes the status. Returns 201, or 200 for a repeated `client_request_id`. Returns 409 before the start and while a repair waits.
+Multipart. Never changes the status. Returns 201, or 200 for a repeated `client_request_id`, where `job` is `null` if the job has ended since. Returns 409 before the start and while a repair waits.
 
-| Field                                                          | Required | Meaning                  |
-| -------------------------------------------------------------- | -------- | ------------------------ |
-| `photo`                                                        | yes      | JPEG or PNG              |
-| `client_request_id`                                            | yes      | UUID                     |
-| `captured_at`                                                  | yes      | When the photo was taken |
-| `note`                                                         | no       | Up to 1000 characters    |
-| `device_time`, `device_lat`, `device_lng`, `device_accuracy_m` | no       | As in `POST /issues`     |
+| Field                                                          | Required | Meaning                           |
+| -------------------------------------------------------------- | -------- | --------------------------------- |
+| `photo`                                                        | yes      | JPEG or PNG                       |
+| `client_request_id`                                            | yes      | UUID                              |
+| `captured_at`                                                  | yes      | When the photo was taken          |
+| `note`                                                         | no       | Up to 1000 characters             |
+| `job_id`                                                       | no       | The `jobId` that the phone showed |
+| `device_time`, `device_lat`, `device_lng`, `device_accuracy_m` | no       | As in `POST /issues`              |
 
 ### POST /contractor/jobs/:issueId/submissions
 

@@ -3,21 +3,20 @@ import type { ReportConfig } from "../config";
 import { insertAuditEntry } from "../db/auditLog";
 import { findEntityByRequestId, insertRequestId } from "../db/idempotencyKeys";
 import { insertPhoto } from "../db/issuePhotos";
-import {
-  countReportsInLastHour,
-  insertStatusChange,
-  insertIssue,
-} from "../db/issues";
+import { findReportAges, insertStatusChange, insertIssue } from "../db/issues";
 import { insertJob } from "../db/jobs";
 import { withConnection, withTransaction } from "../db/pool";
 import { lockUser, type User } from "../db/users";
 import { metresOutsideCity } from "../domain/cityBoundary";
 import { FIRST_STATUS } from "../domain/issueStatus";
+import { findTimeProblem } from "../domain/phoneTime";
 import { findWard } from "../domain/wards";
 import { HttpError } from "../errors";
 import { checkPhoto, type CheckedPhoto } from "./photo";
-import type { ReportForm } from "./reportForm";
+import type { NewPhotoForm, ReportForm } from "./reportForm";
 import { raiseSystemFlag } from "./systemFlags";
+
+const HOUR_SECONDS = 60 * 60;
 
 export interface ReportResult {
   issueId: number;
@@ -96,8 +95,24 @@ export async function submitReport(
         `${Math.ceil(metresOutside)} m outside the city outline`,
       );
     }
+    await flagPhotoTime(connection, issueId, form, receivedAt, config);
     return { issueId, isNew: true };
   });
+}
+
+// For a new report, and for a new photo of it.
+export async function flagPhotoTime(
+  connection: Connection,
+  issueId: number,
+  { captured_at: at, device_time: deviceTime }: NewPhotoForm,
+  receivedAt: Date,
+  { phoneTime }: ReportConfig,
+): Promise<void> {
+  const problem =
+    at && findTimeProblem({ at, deviceTime, receivedAt }, phoneTime);
+  if (problem) {
+    await raiseSystemFlag(connection, issueId, "TIME_MISMATCH", problem);
+  }
 }
 
 export async function checkReportLimit(
@@ -105,12 +120,16 @@ export async function checkReportLimit(
   citizen: User,
   config: ReportConfig,
 ): Promise<void> {
-  const reports = await countReportsInLastHour(connection, citizen.id);
-  if (reports >= config.reportsPerHour) {
+  const { reportsPerHour } = config;
+  const ages = await findReportAges(connection, citizen.id);
+  if (ages.length >= reportsPerHour) {
+    // One may be sent when enough of them are more than an hour old.
+    const age = ages[reportsPerHour - 1];
     throw new HttpError(
       429,
-      `You can send ${config.reportsPerHour} reports per hour. Try again later.`,
+      `You can send ${reportsPerHour} reports per hour. Try again later.`,
       "TOO_MANY_REPORTS",
+      Math.max(1, Math.ceil(HOUR_SECONDS - age)),
     );
   }
 }

@@ -39,6 +39,7 @@ function job(changes: Partial<Job> = {}): Job {
     instructions: "Use hot mix",
     assignedAt: "2027-01-22T05:00:00.000Z",
     startedAt: null,
+    phoneStartedAt: null,
     deadline: "2027-02-01",
     isPaused: false,
     remainingDays: 6,

@@ -24,10 +24,11 @@ interface Props {
   save: (finding: NewFinding) => Promise<void>;
   // All visits for this repair, also those of other Officers.
   visits: Visit[];
-  onSaved: () => void;
+  // False when they could not be loaded. The form then asks in any case.
+  areVisitsKnown?: boolean;
 }
 
-export function FindingForm({ save, visits, onSaved }: Props) {
+export function FindingForm({ save, visits, areVisitsKnown = true }: Props) {
   const [draft, setDraft] = useState<FindingDraft>({
     notes: "",
     differenceReason: "",
@@ -42,7 +43,7 @@ export function FindingForm({ save, visits, onSaved }: Props) {
   };
 
   async function submit() {
-    const result = readDraft(draft, visits);
+    const result = readDraft(draft, visits, areVisitsKnown);
     if ("errors" in result) {
       setErrors(result.errors);
       return;
@@ -51,7 +52,6 @@ export function FindingForm({ save, visits, onSaved }: Props) {
     setProblem(undefined);
     try {
       await save(result.finding);
-      onSaved();
     } catch (error) {
       setProblem(error);
     } finally {
@@ -95,6 +95,16 @@ export function FindingForm({ save, visits, onSaved }: Props) {
             maxLength={1000}
             editable={!isSaving}
             error={errors.differenceReason}
+          />
+        )}
+        {!areVisitsKnown && (
+          <TextField
+            label="If an earlier visit found something else, why? (optional)"
+            multiline
+            value={draft.differenceReason}
+            onChangeText={(differenceReason) => change({ differenceReason })}
+            maxLength={1000}
+            editable={!isSaving}
           />
         )}
         <TextField

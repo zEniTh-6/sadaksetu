@@ -115,7 +115,8 @@ function toEntry(row: ProgressRow) {
   };
 }
 
-// A repair submission counts as the update of its day.
+// A repair submission counts as the update of its day. Nothing with a doubtful
+// time counts, until a person has cleared the flag.
 export async function hasEvidenceOn(
   connection: Connection,
   assignmentId: number,
@@ -123,13 +124,21 @@ export async function hasEvidenceOn(
 ): Promise<boolean> {
   const rows = await queryOn(
     connection,
-    `SELECT id FROM progress_updates
-     WHERE assignment_id = :assignment_id
-       AND work_date = TO_DATE(:day, 'YYYY-MM-DD')
+    `SELECT u.id FROM progress_updates u
+     WHERE u.assignment_id = :assignment_id
+       AND u.work_date = TO_DATE(:day, 'YYYY-MM-DD')
+       AND NOT EXISTS (SELECT 1 FROM issue_flags f
+                       WHERE f.progress_update_id = u.id
+                         AND f.flag_type = 'TIME_MISMATCH'
+                         AND f.cleared_at IS NULL)
      UNION ALL
-     SELECT id FROM repair_submissions
-     WHERE assignment_id = :assignment_id
-       AND work_date = TO_DATE(:day, 'YYYY-MM-DD')`,
+     SELECT s.id FROM repair_submissions s
+     WHERE s.assignment_id = :assignment_id
+       AND s.work_date = TO_DATE(:day, 'YYYY-MM-DD')
+       AND NOT EXISTS (SELECT 1 FROM issue_flags f
+                       WHERE f.submission_id = s.id AND f.inspection_id IS NULL
+                         AND f.flag_type = 'TIME_MISMATCH'
+                         AND f.cleared_at IS NULL)`,
     { assignment_id: assignmentId, day },
   );
   return rows.length > 0;
@@ -198,6 +207,8 @@ export interface SubmissionToDecide {
   state: SubmissionState;
   // When the server received the photos.
   sentAt: Date;
+  // When the last one was taken, corrected by the clock of the phone.
+  takenAt: Date | null;
 }
 
 export async function findSubmission(
@@ -237,11 +248,15 @@ async function findSubmissions(
     ASSIGNMENT_ID: number;
     STATE: SubmissionState;
     SENT_AT: Date;
+    TAKEN_AT: Date | null;
   }>(
     connection,
     `SELECT s.id, s.issue_id, s.assignment_id, s.state,
             (SELECT MIN(p.received_at) FROM issue_photos p
-             WHERE p.submission_id = s.id) AS sent_at
+             WHERE p.submission_id = s.id) AS sent_at,
+            (SELECT MAX(p.captured_at
+                        + (p.received_at - NVL(p.device_time, p.received_at)))
+             FROM issue_photos p WHERE p.submission_id = s.id) AS taken_at
      FROM repair_submissions s WHERE ${condition} ORDER BY s.id`,
     binds,
   );
@@ -251,6 +266,7 @@ async function findSubmissions(
     assignmentId: row.ASSIGNMENT_ID,
     state: row.STATE,
     sentAt: row.SENT_AT,
+    takenAt: row.TAKEN_AT,
   }));
 }
 

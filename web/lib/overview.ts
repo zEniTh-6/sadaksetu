@@ -1,5 +1,6 @@
 import { getJson } from "./api";
 import type { IssueSummary } from "./issues";
+import type { LateArrival } from "./repairs";
 
 export type JobListName =
   | "OPEN"
@@ -70,6 +71,9 @@ export interface OpenJob extends IssueSummary {
   isOverdue: boolean;
   isStartedLate: boolean;
   startedAt: string | null;
+  phoneStartedAt: string | null;
+  // Of a repair that waits for SMKC.
+  lateArrival: LateArrival | null;
   escalatedAt: string | null;
 }
 
