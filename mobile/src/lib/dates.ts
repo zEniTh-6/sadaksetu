@@ -42,6 +42,10 @@ export function formatDateTime(iso: string): string {
   });
 }
 
+export function formatTime(iso: string): string {
+  return format(new Date(iso), { hour: "numeric", minute: "2-digit" });
+}
+
 // For a title, such as "3 January", with the year if it is another one.
 export function formatDayAndMonth(iso: string, now = new Date()): string {
   const date = new Date(iso);
