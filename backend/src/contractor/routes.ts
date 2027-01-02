@@ -18,7 +18,7 @@ import { uploadPhoto, uploadPhotos } from "../issues/photo";
 import { sendImage } from "../issues/sendImage";
 import { loadCalendar } from "../officer/assignments";
 import { idField, parseInput } from "../validation";
-import { progressForm, submissionForm } from "./forms";
+import { progressForm, startForm, submissionForm } from "./forms";
 import { addProgress, startWork, submitRepair } from "./jobs";
 import { jobView } from "./views";
 
@@ -36,7 +36,8 @@ export function contractorRoutes(
   >,
 ): Router {
   const router = Router();
-  const { maxPhotoBytes } = config.reports;
+  const { maxPhotoBytes, phoneTime } = config.reports;
+  const checks = { locationCheck: config.locationCheck, phoneTime };
 
   router.use(requireAuth(config.auth), requireRole("CONTRACTOR"));
   router.get("/jobs", async (req, res) => {
@@ -46,9 +47,9 @@ export function contractorRoutes(
         a.deadline.localeCompare(b.deadline) ||
         a.assignedAt.getTime() - b.assignedAt.getTime(),
     );
-    res.json({ jobs });
+    res.json({ jobs, maxRepairPhotos: config.contractor.maxRepairPhotos });
   });
-  router.get("/jobs/:issueId", (req, res) => sendJob(req, res, 200));
+  router.get("/jobs/:issueId", sendJob);
   router.get("/jobs/:issueId/photo", async (req, res) => {
     const { issueId } = await findOwnJob(req);
     send(res, await readReportPhoto(issueId));
@@ -64,8 +65,15 @@ export function contractorRoutes(
     sendEvidence("thumbnail"),
   );
   router.post("/jobs/:issueId/start", async (req, res) => {
-    await startWork(currentUser(req), readIssueId(req));
-    await sendJob(req, res, 200);
+    const receivedAt = new Date();
+    await startWork(
+      currentUser(req),
+      readIssueId(req),
+      parseInput(startForm, req.body ?? {}),
+      receivedAt,
+      config.reports.phoneTime,
+    );
+    await sendJob(req, res);
   });
   router.post(
     "/jobs/:issueId/progress",
@@ -78,9 +86,9 @@ export function contractorRoutes(
         parseInput(progressForm, req.body ?? {}),
         req.file?.buffer,
         receivedAt,
-        config.locationCheck,
+        checks,
       );
-      await sendJob(req, res, isNew ? 201 : 200);
+      await sendSavedJob(req, res, isNew ? 201 : 200);
     },
   );
   router.post(
@@ -95,10 +103,10 @@ export function contractorRoutes(
         parseInput(submissionForm, req.body ?? {}),
         files.map((file) => file.buffer),
         receivedAt,
-        config.locationCheck,
+        checks,
         config.reports.aiJobAttempts,
       );
-      await sendJob(req, res, isNew ? 201 : 200);
+      await sendSavedJob(req, res, isNew ? 201 : 200);
     },
   );
   return router;
@@ -120,13 +128,19 @@ export function contractorRoutes(
     });
   }
 
-  async function sendJob(req: Request, res: Response, status: number) {
+  async function sendJob(req: Request, res: Response) {
     const [job] = await loadJobs(req, readIssueId(req));
     if (!job) {
       throw new HttpError(404, "Not found");
     }
+    res.json({ job, maxRepairPhotos: config.contractor.maxRepairPhotos });
+  }
+
+  // The job can have ended since a repeated request was saved.
+  async function sendSavedJob(req: Request, res: Response, status: number) {
+    const [job] = await loadJobs(req, readIssueId(req));
     res.status(status).json({
-      job,
+      job: job ?? null,
       maxRepairPhotos: config.contractor.maxRepairPhotos,
     });
   }

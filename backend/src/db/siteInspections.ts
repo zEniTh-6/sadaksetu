@@ -27,6 +27,7 @@ interface VisitRow {
   FINISHED_AT: Date | null;
   REVISIT_ASKED_AT: Date | null;
   REVISIT_REASON: string | null;
+  REVISIT_OF: number | null;
   CREATED_AT: Date;
 }
 
@@ -77,7 +78,7 @@ function findVisitRows(
             v.officer_id, u.full_name,
             v.finding, v.difference_reason, v.notes,
             v.is_far_away, v.is_location_missing, v.finished_at, v.created_at,
-            v.revisit_asked_at, v.revisit_reason
+            v.revisit_asked_at, v.revisit_reason, v.revisit_of
      FROM site_inspections v JOIN users u ON u.id = v.officer_id
      WHERE ${condition}
      ORDER BY v.id`,
@@ -99,6 +100,7 @@ function toVisit(row: VisitRow) {
     finishedAt: row.FINISHED_AT,
     revisitAskedAt: row.REVISIT_ASKED_AT,
     revisitReason: row.REVISIT_REASON,
+    revisitOf: row.REVISIT_OF,
     startedAt: row.CREATED_AT,
   };
 }
@@ -147,14 +149,15 @@ export async function insertVisit(
     issueId: number;
     officerId: number;
     submissionId?: number;
+    revisitOf?: number | null;
     reinspectionId?: number;
   },
 ): Promise<number> {
   const result = await connection.execute<{ id: number[] }>(
     `INSERT INTO site_inspections (issue_id, inspection_type, submission_id,
-                                   reinspection_id, officer_id, is_far_away,
+                                   reinspection_id, revisit_of, officer_id, is_far_away,
                                    is_location_missing, created_at)
-     VALUES (:issue_id, :inspection_type, :submission_id, :reinspection_id,
+     VALUES (:issue_id, :inspection_type, :submission_id, :reinspection_id, :revisit_of,
              :officer_id, 0, 0,
              SYSTIMESTAMP AT TIME ZONE 'UTC')
      RETURNING id INTO :id`,
@@ -166,6 +169,7 @@ export async function insertVisit(
         val: visit.reinspectionId ?? null,
         type: oracledb.NUMBER,
       },
+      revisit_of: { val: visit.revisitOf ?? null, type: oracledb.NUMBER },
       officer_id: visit.officerId,
       id: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
     },

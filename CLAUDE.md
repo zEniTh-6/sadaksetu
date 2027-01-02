@@ -70,7 +70,7 @@ All transitions go through one module (`backend/src/domain/issueStatus.ts`) that
 
 ## Flags (separate from status, never block the workflow)
 
-`SUSPICIOUS`, `PENDING_REVIEW`, `RECURRING`, `ESCALATED`, `DISPUTED`, plus check-specific flags such as `LOCATION_MISMATCH`, `PHOTO_REUSED`, `AI_INVALID`, `AI_UNCERTAIN`, `VALIDATION_PENDING`, `OUTSIDE_BOUNDARY`.
+`SUSPICIOUS`, `PENDING_REVIEW`, `RECURRING`, `ESCALATED`, `DISPUTED`, plus check-specific flags such as `LOCATION_MISMATCH`, `TIME_MISMATCH`, `PHOTO_REUSED`, `AI_INVALID`, `AI_UNCERTAIN`, `VALIDATION_PENDING`, `OUTSIDE_BOUNDARY`.
 Each flag records who or what raised it, the reason, and who cleared it and why. A flag means "a person should look", never "rejected". The exception is `VALIDATION_PENDING`, which means a check is still running and is cleared by the system when it finishes.
 
 ## Other records

@@ -26,10 +26,12 @@ import {
 } from "../db/siteInspections";
 import type { User } from "../db/users";
 import { distanceM } from "../domain/geo";
-import { readClock } from "../domain/deadlineClock";
+import { lateArrival, readClock } from "../domain/deadlineClock";
+import { correctedTime } from "../domain/phoneTime";
 import { PRIORITIES } from "../domain/priority";
 import {
   currentVisits,
+  latestRequest,
   readDecision,
   readWaiting,
 } from "../domain/repairDecision";
@@ -80,7 +82,7 @@ export async function findWaitingRepairs(
         submittedAt: submission.sentAt,
         ...readWaiting(submission.sentAt, visits),
       };
-      return [{ job, visits, view }];
+      return [{ job, submission, visits, view }];
     })
     .sort(
       ({ view: a }, { view: b }) =>
@@ -113,8 +115,9 @@ export function decisionList(settings: Settings) {
     const repairs = await findWaitingRepairs(connection, settings);
     return repairs
       .filter(({ view }) => view.waitingFor === "DECISION")
-      .map(({ view, visits }) => ({
+      .map(({ job, submission, view, visits }) => ({
         ...view,
+        lateArrival: lateArrival(job.events, submission),
         finding: readDecision(visits, false).finding,
       }));
   });
@@ -124,7 +127,8 @@ function visitState(
   own: RepairVisit[],
   all: RepairVisit[],
 ): "NONE" | "STARTED" | "FINISHED" {
-  if (own.some((visit) => !visit.finishedAt)) {
+  const request = latestRequest(all);
+  if (own.some((visit) => !visit.finishedAt && visit.revisitOf === request)) {
     return "STARTED";
   }
   const current = currentVisits(all);
@@ -227,6 +231,7 @@ function submissionView(
     contractor: job.contractor.companyName,
     note: submission.note,
     isLocationMissing: submission.isLocationMissing,
+    lateArrival: lateArrival(job.events, sentTimes(submission)),
     decidedAt: submission.decidedAt,
     decisionReason: submission.decisionReason,
     decidedFinding: submission.decidedFinding,
@@ -237,6 +242,16 @@ function submissionView(
       (flag) =>
         flag.submissionId === submission.id && flag.inspectionId === null,
     ),
+  };
+}
+
+function sentTimes({ photos, receivedAt }: RepairSubmission) {
+  const times = photos.flatMap(({ capturedAt, ...photo }) =>
+    capturedAt ? correctedTime({ at: capturedAt, ...photo }).getTime() : [],
+  );
+  return {
+    takenAt: times.length > 0 ? new Date(Math.max(...times)) : null,
+    sentAt: photos[0]?.receivedAt ?? receivedAt,
   };
 }
 
@@ -257,6 +272,7 @@ export function visitView(
     finishedAt: visit.finishedAt,
     revisitAskedAt: visit.revisitAskedAt,
     revisitReason: visit.revisitReason,
+    revisitOf: visit.revisitOf,
   };
 }
 
@@ -274,6 +290,8 @@ export function photoView(issue: Issue, base?: string) {
     capturedAt,
     deviceTime,
     receivedAt,
+    takenAt:
+      capturedAt && correctedTime({ at: capturedAt, deviceTime, receivedAt }),
     latitude,
     longitude,
     accuracyM,

@@ -33,6 +33,7 @@ test("reads the settings from the environment", () => {
       aiJobAttempts: 20,
       duplicates: { textFrom: 0.6, photoBits: 10, minTextLength: 15 },
       recurrence: { radiusM: 50, windowDays: 90 },
+      phoneTime: { clockLimitMinutes: 10, ageLimitHours: 72 },
     },
     ai: null,
     feed: { fixedRecentlyDays: 30 },

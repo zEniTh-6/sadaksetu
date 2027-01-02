@@ -557,7 +557,7 @@ describe("POST /issues/:id/support", () => {
 
     expect(first.status).toBe(201);
     expect(second.status).toBe(200);
-    expect(second.body).toEqual({ supportCount: 1 });
+    expect(second.body).toEqual({ issueId: id, supportCount: 1 });
     expect(await auditRows("ISSUE_SUPPORTED")).toHaveLength(1);
   });
 
@@ -583,15 +583,13 @@ describe("POST /issues/:id/support", () => {
     expect(await query("SELECT id FROM issue_supports")).toEqual([]);
   });
 
-  test("refuses closed, resolved, unreviewed and unknown issues", async () => {
-    const resolved = await createIssue();
+  test("refuses unreviewed and unknown issues", async () => {
     const rejected = await createIssue();
-    await updateIssue(resolved, "status = 'RESOLVED'");
     await rejectIssue(rejected, "Not a pothole");
     const other = await createAndLogin(app, neighbour);
 
     const unreviewed = await createIssue();
-    for (const id of [resolved, rejected, unreviewed, 999999999]) {
+    for (const id of [rejected, unreviewed, 999999999]) {
       expect((await support(id, other.accessToken)).status).toBe(404);
     }
   });

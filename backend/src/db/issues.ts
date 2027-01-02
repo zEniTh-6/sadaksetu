@@ -320,6 +320,13 @@ export async function findActiveIssuesInBox(box: Box): Promise<Issue[]> {
   return rows.map(toIssue);
 }
 
+export interface OpenPlace extends Location {
+  id: number;
+  status: IssueStatus;
+  isOwn: boolean;
+  createdAt: Date;
+}
+
 // What citizens see of the issues of others. A repair that is being checked
 // again still counts as open.
 const PUBLIC_LISTS = {
@@ -329,6 +336,35 @@ const PUBLIC_LISTS = {
     AND i.resolved_at > SYSTIMESTAMP - NUMTODSINTERVAL(:fixed_days, 'DAY')
     AND NOT (${IS_BEING_CHECKED})`,
 };
+
+// What a phone keeps for the time without signal: the open issues that everyone
+// may see, and the citizen's own reports that nobody has reviewed yet.
+export async function findOpenPlacesInBox(
+  box: Box,
+  citizenId: number,
+): Promise<OpenPlace[]> {
+  const rows = await query<
+    Pick<
+      IssueRow,
+      "ID" | "LATITUDE" | "LONGITUDE" | "STATUS" | "CREATED_AT" | "REPORTER_ID"
+    >
+  >(
+    `SELECT i.id, i.latitude, i.longitude, i.status, i.created_at, i.reporter_id
+     FROM issues i
+     WHERE ${IN_BOX} AND i.closure_type IS NULL
+       AND (i.status IN ('ACKNOWLEDGED', 'IN_PROGRESS')
+            OR (i.status = 'REPORTED' AND i.reporter_id = :citizen_id))`,
+    { ...boxBinds(box), citizen_id: citizenId },
+  );
+  return rows.map((row) => ({
+    id: row.ID,
+    latitude: row.LATITUDE,
+    longitude: row.LONGITUDE,
+    status: row.STATUS,
+    isOwn: row.REPORTER_ID === citizenId,
+    createdAt: row.CREATED_AT,
+  }));
+}
 
 export async function findOpenPublicPlaces(): Promise<
   (Location & { id: number; createdAt: Date })[]
@@ -457,20 +493,23 @@ export async function findRepairsToPublish(
   );
 }
 
-// A new photo for an earlier report counts too.
-export async function countReportsInLastHour(
+// How many seconds ago each report of the last hour was sent, newest first. A
+// new photo for an earlier report counts too.
+export async function findReportAges(
   connection: Connection,
   reporterId: number,
-): Promise<number> {
-  const [row] = await queryOn<{ REPORTS: number }>(
+): Promise<number[]> {
+  const rows = await queryOn<{ AGE: number }>(
     connection,
-    `SELECT COUNT(*) AS reports
+    `SELECT (CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS DATE)
+             - CAST(SYS_EXTRACT_UTC(p.created_at) AS DATE)) * 86400 AS age
      FROM issues i JOIN issue_photos p ON p.issue_id = i.id
      WHERE i.reporter_id = :reporter_id AND p.kind IN ('REPORT', 'REPLACED')
-       AND p.created_at > SYSTIMESTAMP - INTERVAL '1' HOUR`,
+       AND p.created_at > SYSTIMESTAMP - INTERVAL '1' HOUR
+     ORDER BY p.created_at DESC`,
     { reporter_id: reporterId },
   );
-  return row.REPORTS;
+  return rows.map((row) => row.AGE);
 }
 
 export async function insertIssue(

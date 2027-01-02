@@ -146,6 +146,7 @@ function jobSummary({
   instructions,
   assignedAt,
   startedAt,
+  phoneStartedAt,
 }: Assignment) {
   return {
     id,
@@ -153,6 +154,7 @@ function jobSummary({
     instructions,
     assignedAt,
     startedAt,
+    phoneStartedAt,
   };
 }
 

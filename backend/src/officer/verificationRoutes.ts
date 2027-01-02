@@ -43,7 +43,7 @@ export function verificationRoutes(
         .json(await loadRepairs(currentUser(req), issueId));
     },
   );
-  router.post("/visits/:id/finding", async (req, res) => {
+  router.post("/submissions/:id/finding", async (req, res) => {
     const form = parseInput(findingForm, req.body ?? {});
     const id = parseInput(idField, req.params.id);
     const issueId = await saveFinding(currentUser(req), id, form, config);

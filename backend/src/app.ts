@@ -1,6 +1,7 @@
 import express, { type Express } from "express";
 import { adminRoutes } from "./admin/routes";
 import { authRoutes } from "./auth/routes";
+import { getCity } from "./city";
 import type { Config } from "./config";
 import { contractorRoutes } from "./contractor/routes";
 import { errorHandler, notFound } from "./errors";
@@ -17,6 +18,7 @@ export function createApp(config: Omit<Config, "port" | "db">): Express {
   app.use(express.json());
 
   app.get("/health", getHealth);
+  app.get("/city", getCity(config.reports));
   app.use("/auth", authRoutes(config.auth));
   app.use("/admin", adminRoutes(config));
   app.use("/issues", issueRoutes(config));

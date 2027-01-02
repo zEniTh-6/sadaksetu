@@ -1,7 +1,8 @@
 import type { Connection } from "oracledb";
 import {
-  findOpenAssignment,
+  findIssueAssignments,
   insertDeadlineEvent,
+  setPhoneStart,
   startAssignment,
   type Assignment,
 } from "../db/assignments";
@@ -29,16 +30,27 @@ import {
   checkLocation,
   type LocationCheckConfig,
 } from "../domain/locationCheck";
-import { dayInCity, type Day } from "../domain/workingDays";
+import {
+  correctedTime,
+  findTimeProblem,
+  progressDay,
+  type PhoneTimeConfig,
+} from "../domain/phoneTime";
+import type { Day } from "../domain/workingDays";
 import { HttpError } from "../errors";
 import { checkPhoto, type CheckedPhoto } from "../issues/photo";
 import { raiseJobFlag, startedLateReason } from "../issues/systemFlags";
 import { currentDeadline } from "../officer/assignments";
-import type { ProgressForm, SubmissionForm } from "./forms";
+import type { ProgressForm, StartForm, SubmissionForm } from "./forms";
 
 interface OwnJob {
   issue: Issue;
   job: Assignment;
+}
+
+export interface EvidenceChecks {
+  locationCheck: LocationCheckConfig;
+  phoneTime: PhoneTimeConfig;
 }
 
 interface Upload {
@@ -46,26 +58,62 @@ interface Upload {
   capturedAt: Date;
 }
 
-// Someone else's job looks the same as one that does not exist.
+// Someone else's job looks the same as one that does not exist. Of an own job
+// that has ended, the contractor is told what happened to it.
 async function lockOwnJob(
   connection: Connection,
   contractor: User,
   issueId: number,
+  jobId: number | undefined,
 ): Promise<OwnJob> {
   const issue = await lockIssue(connection, issueId);
-  const job = issue && (await findOpenAssignment(connection, issueId));
-  if (!job || job.contractor.id !== contractor.contractorId) {
+  const jobs = issue ? await findIssueAssignments(connection, issueId) : [];
+  const own = jobs.filter(
+    (job) => job.contractor.id === contractor.contractorId,
+  );
+  const open = jobs.find((job) => !job.endedAt);
+  const wanted = own.find((job) => job.id === (jobId ?? open?.id));
+  if (!issue || !wanted) {
     throw new HttpError(404, "Not found");
   }
-  return { issue, job };
+  if (wanted.endedAt) {
+    throw new HttpError(
+      409,
+      endedText(issue, own.includes(open!)),
+      "ISSUE_CHANGED",
+    );
+  }
+  return { issue, job: wanted };
 }
 
+function endedText(issue: Issue, hasNewJob: boolean): string {
+  if (hasNewJob) {
+    return "This issue was reopened or assigned again after this was made. Open the job and make it again.";
+  }
+  if (issue.closure) {
+    return "This job was cancelled, because SMKC closed the report.";
+  }
+  return issue.status === "RESOLVED"
+    ? "This job has ended, because the repair was approved."
+    : "This job is no longer yours. SMKC gave it to another contractor or took it back.";
+}
+
+// The official start is when this arrives. The phone can send it later, so its
+// own time is kept next to it.
 export async function startWork(
   contractor: User,
   issueId: number,
+  form: StartForm,
+  receivedAt: Date,
+  phoneTime: PhoneTimeConfig,
 ): Promise<void> {
   await withTransaction(async (connection) => {
-    const { issue, job } = await lockOwnJob(connection, contractor, issueId);
+    const { issue, job } = await lockOwnJob(
+      connection,
+      contractor,
+      issueId,
+      form.jobId,
+    );
     if (job.startedAt) {
       return;
     }
@@ -85,6 +133,9 @@ export async function startWork(
       await changeStatus(connection, contractor, issueId, "IN_PROGRESS");
       await notifyStart(connection, issue.reporterId, issueId);
     }
+    if (form.startedAt) {
+      await savePhoneStart(connection, job, form, receivedAt, phoneTime);
+    }
     const isLate = isStartedLate(new Date(), job.events);
     const message = isLate
       ? `${startedLateReason(currentDeadline(job))}.`
@@ -94,6 +145,29 @@ export async function startWork(
       await notifyStart(connection, userId, issueId, message);
     }
   });
+}
+
+async function savePhoneStart(
+  connection: Connection,
+  { id, issueId }: Assignment,
+  { startedAt, deviceTime }: StartForm,
+  receivedAt: Date,
+  phoneTime: PhoneTimeConfig,
+): Promise<void> {
+  await setPhoneStart(connection, id, startedAt!, deviceTime);
+  const problem = findTimeProblem(
+    { at: startedAt!, deviceTime, receivedAt },
+    phoneTime,
+  );
+  if (problem) {
+    await raiseJobFlag(
+      connection,
+      issueId,
+      "TIME_MISMATCH",
+      `Start of work: ${problem}`,
+      { assignmentId: id },
+    );
+  }
 }
 
 function notifyStart(
@@ -117,7 +191,7 @@ export async function addProgress(
   form: ProgressForm,
   content: Buffer | undefined,
   receivedAt: Date,
-  locationCheck: LocationCheckConfig,
+  checks: EvidenceChecks,
 ): Promise<boolean> {
   const photos = await checkUploads([
     { content, capturedAt: form.captured_at },
@@ -127,7 +201,7 @@ export async function addProgress(
       connection,
       contractor,
       issueId,
-      form.client_request_id,
+      form,
       "PROGRESS_UPDATE",
     );
     if (!own) {
@@ -135,7 +209,7 @@ export async function addProgress(
     }
     refuseWithoutWork(own, "A progress photo is not needed");
     const { job } = own;
-    const workDate = dayInCity(receivedAt);
+    const workDate = dayOf(photos[0], form, job, receivedAt);
     const progressUpdateId = await insertProgressUpdate(connection, {
       assignmentId: job.id,
       workDate,
@@ -144,14 +218,16 @@ export async function addProgress(
       userId: contractor.id,
     });
     const link = { kind: "PROGRESS" as const, progressUpdateId };
-    await saveEvidence(
-      { connection, contractor, own, form, receivedAt, locationCheck },
+    const { hasTimeProblem } = await saveEvidence(
+      { connection, contractor, own, form, receivedAt, checks },
       { action: "PROGRESS_ADDED", entityType: "PROGRESS_UPDATE" },
       progressUpdateId,
       photos,
       link,
     );
-    await closeMissedProgress(connection, own, workDate);
+    if (!hasTimeProblem) {
+      await closeMissedProgress(connection, own, workDate);
+    }
     return true;
   });
 }
@@ -163,7 +239,7 @@ export async function submitRepair(
   form: SubmissionForm,
   contents: Buffer[],
   receivedAt: Date,
-  locationCheck: LocationCheckConfig,
+  checks: EvidenceChecks,
   aiJobAttempts: number,
 ): Promise<boolean> {
   if (contents.length === 0) {
@@ -187,7 +263,7 @@ export async function submitRepair(
       connection,
       contractor,
       issueId,
-      form.client_request_id,
+      form,
       "REPAIR_SUBMISSION",
     );
     if (!own) {
@@ -195,7 +271,7 @@ export async function submitRepair(
     }
     refuseWithoutWork(own, "This repair is already submitted");
     const { issue, job } = own;
-    const workDate = dayInCity(receivedAt);
+    const workDate = dayOf(photos.at(-1)!, form, job, receivedAt);
     const submissionId = await insertSubmission(connection, {
       issueId,
       assignmentId: job.id,
@@ -206,8 +282,8 @@ export async function submitRepair(
       userId: contractor.id,
     });
     const link = { kind: "REPAIR" as const, submissionId };
-    const photoIds = await saveEvidence(
-      { connection, contractor, own, form, receivedAt, locationCheck },
+    const { photoIds, hasTimeProblem } = await saveEvidence(
+      { connection, contractor, own, form, receivedAt, checks },
       { action: "REPAIR_SUBMITTED", entityType: "REPAIR_SUBMISSION" },
       submissionId,
       photos,
@@ -223,7 +299,9 @@ export async function submitRepair(
       issueId,
       eventType: "REPAIR_SUBMITTED",
     });
-    await closeMissedProgress(connection, own, workDate);
+    if (!hasTimeProblem) {
+      await closeMissedProgress(connection, own, workDate);
+    }
     return true;
   });
 }
@@ -237,19 +315,30 @@ function checkUploads(uploads: Upload[]) {
   );
 }
 
+function dayOf(
+  { capturedAt }: { capturedAt: Date },
+  { device_time: deviceTime }: ProgressForm | SubmissionForm,
+  { startedAt }: Assignment,
+  receivedAt: Date,
+): Day {
+  const takenAt = correctedTime({ at: capturedAt, deviceTime, receivedAt });
+  return progressDay(takenAt, startedAt!, receivedAt);
+}
+
 // Returns null if this request was saved before. Two copies of the same request
-// wait for each other here.
+// wait for each other here. A saved one is found first, because the job can have
+// ended before the phone heard that it was saved.
 async function lockForEvidence(
   connection: Connection,
   contractor: User,
   issueId: number,
-  requestId: string,
+  form: ProgressForm | SubmissionForm,
   entityType: "PROGRESS_UPDATE" | "REPAIR_SUBMISSION",
 ): Promise<OwnJob | null> {
   await lockUser(connection, contractor.id);
-  const own = await lockOwnJob(connection, contractor, issueId);
+  const requestId = form.client_request_id;
   if (!(await isRequestIdUsed(connection, contractor.id, requestId))) {
-    return own;
+    return lockOwnJob(connection, contractor, issueId, form.job_id);
   }
   const savedId = await findEntityByRequestId(
     connection,
@@ -257,7 +346,7 @@ async function lockForEvidence(
     requestId,
     entityType,
   );
-  const sent = await findEvidence(connection, issueId, own.job.id);
+  const sent = await findEvidence(connection, issueId);
   const entries =
     entityType === "PROGRESS_UPDATE" ? sent.progressUpdates : sent.submissions;
   if (!entries.some(({ id }) => id === savedId)) {
@@ -281,7 +370,7 @@ interface EvidenceContext {
   own: OwnJob;
   form: ProgressForm | SubmissionForm;
   receivedAt: Date;
-  locationCheck: LocationCheckConfig;
+  checks: EvidenceChecks;
 }
 
 async function saveEvidence(
@@ -294,7 +383,7 @@ async function saveEvidence(
   link:
     | { kind: "PROGRESS"; progressUpdateId: number }
     | { kind: "REPAIR"; submissionId: number },
-): Promise<number[]> {
+): Promise<{ photoIds: number[]; hasTimeProblem: boolean }> {
   const { connection, contractor, own, form, receivedAt } = context;
   const photoIds: number[] = [];
   for (const photo of photos) {
@@ -327,11 +416,64 @@ async function saveEvidence(
     evidenceRefs: photoIds.map((id) => `photo:${id}`).join(","),
   });
   await flagLocation(context, link);
-  return photoIds;
+  const hasTimeProblem = await flagTime(context, photos, link);
+  return { photoIds, hasTimeProblem };
+}
+
+// One flag is enough for all photos that were sent together.
+async function flagTime(
+  { connection, own, form, receivedAt, checks }: EvidenceContext,
+  photos: { capturedAt: Date }[],
+  link: { progressUpdateId: number } | { submissionId: number },
+): Promise<boolean> {
+  const { device_time: deviceTime } = form;
+  const [problem] = photos.flatMap(({ capturedAt }) => {
+    const times = { at: capturedAt, deviceTime, receivedAt };
+    return (
+      findTimeProblem(times, checks.phoneTime) ??
+      (isBeforeStart(correctedTime(times), own.job, checks.phoneTime)
+        ? "The photo was taken before the work started"
+        : [])
+    );
+  });
+  if (problem === undefined) {
+    return false;
+  }
+  await raiseJobFlag(
+    connection,
+    own.issue.id,
+    "TIME_MISMATCH",
+    `${evidenceName(link)}: ${problem}`,
+    { ...link, assignmentId: own.job.id },
+  );
+  return true;
+}
+
+// A start without signal arrives later than it was made, so the phone's time of
+// the start counts here.
+function isBeforeStart(
+  takenAt: Date,
+  { startedAt, phoneStartedAt, phoneClockAt }: Assignment,
+  { clockLimitMinutes }: PhoneTimeConfig,
+): boolean {
+  const began = phoneStartedAt
+    ? correctedTime({
+        at: phoneStartedAt,
+        deviceTime: phoneClockAt,
+        receivedAt: startedAt!,
+      })
+    : startedAt!;
+  return takenAt.getTime() < began.getTime() - clockLimitMinutes * 60_000;
+}
+
+function evidenceName(
+  link: { progressUpdateId: number } | { submissionId: number },
+): string {
+  return "submissionId" in link ? "Repair submission" : "Progress photo";
 }
 
 async function flagLocation(
-  { connection, own, form, locationCheck }: EvidenceContext,
+  { connection, own, form, checks }: EvidenceContext,
   link: { progressUpdateId: number } | { submissionId: number },
 ): Promise<void> {
   const device =
@@ -342,16 +484,14 @@ async function flagLocation(
     own.issue,
     device,
     form.device_accuracy_m ?? null,
-    locationCheck,
+    checks.locationCheck,
   ).find(({ type }) => type === "LOCATION_MISMATCH");
   if (mismatch) {
-    const name =
-      "submissionId" in link ? "Repair submission" : "Progress photo";
     await raiseJobFlag(
       connection,
       own.issue.id,
       "LOCATION_MISMATCH",
-      `${name}: ${mismatch.reason}`,
+      `${evidenceName(link)}: ${mismatch.reason}`,
       { ...link, assignmentId: own.job.id },
     );
   }
@@ -384,7 +524,7 @@ async function pauseForSubmission(
   });
 }
 
-// A photo that arrives after the check in the evening still counts for its day.
+// A photo that arrives after the check of its day closes the alert of that day.
 async function closeMissedProgress(
   connection: Connection,
   { issue, job }: OwnJob,
@@ -394,7 +534,7 @@ async function closeMissedProgress(
   if (flagId === undefined) {
     return;
   }
-  const reason = "The photo arrived later the same day";
+  const reason = "A photo of this day arrived later";
   await clearFlagBySystem(connection, flagId, reason);
   await insertAuditEntry(connection, {
     action: "FLAG_CLEARED",

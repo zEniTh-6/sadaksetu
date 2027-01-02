@@ -4,7 +4,7 @@ import { distanceToEdgeM, isInside, type Location, type Ring } from "./geo";
 
 const FILE = path.join(__dirname, "../../data/city-boundary.geojson");
 
-const outline: Ring = JSON.parse(readFileSync(FILE, "utf8")).geometry
+export const outline: Ring = JSON.parse(readFileSync(FILE, "utf8")).geometry
   .coordinates[0];
 
 export function metresOutsideCity(location: Location): number {

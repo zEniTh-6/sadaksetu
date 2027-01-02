@@ -25,6 +25,10 @@ export interface Assignment {
   defaultDeadline: Day;
   assignedAt: Date;
   startedAt: Date | null;
+  // When the contractor pressed the button, by the phone's clock, and what that
+  // clock said when it was sent.
+  phoneStartedAt: Date | null;
+  phoneClockAt: Date | null;
   endedAt: Date | null;
   endReason: string | null;
   // Set when the repair is approved: when it was submitted, and if in time.
@@ -47,6 +51,8 @@ interface AssignmentRow {
   DEFAULT_DEADLINE: Day;
   CREATED_AT: Date;
   STARTED_AT: Date | null;
+  PHONE_STARTED_AT: Date | null;
+  PHONE_CLOCK_AT: Date | null;
   ENDED_AT: Date | null;
   END_REASON: string | null;
   COMPLETED_AT: Date | null;
@@ -67,7 +73,8 @@ const SELECT_ASSIGNMENT = `
          u.id AS user_id, a.assigned_by, a.officer_id, a.repair_round,
          a.instructions,
          TO_CHAR(a.default_deadline_on, 'YYYY-MM-DD') AS default_deadline,
-         a.created_at, a.started_at, a.ended_at, a.end_reason,
+         a.created_at, a.started_at, a.phone_started_at, a.phone_clock_at,
+         a.ended_at, a.end_reason,
          a.completed_at, a.is_on_time
   FROM assignments a
   JOIN contractors c ON c.id = a.contractor_id
@@ -103,6 +110,8 @@ async function findAssignments(
     defaultDeadline: row.DEFAULT_DEADLINE,
     assignedAt: row.CREATED_AT,
     startedAt: row.STARTED_AT,
+    phoneStartedAt: row.PHONE_STARTED_AT,
+    phoneClockAt: row.PHONE_CLOCK_AT,
     endedAt: row.ENDED_AT,
     endReason: row.END_REASON,
     completedAt: row.COMPLETED_AT,
@@ -271,6 +280,20 @@ export async function startAssignment(
     `UPDATE assignments SET started_at = SYSTIMESTAMP AT TIME ZONE 'UTC'
      WHERE id = :id`,
     { id },
+  );
+}
+
+export async function setPhoneStart(
+  connection: Connection,
+  id: number,
+  startedAt: Date,
+  clockAt: Date | undefined,
+): Promise<void> {
+  await connection.execute(
+    `UPDATE assignments
+     SET phone_started_at = :started_at, phone_clock_at = :clock_at
+     WHERE id = :id`,
+    { id, started_at: timeBind(startedAt), clock_at: timeBind(clockAt) },
   );
 }
 

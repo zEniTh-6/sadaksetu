@@ -33,6 +33,7 @@ export async function jobView(
   const path = `/contractor/jobs/${issue.id}`;
   return {
     issueId: issue.id,
+    jobId: job.id,
     reference: issueReference(issue.id),
     status: issue.status,
     priority,
@@ -47,6 +48,7 @@ export async function jobView(
     reopening: await reopening(connection, job),
     assignedAt: job.assignedAt,
     startedAt: job.startedAt,
+    phoneStartedAt: job.phoneStartedAt,
     ...clock,
     events: job.events,
     isMultiDay:

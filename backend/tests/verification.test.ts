@@ -28,6 +28,7 @@ import {
   loadTestConfig,
   openTestDatabase,
 } from "./testDatabase";
+import { findingOf, revisitFields } from "./visits";
 
 // Every test creates accounts, and hashing their passwords takes time.
 jest.setTimeout(30_000);
@@ -149,15 +150,17 @@ async function addWaitingRepair(fields?: Record<string, string>) {
   return { issueId, submissionId: await submitRepair(issueId, fields) };
 }
 
-function sendSitePhoto(
+async function sendSitePhoto(
   submissionId: number,
   fields: Record<string, string> = HERE,
   token = patil.accessToken,
 ) {
+  const request = await revisitFields(submissionId);
   return post(`/officer/submissions/${submissionId}/photos`, token)
     .field({
       client_request_id: randomUUID(),
       captured_at: CAPTURED,
+      ...request,
       ...fields,
     })
     .attach("photo", photo, "photo.jpg");
@@ -172,13 +175,15 @@ interface Visit {
   finishedAt: string | null;
 }
 
-function sendFinding(
+async function sendFinding(
   visitId: number,
   finding: string,
   more: object = {},
   token = patil.accessToken,
 ) {
-  return post(`/officer/visits/${visitId}/finding`, token).send({
+  const { path, ids } = await findingOf(visitId);
+  return post(path, token).send({
+    ...ids,
     finding,
     notes: "Edges are sealed",
     ...more,
@@ -466,8 +471,10 @@ describe("site photos and findings", () => {
     const visits = visitsIn((await repairs(issueId)).body);
     expect(visits).toMatchObject([{ photos: [{}] }]);
     expect((await sendSitePhoto(other.submissionId, fields)).status).toBe(409);
-    await sendFinding(visits[0].id, "REPAIRED");
-    expect((await sendFinding(visits[0].id, "REPAIRED")).status).toBe(200);
+    const same = { clientRequestId: randomUUID() };
+    await sendFinding(visits[0].id, "REPAIRED", same);
+    const repeated = await sendFinding(visits[0].id, "REPAIRED", same);
+    expect(repeated.status).toBe(200);
     const changed = await sendFinding(visits[0].id, "NOT_REPAIRED");
     expect(changed.status).toBe(409);
     expect(await audited("FINDING_SAVED")).toHaveLength(1);
@@ -506,7 +513,7 @@ describe("site photos and findings", () => {
     }
     expect(
       (await sendFinding(id, "REPAIRED", {}, kale.accessToken)).status,
-    ).toBe(404);
+    ).toBe(409);
     expect((await sendFinding(id, "NOT_REPAIRED")).status).toBe(200);
   });
 

@@ -9,11 +9,13 @@ import {
   type Dispute,
   type Reinspection,
 } from "../db/disputes";
+import { findSubmission } from "../db/evidence";
 import {
   findEntityByRequestId,
   insertRequestId,
   isRequestIdUsed,
 } from "../db/idempotencyKeys";
+import { hasJobFlag } from "../db/issueFlags";
 import {
   findEvidencePhotos,
   findReportPhotoDetails,
@@ -38,9 +40,11 @@ import {
 import { findActiveAdmins, lockUser, type User } from "../db/users";
 import { isPending } from "../domain/disputes";
 import { checkLocation } from "../domain/locationCheck";
+import { findTimeProblem } from "../domain/phoneTime";
 import { HttpError } from "../errors";
 import { anonymousAnswers } from "../issues/disputeAnswers";
 import { checkPhoto } from "../issues/photo";
+import { raiseJobFlag } from "../issues/systemFlags";
 import { issueSummary } from "../issues/views";
 import { FINDING_NAMES } from "./verification";
 import type { ReinspectionForm, SitePhotoForm } from "./verificationForms";
@@ -48,7 +52,7 @@ import { photoView, visitView } from "./verificationViews";
 
 export type ReinspectionSettings = Pick<
   Config,
-  "verification" | "locationCheck"
+  "verification" | "locationCheck" | "reports"
 >;
 
 interface OwnReinspection {
@@ -161,6 +165,8 @@ function stateOf({ finishedAt, cancelledAt }: Reinspection) {
 interface LockedReinspection {
   issue: Issue;
   reinspection: Reinspection;
+  // The job whose repair is disputed.
+  assignmentId: number;
   // The own visit, if one was started.
   visit: DisputeVisit | undefined;
 }
@@ -179,8 +185,10 @@ async function lockOwn(
     throw new HttpError(404, "Not found");
   }
   const visits = await findDisputeVisits(connection, issue.id);
+  const repair = await findSubmission(connection, own.dispute.submissionId);
   return {
     issue,
+    assignmentId: repair!.assignmentId,
     reinspection: own.reinspection,
     visit: visits.find(
       ({ reinspectionId, officerId }) =>
@@ -194,10 +202,15 @@ function refuseEnded({ finishedAt, cancelledAt }: Reinspection): void {
     throw new HttpError(
       409,
       "This visit was cancelled, because the issue was reopened.",
+      "ISSUE_CHANGED",
     );
   }
   if (finishedAt) {
-    throw new HttpError(409, "An Officer has already finished this visit.");
+    throw new HttpError(
+      409,
+      "An Officer has already finished this visit.",
+      "ISSUE_CHANGED",
+    );
   }
 }
 
@@ -275,6 +288,20 @@ export async function addReinspectionPhoto(
       evidenceRefs: `photo:${photoId},reinspection:${id}`,
     });
     await recordPlace(connection, issue, visitId, form, settings);
+    const problem = findTimeProblem(
+      { at: form.captured_at, deviceTime: form.device_time, receivedAt },
+      settings.reports.phoneTime,
+    );
+    const subject = { assignmentId: own.assignmentId, inspectionId: visitId };
+    if (problem && !(await hasJobFlag(connection, "TIME_MISMATCH", subject))) {
+      await raiseJobFlag(
+        connection,
+        issue.id,
+        "TIME_MISMATCH",
+        `Site photo of the Officer: ${problem}`,
+        subject,
+      );
+    }
     return true;
   });
 }
@@ -305,13 +332,20 @@ export async function saveReinspection(
   settings: ReinspectionSettings,
 ): Promise<void> {
   await withTransaction(async (connection) => {
+    await lockUser(connection, officer.id);
     const own = await lockOwn(connection, officer, id, settings);
     const { issue, reinspection, visit } = own;
-    const isRepeated =
-      visit?.finishedAt &&
-      visit.finding === form.finding &&
-      visit.notes === (form.notes ?? null);
-    if (isRepeated) {
+    const requestId = form.clientRequestId;
+    if (await isRequestIdUsed(connection, officer.id, requestId)) {
+      const earlier = await findEntityByRequestId(
+        connection,
+        officer.id,
+        requestId,
+        "FINDING",
+      );
+      if (!visit || earlier !== visit.id) {
+        throw new HttpError(409, "This clientRequestId was used before.");
+      }
       return;
     }
     refuseEnded(reinspection);
@@ -320,6 +354,13 @@ export async function saveReinspection(
     }
     await finishVisit(connection, visit.id, form);
     await endReinspection(connection, id, "finished_at");
+    await insertRequestId(
+      connection,
+      officer.id,
+      requestId,
+      "FINDING",
+      visit.id,
+    );
     await insertAuditEntry(connection, {
       actor: officer,
       action: "FINDING_SAVED",

@@ -34,6 +34,7 @@ import {
   loadTestConfig,
   openTestDatabase,
 } from "./testDatabase";
+import { findingOf, revisitFields } from "./visits";
 
 // Every test creates accounts, and hashing their passwords takes time.
 jest.setTimeout(30_000);
@@ -250,12 +251,14 @@ describe("with the database", () => {
   }
 
   async function visit(submissionId: number, finishedAt: Date) {
+    const request = await revisitFields(submissionId);
     const sent = await post(`/officer/submissions/${submissionId}/photos`)
       .field({
         client_request_id: randomUUID(),
         captured_at: "2027-01-04T04:30:00.000Z",
         device_lat: "16.8524",
         device_lng: "74.5815",
+        ...request,
       })
       .attach("photo", photo, "photo.jpg");
     expect(sent.status).toBe(201);
@@ -263,7 +266,9 @@ describe("with the database", () => {
       "SELECT MAX(id) AS id FROM site_inspections WHERE submission_id = :id",
       { id: submissionId },
     );
-    const saved = await post(`/officer/visits/${visitId}/finding`).send({
+    const { path, ids } = await findingOf(visitId);
+    const saved = await post(path).send({
+      ...ids,
       finding: "REPAIRED",
       notes: "Edges are sealed",
     });

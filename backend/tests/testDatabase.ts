@@ -51,6 +51,9 @@ export function testConfig(env: NodeJS.ProcessEnv): Config {
     AI_URL: "",
     AI_JOB_ATTEMPTS: "3",
     BOUNDARY_MARGIN_M: "500",
+    // Most tests use fixed times. The tests of these limits set their own.
+    CLOCK_LIMIT_MINUTES: "100000000",
+    PHOTO_AGE_LIMIT_HOURS: "100000000",
     JOB_MAX_ATTEMPTS: "3",
     LOCATION_MISMATCH_M: "100",
     LOCATION_ACCURACY_FACTOR: "1.5",

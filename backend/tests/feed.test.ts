@@ -28,6 +28,7 @@ import {
   loadTestConfig,
   openTestDatabase,
 } from "./testDatabase";
+import { findingOf } from "./visits";
 
 jest.setTimeout(30_000);
 
@@ -246,8 +247,9 @@ async function visit(
     "SELECT MAX(id) AS id FROM site_inspections",
   );
   if (finding) {
-    await post(`/officer/visits/${ID}/finding`, who)
-      .send({ finding })
+    const { path, ids } = await findingOf(ID);
+    await post(path, who)
+      .send({ ...ids, finding })
       .expect(200);
   }
   return ID;

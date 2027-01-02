@@ -24,6 +24,7 @@ function visit(
     isLocationMissing: false,
     revisitAskedAt: null,
     revisitReason: null,
+    revisitOf: null,
     ...changes,
   };
 }
@@ -95,6 +96,7 @@ test("the wait starts again only when another visit is asked for", () => {
     waitingFor: "VISIT",
     waitingSince: at(0),
     revisitReason: null,
+    revisitId: null,
   });
   expect(readWaiting(at(0), [first, second])).toMatchObject({
     waitingFor: "DECISION",
@@ -104,6 +106,7 @@ test("the wait starts again only when another visit is asked for", () => {
     waitingFor: "VISIT",
     waitingSince: at(9),
     revisitReason: "Too dark",
+    revisitId: 2,
   });
   expect(
     readWaiting(at(0), [

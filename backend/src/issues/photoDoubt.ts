@@ -20,7 +20,7 @@ import { lockUser, type User } from "../db/users";
 import { HttpError } from "../errors";
 import { checkPhoto } from "./photo";
 import type { NewPhotoForm } from "./reportForm";
-import { checkReportLimit, queuePhotoChecks } from "./reports";
+import { checkReportLimit, flagPhotoTime, queuePhotoChecks } from "./reports";
 import { clearReportFlags, raiseSystemFlag } from "./systemFlags";
 
 // photoDoubt is what the citizen is asked about the photo, or null. Once the
@@ -152,6 +152,7 @@ export async function replacePhoto(
       "The new photo has not been checked yet",
       { photoId },
     );
+    await flagPhotoTime(connection, issueId, form, receivedAt, config);
     return true;
   });
 }
