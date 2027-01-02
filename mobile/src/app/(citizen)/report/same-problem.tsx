@@ -21,6 +21,7 @@ import {
   StepProgress,
 } from "../../../components";
 import { formatDay } from "../../../lib/dates";
+import { useIsOpen } from "../../../lib/useIsOpen";
 import { useLoad } from "../../../lib/useLoad";
 import {
   isReady,
@@ -45,6 +46,7 @@ export default function SameProblemStep() {
 function SameProblem({ report }: { report: ReadyReport }) {
   const router = useRouter();
   const { setPhoto } = useReportDraft();
+  const isOpen = useIsOpen();
   const { pin, phoneLocation, photo, replaces } = report;
   const { latitude, longitude } = pin;
   const description = report.description.trim();
@@ -65,9 +67,13 @@ function SameProblem({ report }: { report: ReadyReport }) {
       const sent = await submit(
         { type: "REPORT", report: details },
         description,
+        isOpen,
         [photo],
       );
       forgetReplaced();
+      if (!isOpen()) {
+        return;
+      }
       router.dismissTo({
         pathname: "/report-sent",
         params: sent.isSent
@@ -87,9 +93,13 @@ function SameProblem({ report }: { report: ReadyReport }) {
       const sent = await submit(
         { type: "SUPPORT", issueId: issue.id, report: details },
         description,
+        isOpen,
         [photo],
       );
       forgetReplaced();
+      if (!isOpen()) {
+        return;
+      }
       router.dismissTo({
         pathname: "/report-sent",
         params: sent.isSent ? {} : { saved: "support" },

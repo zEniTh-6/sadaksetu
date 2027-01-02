@@ -11,6 +11,7 @@ import {
   SectionTitle,
   TextField,
 } from "../components";
+import { useIsOpen } from "../lib/useIsOpen";
 import {
   differsFromEarlier,
   FINDING_MEANINGS,
@@ -21,7 +22,7 @@ import {
 } from "./visit";
 
 interface Props {
-  save: (finding: NewFinding) => Promise<void>;
+  save: (finding: NewFinding, isOpen: () => boolean) => Promise<void>;
   // All visits for this repair, also those of other Officers.
   visits: Visit[];
   // False when they could not be loaded. The form then asks in any case.
@@ -29,6 +30,8 @@ interface Props {
 }
 
 export function FindingForm({ save, visits, areVisitsKnown = true }: Props) {
+  // It closes as soon as the finding is saved on the phone.
+  const isOpen = useIsOpen();
   const [draft, setDraft] = useState<FindingDraft>({
     notes: "",
     differenceReason: "",
@@ -51,7 +54,7 @@ export function FindingForm({ save, visits, areVisitsKnown = true }: Props) {
     setSaving(true);
     setProblem(undefined);
     try {
-      await save(result.finding);
+      await save(result.finding, isOpen);
     } catch (error) {
       setProblem(error);
     } finally {

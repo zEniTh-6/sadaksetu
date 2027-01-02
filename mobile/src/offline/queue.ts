@@ -41,7 +41,12 @@ let lostCount = 0;
 let waitUntil = 0;
 const tries = new Map<string, { count: number; until: number }>();
 let reportsUntil = 0;
-const watchers = new Map<string, (outcome: Outcome) => void>();
+interface Watcher {
+  // False after the person has left the form.
+  isOpen: () => boolean;
+  tell: (outcome: Outcome) => void;
+}
+const watchers = new Map<string, Watcher>();
 const listeners = new Set<() => void>();
 
 function emit(): void {
@@ -184,7 +189,7 @@ async function refuse(item: QueuedItem, error: ApiError): Promise<void> {
   const refusal = { message: messageOf(error), code: error.code };
   const others = refusedWith(item, items);
   // A screen that still waits shows the reason itself and keeps the photos.
-  const isWatched = watchers.has(item.id);
+  const isWatched = watchers.get(item.id)?.isOpen() ?? false;
   const refused = [...(isWatched ? [] : [item]), ...others].map((entry) => ({
     ...entry,
     refusal,
@@ -207,7 +212,7 @@ function finish({ id }: QueuedItem, outcome: Outcome): void {
   const watcher = watchers.get(id);
   watchers.delete(id);
   change(items.filter((entry) => entry.id !== id));
-  watcher?.(outcome);
+  watcher?.tell(outcome);
 }
 
 function planNext(): void {
@@ -220,10 +225,12 @@ function planNext(): void {
 }
 
 // Saves first and then sends. Throws the reason if the server refuses it while
-// the person is still looking, or NotSavedError if it is neither saved nor sent.
+// the form is open. Otherwise the item stays with the reason. Also throws
+// NotSavedError if it is neither saved nor sent.
 export async function submit(
   action: Action,
   about: string,
+  isOpen: () => boolean,
   photos: ReportPhoto[] = [],
 ): Promise<Submitted> {
   const { user } = currentSession()!;
@@ -244,7 +251,9 @@ export async function submit(
   } catch (notSaved) {
     return sendUnsaved(id, action, photos, notSaved);
   }
-  const outcome = new Promise<Outcome>((resolve) => watchers.set(id, resolve));
+  const outcome = new Promise<Outcome>((tell) =>
+    watchers.set(id, { isOpen, tell }),
+  );
   change([...items, item]);
   waitUntil = 0;
   void send();

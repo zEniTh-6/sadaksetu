@@ -64,11 +64,12 @@ export default function RepairScreen() {
       noteLabel="What was repaired? (optional)"
       sendLabel="Send to SMKC"
       sendNote="SMKC will check and close this job. The time and the location of the phone are sent with the photos."
-      send={(evidence) =>
+      send={(evidence, isOpen) =>
         submitEvidence(
           { type: "REPAIR", issueId: data.job.issueId, jobId: data.job.jobId },
           data.job.reference,
           evidence,
+          isOpen,
         )
       }
     />

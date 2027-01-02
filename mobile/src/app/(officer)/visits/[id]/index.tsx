@@ -119,7 +119,7 @@ function Repair({ issue }: { issue: RepairDetails }) {
     router.push(
       `/visits/${issue.id}/photo?submission=${submission.id}&revisit=${revisitId ?? ""}&about=${issue.reference}`,
     );
-  const save = async (finding: NewFinding) => {
+  const save = async (finding: NewFinding, isOpen: () => boolean) => {
     await submit(
       {
         type: "FINDING",
@@ -129,6 +129,7 @@ function Repair({ issue }: { issue: RepairDetails }) {
         finding,
       },
       issue.reference,
+      isOpen,
     );
   };
 

@@ -15,6 +15,7 @@ import {
   SectionTitle,
   TextField,
 } from "../components";
+import { useIsOpen } from "../lib/useIsOpen";
 import {
   CHECK_FINDINGS,
   readCheckDraft,
@@ -26,8 +27,10 @@ import {
 export function CheckForm({
   save,
 }: {
-  save: (finding: NewCheckFinding) => Promise<void>;
+  save: (finding: NewCheckFinding, isOpen: () => boolean) => Promise<void>;
 }) {
+  // It closes as soon as the finding is saved on the phone.
+  const isOpen = useIsOpen();
   const [draft, setDraft] = useState<CheckDraft>({ notes: "" });
   const [errors, setErrors] = useState<CheckErrors>({});
   const [isSaving, setSaving] = useState(false);
@@ -47,7 +50,7 @@ export function CheckForm({
     setSaving(true);
     setProblem(undefined);
     try {
-      await save(result.finding);
+      await save(result.finding, isOpen);
     } catch (error) {
       setProblem(error);
     }
