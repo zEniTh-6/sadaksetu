@@ -12,6 +12,7 @@ import { formatDateTime, formatPlace } from "@/lib/format";
 import { getRejection, type Rejection } from "@/lib/rejections";
 import { useLoad } from "@/lib/useLoad";
 import { messages } from "@/messages";
+import { Description } from "../../Description";
 import styles from "../../evidence/Evidence.module.css";
 import { NotLoaded } from "../../NotLoaded";
 import { Questions } from "../../Questions";
@@ -104,7 +105,7 @@ function FirstReport({ issue }: { issue: Rejection }) {
           description={report.photoAlt(issue.reference)}
           size="large"
         />
-        <p className={styles.text}>{issue.description}</p>
+        <Description issue={issue} className={styles.text} />
         <Detail label={report.location}>
           {formatPlace(issue.latitude, issue.longitude)}
         </Detail>

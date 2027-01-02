@@ -13,11 +13,22 @@ export interface Flag {
   confirmation: { reason: string; confirmedAt: string } | null;
 }
 
+export interface Voice {
+  language: keyof typeof messages.voice.languages;
+  textState:
+    "CITIZEN" | "WAITING" | "UNCHECKED" | "NOT_TRANSCRIBED" | "OFFICER";
+  // False after the recording was deleted.
+  isKept: boolean;
+}
+
 export interface IssueSummary {
   id: number;
   reference: string;
   status: IssueStatus;
+  // Says so if a voice message has no text.
   description: string;
+  // Null if the citizen sent no voice message.
+  voice: Voice | null;
   latitude: number;
   longitude: number;
   closure: { type: ClosureType; reason: string; closedAt: string } | null;
@@ -95,6 +106,15 @@ export type AiCheck =
     };
 
 export interface ReviewIssue extends IssueSummary, Support {
+  recording:
+    | (Voice & {
+        // What the service wrote, before an Officer corrected it.
+        originalText: string | null;
+        checkedBy: string | null;
+        checkedAt: string | null;
+        deletedAt: string | null;
+      })
+    | null;
   flags: Flag[];
   timeline: { status: IssueStatus; reason: string | null; changedAt: string }[];
   reporter: { fullName: string; phone: string };
@@ -193,6 +213,9 @@ export const recordRecurrenceCause = (
   cause: Cause,
   reason: string,
 ) => act(id, "recurrence-cause", { cause, reason });
+
+export const checkDescription = (id: number, description: string) =>
+  act(id, "description", { description });
 
 export const reviewFlag = (
   id: number,

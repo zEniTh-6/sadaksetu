@@ -62,6 +62,7 @@ function issue(changes: Partial<PriorityIssue> = {}): PriorityIssue {
     reference: "SMKC-000001",
     status: "ACKNOWLEDGED",
     description: "Deep pothole",
+    voice: null,
     latitude: 16.862,
     longitude: 74.572,
     closure: null,

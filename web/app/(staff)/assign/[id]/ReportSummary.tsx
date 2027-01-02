@@ -8,6 +8,7 @@ import type { AssignIssue } from "@/lib/assignments";
 import { formatDateTime, formatPlace } from "@/lib/format";
 import type { PriorityNames } from "@/lib/priorities";
 import { messages } from "@/messages";
+import { Description } from "../../Description";
 import styles from "../Assign.module.css";
 
 const { assign, report } = messages;
@@ -32,7 +33,7 @@ export function ReportSummary({
           size="large"
         />
         <Detail label={report.description}>
-          <p className={styles.text}>{issue.description}</p>
+          <Description issue={issue} className={styles.text} />
         </Detail>
         <Detail label={assign.priority}>
           <span className={styles.strong}>

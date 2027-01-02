@@ -35,7 +35,12 @@ const COLUMNS: Column<QueueIssue>[] = [
   {
     heading: queue.columns.description,
     cell: (issue) => (
-      <span className={styles.description}>{issue.description}</span>
+      <>
+        <span className={styles.description}>{issue.description}</span>
+        {issue.voice?.textState === "UNCHECKED" && (
+          <p>{messages.voice.unchecked}</p>
+        )}
+      </>
     ),
   },
   {

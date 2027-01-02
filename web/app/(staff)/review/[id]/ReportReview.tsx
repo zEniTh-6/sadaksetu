@@ -69,7 +69,7 @@ export function ReportReview({
         {done && <Message kind="info" icon="checkCircle" title={done} />}
         <ReviewActions {...actions} />
         <FlagList {...actions} />
-        <ReportDetails issue={issue} />
+        <ReportDetails {...actions} />
       </div>
       <div className={styles.evidence}>
         <Card>

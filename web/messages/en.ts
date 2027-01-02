@@ -1274,6 +1274,38 @@ export const en = {
     earlierPhoto: "Photo that the citizen replaced",
     earlierPhotoAlt: (reference: string) => `Earlier photo of ${reference}`,
   },
+  voice: {
+    recording: "Voice message of the citizen",
+    play: "Play the recording",
+    failed: "The recording could not be played",
+    deleted: "The recording was deleted, because the report is finished.",
+    spoken: (language: string) => `Voice message, language: ${language}`,
+    languages: {
+      mr: "Marathi",
+      hi: "Hindi",
+      en: "English",
+      OTHER: "another language",
+    },
+    states: {
+      CITIZEN: "The citizen has read this text.",
+      WAITING: "The text is added later. You can listen now.",
+      UNCHECKED:
+        "Written from the recording and not checked by the citizen, so it may be wrong.",
+      NOT_TRANSCRIBED:
+        "The words were not understood. Listen to the recording.",
+      OFFICER: "An Officer has checked this text.",
+    },
+    unchecked: "Text not checked",
+    check: "Check the description",
+    checkNote:
+      "Listen, and correct the text. The contractor sees it only after this. Leave out names and phone numbers.",
+    text: "Description",
+    missing: "Write what the citizen says",
+    save: "Save the description",
+    saved: "The description is saved.",
+    checkedBy: (name: string, time: string) => `Checked by ${name}, ${time}`,
+    original: (text: string) => `Written at first: ${text}`,
+  },
   trackRecord: {
     title: "Track record",
     note: "For information only. Nothing is decided from these figures.",

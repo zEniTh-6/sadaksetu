@@ -1,27 +1,59 @@
 import Link from "next/link";
+import { useState } from "react";
+import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { SectionTitle } from "@/components/SectionTitle";
 import { Detail } from "@/components/SidePanel";
 import { formatDateTime, formatPlace, formatSupport } from "@/lib/format";
 import { issueReference, type ReviewIssue } from "@/lib/issues";
 import { messages } from "@/messages";
+import type { ActionProps } from "../../ActionDialog";
+import { Description } from "../../Description";
+import { DescriptionForm } from "./DescriptionForm";
 import styles from "./ReportReview.module.css";
 
-const { report } = messages;
+const { report, voice: texts } = messages;
 
 function time(iso: string | null): string {
   return iso ? formatDateTime(iso) : report.notRecorded;
 }
 
-export function ReportDetails({ issue }: { issue: ReviewIssue }) {
-  const { photo, reporter } = issue;
+export function ReportDetails(actions: ActionProps<ReviewIssue>) {
+  const { issue } = actions;
+  const { photo, reporter, recording } = issue;
+  const [isOpen, setOpen] = useState(false);
+  const canCheck =
+    recording && recording.textState !== "CITIZEN" && issue.closure === null;
   return (
     <Card>
       <div className={styles.section}>
         <SectionTitle title={report.details} />
         <Detail label={report.description}>
-          <p className={styles.text}>{issue.description}</p>
+          <Description issue={issue} className={styles.text} />
+          {recording?.checkedBy && recording.checkedAt && (
+            <p className={styles.muted}>
+              {texts.checkedBy(
+                recording.checkedBy,
+                formatDateTime(recording.checkedAt),
+              )}
+            </p>
+          )}
+          {recording?.originalText &&
+            recording.originalText !== issue.description && (
+              <p className={`${styles.muted} ${styles.text}`}>
+                {texts.original(recording.originalText)}
+              </p>
+            )}
         </Detail>
+        {canCheck && (
+          <div className={styles.buttons}>
+            <Button
+              label={texts.check}
+              kind="secondary"
+              onClick={() => setOpen(true)}
+            />
+          </div>
+        )}
         <Detail label={report.reporter}>
           {reporter.fullName}, {reporter.phone}
         </Detail>
@@ -47,6 +79,9 @@ export function ReportDetails({ issue }: { issue: ReviewIssue }) {
           </Detail>
         )}
       </div>
+      {isOpen && (
+        <DescriptionForm {...actions} onClose={() => setOpen(false)} />
+      )}
     </Card>
   );
 }

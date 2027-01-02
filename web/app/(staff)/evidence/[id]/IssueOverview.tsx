@@ -7,6 +7,7 @@ import { formatDateTime, formatDay, formatPlace } from "@/lib/format";
 import type { RepairDetails } from "@/lib/repairs";
 import { messages } from "@/messages";
 import { clockText } from "../../assign/clockText";
+import { Description } from "../../Description";
 import styles from "../Evidence.module.css";
 import { FlagList } from "./FlagList";
 
@@ -28,7 +29,7 @@ export function IssueOverview({ issue, role }: Props) {
         <div className={styles.columns}>
           <div className={styles.section}>
             <Detail label={report.description}>
-              <p className={styles.text}>{issue.description}</p>
+              <Description issue={issue} className={styles.text} />
             </Detail>
             <Detail label={report.location}>
               {formatPlace(issue.latitude, issue.longitude)}

@@ -8,6 +8,7 @@ import { messages } from "@/messages";
 import { clockText } from "../../assign/clockText";
 import { LateArrival } from "../../LateArrival";
 import { StartTimes } from "../../StartTimes";
+import { Description } from "../../Description";
 import styles from "../../evidence/Evidence.module.css";
 
 const { assign, escalations, lists, report } = messages;
@@ -26,7 +27,7 @@ export function JobDetails({ job }: { job: Escalation }) {
         <div className={styles.columns}>
           <div className={styles.section}>
             <Detail label={report.description}>
-              <p className={styles.text}>{job.description}</p>
+              <Description issue={job} className={styles.text} />
             </Detail>
             <Detail label={report.location}>
               {formatPlace(job.latitude, job.longitude)}

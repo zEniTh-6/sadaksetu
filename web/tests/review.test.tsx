@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ReportReview } from "@/app/(staff)/review/[id]/ReportReview";
 import { PublicPhotoList } from "@/app/(staff)/public-photos/PublicPhotoList";
@@ -28,6 +34,7 @@ const postJson = jest.mocked(api.postJson);
 
 const summary = {
   status: "REPORTED" as const,
+  voice: null,
   latitude: 16.8524,
   longitude: 74.5815,
   closure: null,
@@ -63,6 +70,7 @@ function report(changes: Partial<ReviewIssue> = {}): ReviewIssue {
     duplicateOf: null,
     duplicates: [],
     infoRequests: [],
+    recording: null,
     siteChecks: [],
     rejectionDetails: [],
     flags: [flag(5, "LOCATION_MISMATCH"), flag(6, "VALIDATION_PENDING")],
@@ -72,6 +80,7 @@ function report(changes: Partial<ReviewIssue> = {}): ReviewIssue {
         id: 9,
         reference: "SMKC-000009",
         description: "Same hole",
+        voice: null,
         distanceM: 12,
         textSimilarity: 0.82,
         isPhotoSimilar: true,
@@ -771,5 +780,100 @@ describe("the cause of a recurrence", () => {
     expect(
       screen.queryByRole("button", { name: "Record the cause" }),
     ).toBeNull();
+  });
+});
+
+describe("a voice message", () => {
+  const voice = {
+    language: "mr" as const,
+    textState: "UNCHECKED" as const,
+    isKept: true,
+  };
+  const details = {
+    originalText: "मोठा खड्डा",
+    checkedBy: null,
+    checkedAt: null,
+    deletedAt: null,
+  };
+  const withVoice = (changes = {}, checked = {}) =>
+    report({
+      description: "मोठा खड्डा",
+      voice: { ...voice, ...changes },
+      recording: { ...voice, ...changes, ...details, ...checked },
+    });
+  const play = () => screen.getByRole("button", { name: "Play the recording" });
+
+  test("is loaded again for every playback, and not kept", async () => {
+    const create = jest.fn(() => "blob:sound");
+    const revoke = jest.fn();
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke });
+    const user = await open(withVoice());
+    expect(screen.getByText(/not checked by the citizen/)).toBeVisible();
+    const loads = () =>
+      jest
+        .mocked(api.getPhoto)
+        .mock.calls.filter(([path]) => path === "/issues/1/recording").length;
+    expect(loads()).toBe(0);
+
+    await user.click(play());
+    fireEvent.ended(
+      await screen.findByLabelText("Voice message of the citizen"),
+    );
+    expect(revoke).toHaveBeenCalledWith("blob:sound");
+    await user.click(play());
+    expect(loads()).toBe(2);
+  });
+
+  test("says when it can no longer be played", async () => {
+    const user = await open(withVoice());
+    jest
+      .mocked(api.getPhoto)
+      .mockRejectedValue(
+        new api.ApiError(404, "There is no recording anymore."),
+      );
+    await user.click(play());
+    expect(
+      await screen.findByText("There is no recording anymore."),
+    ).toBeVisible();
+  });
+
+  test("the Officer corrects the text, and the first one stays visible", async () => {
+    const user = await open(withVoice());
+    await user.click(
+      screen.getByRole("button", { name: "Check the description" }),
+    );
+    const form = within(screen.getByRole("dialog"));
+    const text = form.getByRole("textbox");
+    expect(text).toHaveValue("मोठा खड्डा");
+    await user.clear(text);
+    await user.click(form.getByRole("button", { name: /Save/ }));
+    expect(postJson).not.toHaveBeenCalled();
+
+    postJson.mockResolvedValue({
+      issue: {
+        ...withVoice(
+          { textState: "OFFICER" },
+          { checkedBy: "Suresh Patil", checkedAt: summary.createdAt },
+        ),
+        description: "Large pothole",
+      },
+    });
+    await user.type(text, "Large pothole");
+    await user.click(form.getByRole("button", { name: /Save/ }));
+    expect(postJson).toHaveBeenCalledWith("/officer/issues/1/description", {
+      description: "Large pothole",
+    });
+    expect(
+      await screen.findByText("Written at first: मोठा खड्डा"),
+    ).toBeVisible();
+    expect(screen.getByText(/Checked by Suresh Patil/)).toBeVisible();
+  });
+
+  test("what the citizen read cannot be changed, and a deleted one not played", async () => {
+    await open(withVoice({ textState: "CITIZEN", isKept: false }));
+    expect(screen.getByText(/The recording was deleted/)).toBeVisible();
+    for (const name of ["Play the recording", "Check the description"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
   });
 });
