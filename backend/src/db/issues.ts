@@ -7,7 +7,7 @@ import { NEEDS_AFTER_PHOTO } from "./publicPhotos";
 import type { User } from "./users";
 
 export interface Closure {
-  type: "REJECTED" | "DUPLICATE";
+  type: "REJECTED" | "DUPLICATE" | "WITHDRAWN";
   reason: string;
   closedAt: Date;
 }

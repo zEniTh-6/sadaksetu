@@ -61,6 +61,7 @@ Every endpoint checks the role **and** ownership (a citizen sees only their own 
 |---|---|---|
 | REPORTED → ACKNOWLEDGED | Officer | After review (or after a site check) |
 | REPORTED or ACKNOWLEDGED → rejected / linked as duplicate | Officer | Reason required. These are exits, recorded as a closure, not a new status. |
+| REPORTED → withdrawn | The citizen who reported it | Reason required, and no other report is linked to it. Also a closure. |
 | Closure undone (back to the status it had) | Admin | Reason required |
 | ACKNOWLEDGED → IN_PROGRESS | Assigned contractor | Work actually starts |
 | IN_PROGRESS → RESOLVED | Admin | Only with an APPROVED repair submission from the current repair round, after an Officer has inspected it on site and found it repaired |

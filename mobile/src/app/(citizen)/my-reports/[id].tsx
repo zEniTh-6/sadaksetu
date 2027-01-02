@@ -22,7 +22,8 @@ import { formatDateTime } from "../../../lib/dates";
 import { loadOrSaved } from "../../../lib/savedCopy";
 import { useLoad } from "../../../lib/useLoad";
 import { PhotoDoubt } from "../../../report/PhotoDoubt";
-import { buildTimeline } from "../../../report/timeline";
+import { buildTimeline, closureText } from "../../../report/timeline";
+import { WithdrawReport } from "../../../report/WithdrawReport";
 
 export default function ReportScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -104,27 +105,16 @@ function Details({ issue, onChange }: { issue: Issue; onChange: () => void }) {
           onPress={() => router.push(`/feedback/${issue.id}`)}
         />
       )}
-      {closure && (
-        <Message
-          kind="info"
-          title={
-            closure.type === "REJECTED"
-              ? "Why this report was not accepted"
-              : "This problem was already reported"
-          }
-          message={
-            closure.type === "REJECTED"
-              ? closure.reason
-              : `An SMKC Officer joined your report with an earlier one: ${closure.reason}`
-          }
-        />
-      )}
+      {closure && <Message kind="info" {...closureText(closure)} />}
       <Card>
         <View style={styles.section}>
           <SectionTitle title="Progress" />
           <Timeline steps={buildTimeline(issue)} />
         </View>
       </Card>
+      {issue.status === "REPORTED" && !closure && (
+        <WithdrawReport issueId={issue.id} onWithdrawn={onChange} />
+      )}
     </>
   );
 }

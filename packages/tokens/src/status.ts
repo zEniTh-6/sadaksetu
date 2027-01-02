@@ -50,7 +50,7 @@ export const checkedAgainPill: PillStyle = {
   icon: "history",
 };
 
-export type ClosureType = "REJECTED" | "DUPLICATE";
+export type ClosureType = "REJECTED" | "DUPLICATE" | "WITHDRAWN";
 
 // A closed report keeps its status, but the pill says how it ended.
 export const closurePills: Record<ClosureType, PillStyle> = {
@@ -67,6 +67,13 @@ export const closurePills: Record<ClosureType, PillStyle> = {
     border: "dot",
     text: "text",
     icon: "group",
+  },
+  WITHDRAWN: {
+    label: "Withdrawn",
+    background: "surfaceSoft",
+    border: "dot",
+    text: "text",
+    icon: "close",
   },
 };
 

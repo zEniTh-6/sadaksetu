@@ -595,6 +595,138 @@ describe("POST /issues/:id/support", () => {
   });
 });
 
+describe("POST /issues/:id/withdraw", () => {
+  const withdraw = (id: number, body: object, as = token) =>
+    request(app)
+      .post(`/issues/${id}/withdraw`)
+      .auth(as, { type: "bearer" })
+      .send(body);
+  const MISTAKE = { reason: "SENT_BY_MISTAKE" };
+  const asOfficer = async (path: string, body = {}) => {
+    const staff = await createAndLogin(app, officer);
+    return {
+      staff,
+      sent: await request(app)
+        .post(`/officer/issues/${path}`)
+        .auth(staff.accessToken, { type: "bearer" })
+        .send(body),
+    };
+  };
+
+  test("closes the report with the reason, and keeps it on record", async () => {
+    const id = await createIssue();
+
+    const response = await withdraw(id, {
+      reason: "WRONG_PLACE",
+      details: "One street further",
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body.issue).toMatchObject({
+      status: "REPORTED",
+      closure: {
+        type: "WITHDRAWN",
+        reason: "The place was wrong: One street further",
+      },
+    });
+    expect((await withdraw(id, MISTAKE)).status).toBe(200);
+    expect(await auditRows("ISSUE_CLOSED")).toEqual([
+      {
+        ACTOR_ID: reporterId,
+        ACTOR_ROLE: "CITIZEN",
+        ENTITY_ID: id,
+        OLD_VALUE: "REPORTED",
+        NEW_VALUE: "WITHDRAWN",
+      },
+    ]);
+    expect(await countRows()).toMatchObject({ ISSUES: 1, PHOTOS: 1 });
+    const { staff, sent } = await asOfficer(`${id}/accept`);
+    expect(sent.status).toBe(409);
+    const seenBy = (path: string) => get(path, staff.accessToken);
+    expect((await seenBy("/officer/queue")).body.issues).toEqual([]);
+    expect((await seenBy(`/officer/issues/${id}`)).body.issue.closure).toEqual(
+      expect.objectContaining({ type: "WITHDRAWN" }),
+    );
+    expect((await get("/issues/mine")).body.issues).toHaveLength(1);
+    const nearby = `/issues/nearby?lat=${SANGLI.lat}&lng=${SANGLI.lng}`;
+    expect((await get(nearby)).body.issues).toEqual([]);
+  });
+
+  test("is refused after the review", async () => {
+    const id = await createIssue();
+    await asOfficer(`${id}/accept`);
+
+    const response = await withdraw(id, MISTAKE);
+
+    expect(response.status).toBe(409);
+    expect(response.body.error).toMatchObject({
+      code: "ISSUE_CHANGED",
+      message: expect.stringMatching(/already reviewed/),
+    });
+    const rejected = await createIssue();
+    await rejectIssue(rejected, "Not a pothole");
+    expect((await withdraw(rejected, MISTAKE)).status).toBe(409);
+  });
+
+  test("of a review and a withdrawal at the same moment, one counts", async () => {
+    const id = await createIssue();
+    const staff = await createAndLogin(app, officer);
+
+    const [withdrawn, accepted] = await Promise.all([
+      withdraw(id, MISTAKE),
+      request(app)
+        .post(`/officer/issues/${id}/accept`)
+        .auth(staff.accessToken, { type: "bearer" }),
+    ]);
+
+    expect([withdrawn.status, accepted.status].sort()).toEqual([200, 409]);
+    const { status, closure } = (await get(`/issues/${id}`)).body.issue;
+    expect([status, closure?.type]).toEqual(
+      withdrawn.status === 200
+        ? ["REPORTED", "WITHDRAWN"]
+        : ["ACKNOWLEDGED", undefined],
+    );
+  });
+
+  test("is refused when the report of someone else is joined with it", async () => {
+    const id = await createIssue();
+    const other = await createAndLogin(app, neighbour);
+    const joined = (await report(reportFields(), jpeg, other.accessToken)).body
+      .issue.id;
+    const { sent } = await asOfficer(`${joined}/link-duplicate`, {
+      mainIssueId: id,
+      reason: "The same pothole",
+    });
+    expect(sent.status).toBe(200);
+
+    const response = await withdraw(id, MISTAKE);
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.message).toMatch(/joined with yours/);
+  });
+
+  test("is for the reporter, with a reason", async () => {
+    const id = await createIssue();
+    const other = await createAndLogin(app, neighbour);
+    const staff = await createAndLogin(app, officer);
+
+    expect((await withdraw(id, MISTAKE, other.accessToken)).status).toBe(404);
+    expect((await withdraw(id, MISTAKE, staff.accessToken)).status).toBe(403);
+    for (const body of [{}, { reason: "BORED" }, { reason: "OTHER" }]) {
+      expect((await withdraw(id, body)).status).toBe(400);
+    }
+    expect((await get(`/issues/${id}`)).body.issue.closure).toBeNull();
+  });
+
+  test("still counts towards the reports per hour", async () => {
+    const { reportsPerHour } = loadTestConfig().reports;
+    for (let sent = 0; sent < reportsPerHour; sent++) {
+      await withdraw(await createIssue(), MISTAKE);
+    }
+    expect((await report(reportFields())).status).toBe(429);
+  });
+});
+
 describe("reading issues", () => {
   test("a citizen cannot read another citizen's issue", async () => {
     const id = await createIssue();

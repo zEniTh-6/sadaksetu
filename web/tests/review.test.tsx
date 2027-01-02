@@ -496,3 +496,19 @@ test("a public photo can be made private from the list", async () => {
   expect(await screen.findByText("No public photos")).toBeVisible();
   expect(screen.getByText("The photo is private again")).toBeVisible();
 });
+
+test("a withdrawn report says so and has nothing to decide", async () => {
+  await open(
+    report({
+      closure: {
+        type: "WITHDRAWN",
+        reason: "Sent by mistake",
+        closedAt: summary.createdAt,
+      },
+    }),
+  );
+  expect(screen.getByText("Withdrawn by the citizen")).toBeVisible();
+  expect(screen.getByText("Sent by mistake")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
+});

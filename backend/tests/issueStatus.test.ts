@@ -165,9 +165,10 @@ describe("closing", () => {
     status: IssueStatus,
     reason = "A reason",
     closure: Closure | null = null,
+    type: Closure["type"] = "REJECTED",
   ) {
     return outcome(() =>
-      checkClosing(actor(role), { status, closure }, reason),
+      checkClosing(actor(role), { status, closure }, type, reason),
     );
   }
 
@@ -180,7 +181,17 @@ describe("closing", () => {
     expect(closing("OFFICER", status)).toBe(expected);
   });
 
-  test("only an officer can close", () => {
+  test.each([
+    ["CITIZEN", "REPORTED", "allowed"],
+    ["CITIZEN", "ACKNOWLEDGED", 409],
+    ["CITIZEN", "IN_PROGRESS", 409],
+    ["OFFICER", "REPORTED", 403],
+    ["ADMIN", "REPORTED", 403],
+  ] as const)("a %s withdrawing a %s issue: %s", (role, status, expected) => {
+    expect(closing(role, status, "A reason", null, "WITHDRAWN")).toBe(expected);
+  });
+
+  test("only an officer can reject", () => {
     for (const role of ["CITIZEN", "CONTRACTOR", "ADMIN"] as const) {
       expect(closing(role, "REPORTED")).toBe(403);
     }

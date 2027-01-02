@@ -100,7 +100,7 @@ issues
   repair_round       NUMBER(4)
   resolved_at        TSTZ null
   feedback_until     TSTZ null
-  closure_type       VARCHAR2(10) null : REJECTED, DUPLICATE
+  closure_type       VARCHAR2(10) null : REJECTED, DUPLICATE, WITHDRAWN
   closure_reason     VARCHAR2(1000 CHAR) null
   closed_by          NUMBER(12) null -> users
   closed_at          TSTZ null
@@ -220,6 +220,7 @@ info_requests
 ```
 
 - `issues.latitude` and `longitude` say where the citizen placed the pothole. The device position when a photo was taken is on `issue_photos` and may be missing.
+- A withdrawn report is closed by its reporter and is not deleted. It still counts towards the reports per hour.
 - A closed issue keeps the status it had, REPORTED or ACKNOWLEDGED, so every open-issue query must also check `closure_type IS NULL`.
 - `repair_round` starts at 1 and goes up on each reopening, so that an approval from an earlier repair cannot resolve the issue again.
 - `public_copy` is what citizens get of a photo that is marked as safe to publish: at most 1080 pixels, JPEG, without EXIF data. It exists only while `is_public` is 1.
@@ -445,6 +446,7 @@ Every audit row has actor, role, time, action, old and new status. The table lis
 | REPORTED → ACKNOWLEDGED                       | Officer             | Not closed                                                                                                                                                                            | Site check id, if there was one                  | Citizens                                                       |
 | REPORTED or ACKNOWLEDGED, closed as rejected  | Officer             | Not closed, reason given. Ends an open assignment.                                                                                                                                    | Reason, site check id                            | Citizens, with the reason in the app. Contractor, if assigned. |
 | REPORTED or ACKNOWLEDGED, closed as duplicate | Officer             | Not closed, reason given, main issue is not closed. Ends an open assignment.                                                                                                          | Reason, main issue id, number of supports copied | Citizens of the duplicate. Contractor, if assigned.            |
+| REPORTED, withdrawn                           | The reporter        | Not closed, reason given, no confirmed duplicate linked to it. A closure too.                                                                                                         |
 | Closure undone                                | Admin               | Issue is closed, reason given. The issue returns to the status it had. An ended assignment is not restored.                                                                           | Reason, earlier closure type and reason          | Citizens, officer who closed it                                |
 | ACKNOWLEDGED → IN_PROGRESS                    | Assigned contractor | Open assignment belongs to this contractor                                                                                                                                            | Assignment id                                    | Citizens, assigning officer                                    |
 | IN_PROGRESS → RESOLVED                        | Admin               | Submission is `SUBMITTED` and from the current `repair_round`. The latest finished visit of an Officer says `REPAIRED`, and no other visit is asked for.                              | Submission and inspection ids                    | Citizens, contractor, officer who made the visit               |
@@ -518,6 +520,7 @@ A wrong role gets 403. A record the user may not see gets 404, so that ids revea
 | `GET /issues/:id`                                                                                                | yes   | yes |     | yes | yes   | C: own only for now. Contractors use `/contractor/jobs`.                                                                     |
 | `GET /issues/:id/photo`                                                                                          | yes   | yes |     | yes | yes   | The report photo. C: own only.                                                                                               |
 | `GET /issues/:id/thumbnail`                                                                                      | yes   | yes |     | yes | yes   | C: own only                                                                                                                  |
+| `POST /issues/:id/withdraw`                                                                                      | yes   | yes |     |     |       | Own REPORTED issue, no other report linked to it                                                                             |
 | `GET /issues/around`                                                                                             | yes   | yes |     |     |       | Open issues within 2 km for the phone to keep                                                                                |
 | `GET /city`                                                                                                      |       |     |     |     |       | No login. The outline of the city and the margin.                                                                            |
 | `POST /issues/:id/support`                                                                                       | yes   | yes |     |     |       | From ACKNOWLEDGED on, not on own or closed issues. After a link, it counts for the main issue. Repeating it changes nothing. |

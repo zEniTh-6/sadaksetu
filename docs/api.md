@@ -162,7 +162,7 @@ Returns 201 with `issue`, or 200 with the issue saved earlier if this citizen al
 
 `reference` is the number to show to people. `lastUpdateAt` is the time of the last status change or closure.
 
-For a rejected issue or a duplicate, `closure` holds `type` (`REJECTED` or `DUPLICATE`), `reason` and `closedAt`, and `status` stays as it was.
+For a rejected issue or a duplicate, `closure` holds `type` (`REJECTED`, `DUPLICATE` or `WITHDRAWN`), `reason` and `closedAt`, and `status` stays as it was.
 
 `isPhotoBeingChecked` is `true` until the AI check of the photo has ended or failed for good. `photoDoubt` is there if the photo may not show a road: `reason` (`PERSON`, `SCREEN`, `INDOOR`, `DOCUMENT` or `OBJECT`) and `isConfirmed`. It is `null` again once an Officer has reviewed the report.
 
@@ -201,6 +201,10 @@ The reporter only, while the issue is REPORTED and `photoDoubt` is not `null`. R
 ### POST /issues/:id/keep-photo
 
 The reporter only, under the same conditions. No body. Records that the report is meant as it is ("Submit anyway"). Returns `issue`.
+
+### POST /issues/:id/withdraw
+
+The reporter only. Body: `reason` (`WRONG_PLACE`, `SENT_BY_MISTAKE`, `ALREADY_FIXED` or `OTHER`) and optional `details` (900 characters), which `OTHER` needs. Closes the report as `WITHDRAWN` and returns `issue`. Repeating it changes nothing. Returns 409 with `ISSUE_CHANGED` after the review, and 409 if the report of someone else is linked to it.
 
 ### GET /issues/:id/photo
 
